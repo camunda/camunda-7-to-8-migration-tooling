@@ -613,7 +613,7 @@ runs:
       fi
   - name: Setup Maven
     if: steps.check-maven.outputs.matches != 'true'
-    uses: stCarolas/setup-maven@v5
+    uses: stCarolas/setup-maven@d6af6abeda15e98926a57b5aa970a96bb37f97d1 # v5
     with:
       maven-version: ${{ inputs.maven-version }}
  # Camunda Nexus and extra mirrors/servers must be merged on ids (extra values have precedence).
