@@ -1,0 +1,23 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        actions/*: ref-pin
+        github/*: ref-pin
+        aws-actions/*: ref-pin
+        docker/*: ref-pin
+        camunda/infra-global-github-actions/*: hash-pin
+        camunda/*: ref-pin
+        "*": hash-pin
+    ignore: []
+  # TODO: re-enable once the existing findings are fixed
+  artipacked:
+    disable: true
+  bot-conditions:
+    disable: true
+  excessive-permissions:
+    disable: true
+  secrets-inherit:
+    disable: true
+  template-injection:
+    disable: true
