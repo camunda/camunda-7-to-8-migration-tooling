@@ -8,6 +8,7 @@
 package io.camunda.migration.data.qa.util;
 
 import io.camunda.migration.data.config.property.MigratorProperties;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,12 @@ public class MultiDbExtension implements BeforeAllCallback {
    */
   protected static final Map<String, List<String>> CROSS_VENDOR_PROFILES =
       Map.of("sqlserver-to-postgresql", List.of("sqlserver", "postgresql"));
+
+  /**
+   * gvenzl Oracle images decompress their data files on first start, which can exceed the
+   * Testcontainers default of 60 seconds on a fresh CI runner.
+   */
+  protected static final Duration ORACLE_STARTUP_TIMEOUT = Duration.ofMinutes(5);
 
   protected static final Logger LOGGER = LoggerFactory.getLogger(MultiDbExtension.class);
   protected static Map<String, JdbcDatabaseContainer<?>> containers = createContainers();
@@ -134,6 +141,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withUsername("camunda")
         .withPassword("camunda")
         .withReuse(true)
+        .withStartupTimeout(ORACLE_STARTUP_TIMEOUT)
         .withExposedPorts(1521);
     return oracle;
   }
@@ -146,6 +154,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withUsername("camunda")
         .withPassword("camunda")
         .withReuse(true)
+        .withStartupTimeout(ORACLE_STARTUP_TIMEOUT)
         .withExposedPorts(1521);
     return oracle;
   }
