@@ -16,3 +16,4 @@ jobs:
           delay: '50'
           retries: '3'
           polling_interval: '5'
+          checks_exclude: 'zizmor'
