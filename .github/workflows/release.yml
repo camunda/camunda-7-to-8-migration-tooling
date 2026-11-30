@@ -181,14 +181,12 @@ jobs:
     with:
       ref: ${{ needs.resolve-gate-target.outputs.ref }}
       sha: ${{ needs.resolve-gate-target.outputs.sha }}
-      # Dry runs publish nothing, so they only report; the exception is
-      # ONLY_PUBLISH_DOCKER_IMAGE, which pushes the image even in a dry run
-      # and is therefore always enforced.
-      mode: ${{ inputs.IS_DRY_RUN && !inputs.ONLY_PUBLISH_DOCKER_IMAGE && 'report' || 'enforce' }}
+      # Dry runs publish nothing, so they only report; the exceptions are
+      # ONLY_PUBLISH_DOCKER_IMAGE and DEPLOY_DIAGRAM_CONVERTER, which push an
+      # image (registry.camunda.cloud and ECR respectively) even in a dry run
+      # and are therefore always enforced.
+      mode: ${{ inputs.IS_DRY_RUN && !inputs.ONLY_PUBLISH_DOCKER_IMAGE && !inputs.DEPLOY_DIAGRAM_CONVERTER && 'report' || 'enforce' }}
       on-missing-code-scanning: warn
-      # Do not wait for a code scanning analysis: none is ever produced while
-      # code scanning is not configured for this repository.
-      code-scanning-wait-minutes: 0
       override-reason: ${{ vars.SECURITY_GATE_OVERRIDE_REASON }}
       override-expires: ${{ vars.SECURITY_GATE_OVERRIDE_EXPIRES }}
     secrets:
@@ -231,7 +229,9 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          # No ref override: the default checks out this branch pinned to the
+          # dispatch-time commit (github.sha), so the gated commit is the one
+          # that gets released even if the branch moved since dispatch.
           # Overriding the default GITHUB_TOKEN with a GitHub App token in order to workaround
           # the known GitHub issue described in https://github.com/camunda/camunda/issues/28522
           # NOTES:
