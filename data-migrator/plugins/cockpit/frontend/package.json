@@ -23,7 +23,7 @@
   "devDependencies": {
     "@babel/core": "~8.1.0",
     "@babel/plugin-transform-runtime": "~8.1.0",
-    "@babel/preset-env": "~8.0.0",
+    "@babel/preset-env": "~8.1.0",
     "@babel/preset-react": "~8.0.0",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
@@ -34,7 +34,7 @@
     "cross-env": "^10.0.0",
     "livereload": "^0.10.0",
     "npm-run-all2": "^9.0.0",
-    "rollup": "~4.68.0",
+    "rollup": "~4.69.0",
     "rollup-plugin-scss": "~4.0.0",
     "sass": "^1.79.4",
     "typescript": "^7.0.0"

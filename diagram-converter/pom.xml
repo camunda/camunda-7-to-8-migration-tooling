@@ -26,13 +26,13 @@
     <version.apache-poi>6.0.0</version.apache-poi>
     <version.feel-engine>1.22.1</version.feel-engine>
     <!-- Camunda 8 DMN engine for the camunda8-oracle tests; keep in line with Zeebe's version.dmn-scala -->
-    <version.dmn-scala>1.12.6</version.dmn-scala>
+    <version.dmn-scala>1.12.7</version.dmn-scala>
     <version.scala>3.10.1</version.scala>
     <version.jakarta-xml-bind-api>4.0.5</version.jakarta-xml-bind-api>
     <version.checker-qual>4.4.0</version.checker-qual>
     <version.commons-collections4>4.6.0</version.commons-collections4>
     <version.rest-assured>6.3.0</version.rest-assured>
-    <plugin.version.spotless-maven-plugin>3.10.4</plugin.version.spotless-maven-plugin>
+    <plugin.version.spotless-maven-plugin>3.12.0</plugin.version.spotless-maven-plugin>
     <plugin.version.maven-site-plugin>3.22.0</plugin.version.maven-site-plugin>
     <plugin.version.maven-assembly-plugin>3.8.0</plugin.version.maven-assembly-plugin>
     <plugin.version.maven-source-plugin>3.4.0</plugin.version.maven-source-plugin>
