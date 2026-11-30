@@ -13,17 +13,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.camunda.migration.data.qa.AbstractMigratorTest;
 import io.camunda.migration.data.qa.extension.HistoryMigrationExtension;
 import io.camunda.migration.data.qa.extension.RuntimeMigrationExtension;
+import io.camunda.migration.data.qa.util.CamundaClusterHealthCheckListener;
 import io.camunda.process.test.api.CamundaAssert;
 import io.camunda.process.test.api.CamundaSpringProcessTest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 
 @TestPropertySource(properties = {
     "camunda.migrator.interceptors[0].class-name=io.camunda.migration.data.qa.history.entity.variables.interceptor.pojo.RuntimeVariableOnlyInterceptor"
 })
 @CamundaSpringProcessTest
+@Import(CamundaClusterHealthCheckListener.class)
 public class EntityTypeFilteringTest extends AbstractMigratorTest {
 
   @RegisterExtension

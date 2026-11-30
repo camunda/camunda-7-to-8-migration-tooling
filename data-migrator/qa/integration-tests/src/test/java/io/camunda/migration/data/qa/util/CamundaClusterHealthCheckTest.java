@@ -23,6 +23,8 @@ import io.camunda.client.api.response.PartitionInfo;
 import io.camunda.client.api.response.Topology;
 import io.camunda.client.spring.event.CamundaClientCreatedSpringEvent;
 import io.camunda.migration.data.qa.runtime.RuntimeMigrationAbstractTest;
+import io.camunda.migration.data.qa.runtime.variables.VariablesTest;
+import io.camunda.migration.data.qa.runtime.variables.interceptor.EntityTypeFilteringTest;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -110,10 +112,18 @@ public class CamundaClusterHealthCheckTest {
   }
 
   @Test
-  public void shouldRegisterListenerForRuntimeTestLifecycle() {
-    Import importAnnotation = RuntimeMigrationAbstractTest.class.getAnnotation(Import.class);
+  public void shouldRegisterListenerForRuntimeTestContexts() {
+    assertListenerImported(RuntimeMigrationAbstractTest.class);
+    assertListenerImported(VariablesTest.class);
+    assertListenerImported(EntityTypeFilteringTest.class);
+  }
 
-    assertThat(importAnnotation).isNotNull();
+  protected void assertListenerImported(Class<?> runtimeTestClass) {
+    Import importAnnotation = runtimeTestClass.getAnnotation(Import.class);
+
+    assertThat(importAnnotation)
+        .as("health-check listener is imported for %s", runtimeTestClass.getSimpleName())
+        .isNotNull();
     assertThat(importAnnotation.value()).contains(CamundaClusterHealthCheckListener.class);
   }
 
