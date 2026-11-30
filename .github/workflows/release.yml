@@ -45,11 +45,180 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  resolve-gate-target:
+    name: Resolve Security Gate Target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      ref: ${{ steps.resolve.outputs.ref }}
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Validate Docker-only source run ID
+        if: ${{ inputs.ONLY_PUBLISH_DOCKER_IMAGE }}
+        env:
+          SOURCE_RELEASE_RUN_ID: ${{ inputs.SOURCE_RELEASE_RUN_ID }}
+        run: |
+          if [[ ! "${SOURCE_RELEASE_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::SOURCE_RELEASE_RUN_ID must be a numeric workflow run ID when ONLY_PUBLISH_DOCKER_IMAGE is true."
+            exit 1
+          fi
+
+      - name: Download Docker source release artifacts
+        if: ${{ inputs.ONLY_PUBLISH_DOCKER_IMAGE }}
+        uses: actions/download-artifact@v8
+        with:
+          name: release-artifacts-${{ env.RELEASE_VERSION }}
+          path: ${{ runner.temp }}/source-release-artifacts
+          run-id: ${{ inputs.SOURCE_RELEASE_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      # The gate must check the commit that is actually published, which is not
+      # always the branch this workflow was started on:
+      # - full release: the release/* or maintenance/* branch HEAD that
+      #   release:prepare tags during this run,
+      # - ONLY_PUSH_TO_MAVEN_CENTRAL: the commit the existing release tag
+      #   points to,
+      # - ONLY_PUBLISH_DOCKER_IMAGE: the commit of the earlier release run
+      #   whose artifacts are republished (its branch may be deleted by then).
+      - name: Resolve published ref and commit
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY_PUBLISH_DOCKER_IMAGE: ${{ inputs.ONLY_PUBLISH_DOCKER_IMAGE }}
+          ONLY_PUSH_TO_MAVEN_CENTRAL: ${{ inputs.ONLY_PUSH_TO_MAVEN_CENTRAL }}
+          SOURCE_RELEASE_RUN_ID: ${{ inputs.SOURCE_RELEASE_RUN_ID }}
+        run: |
+          set -euo pipefail
+
+          # Prints the first release/* or maintenance/* branch (canonical lines
+          # first, backport branches last) whose history contains the commit.
+          find_containing_branch() {
+            local target_sha="$1" candidate status candidates
+            candidates=$(gh api "repos/${GITHUB_REPOSITORY}/branches?per_page=100" --paginate \
+              | jq -s -r '[.[][] | .name | select(startswith("release/") or startswith("maintenance/"))]
+                | sort_by(contains("-backport")) | .[]')
+            while IFS= read -r candidate; do
+              [[ -z "${candidate}" ]] && continue
+              status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${target_sha}...${candidate}" \
+                --jq '.status' 2>/dev/null || true)
+              if [[ "${status}" == "ahead" || "${status}" == "identical" ]]; then
+                echo "${candidate}"
+                return 0
+              fi
+            done <<< "${candidates}"
+            return 1
+          }
+
+          if [[ "${ONLY_PUBLISH_DOCKER_IMAGE}" == "true" ]]; then
+            run_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RELEASE_RUN_ID}")
+            run_sha=$(jq --raw-output '.head_sha' <<<"${run_json}")
+            if [[ ! "${run_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Source release run ${SOURCE_RELEASE_RUN_ID} has an invalid head SHA."
+              exit 1
+            fi
+            workflow_path=$(jq --raw-output '.path' <<<"${run_json}")
+            if [[ "${workflow_path%@*}" != ".github/workflows/release.yml" ]]; then
+              echo "::error::Source run ${SOURCE_RELEASE_RUN_ID} was not created by .github/workflows/release.yml."
+              exit 1
+            fi
+            build_source_sha_file="${RUNNER_TEMP}/source-release-artifacts/build-source-sha.txt"
+            if [[ ! -s "${build_source_sha_file}" ]]; then
+              echo "::error::Source run ${SOURCE_RELEASE_RUN_ID} has no build-source SHA; artifact provenance cannot be established."
+              exit 1
+            fi
+            sha=$(<"${build_source_sha_file}")
+            if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Source run ${SOURCE_RELEASE_RUN_ID} has an invalid build-source SHA."
+              exit 1
+            fi
+            if [[ "${sha}" != "${run_sha}" ]]; then
+              echo "::error::Source run ${SOURCE_RELEASE_RUN_ID} artifact build-source SHA ${sha} does not match its head SHA ${run_sha}."
+              exit 1
+            fi
+            if ! branch=$(find_containing_branch "${sha}"); then
+              echo "::error::Source run ${SOURCE_RELEASE_RUN_ID} commit ${sha} is not contained in any release/* or maintenance/* branch."
+              exit 1
+            fi
+            ref="refs/heads/${branch}"
+          elif [[ "${ONLY_PUSH_TO_MAVEN_CENTRAL}" == "true" ]]; then
+            tag_json=$(gh api "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_VERSION}")
+            sha=$(jq --raw-output '.object.sha' <<<"${tag_json}")
+            if [[ "$(jq --raw-output '.object.type' <<<"${tag_json}")" == "tag" ]]; then
+              # Annotated tag: dereference to the tagged commit.
+              sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.sha')
+            fi
+            # Code scanning does not analyse tags, so check the release or
+            # maintenance branch whose history contains the tagged commit.
+            if ! branch=$(find_containing_branch "${sha}"); then
+              echo "::error::Tag ${RELEASE_VERSION} (${sha}) is not contained in any release/* or maintenance/* branch."
+              exit 1
+            fi
+            ref="refs/heads/${branch}"
+          else
+            ref="${GITHUB_REF}"
+            sha="${GITHUB_SHA}"
+          fi
+
+          echo "Security gate target: ref=${ref} sha=${sha}"
+          {
+            echo "ref=${ref}"
+            echo "sha=${sha}"
+          } >> "${GITHUB_OUTPUT}"
+
+  # Reusable gate from camunda/sdk-infra#125. It blocks the release while the
+  # published commit has open security alerts (code scanning, Dependabot,
+  # secret scanning) at or above the severity threshold, and fails closed on
+  # gate errors (API failures, missing permissions). The run summary lists the
+  # blocking alerts.
+  #
+  # Threshold: high (the gate's default; critical and high block).
+  # Hotfix override: set the SECURITY_GATE_OVERRIDE_REASON and
+  # SECURITY_GATE_OVERRIDE_EXPIRES (YYYY-MM-DD, at most 30 days ahead)
+  # repository variables; while valid, findings and gate errors become
+  # warnings. Dismissing a false positive in the Security tab is the normal
+  # fix and needs no override.
+  #
+  # The job itself is read-only: only the reusable workflow's internal
+  # `collect` job uses id-token (to mint a read-only alert-reading App token
+  # from Vault); the deciding `gate` job has neither id-token nor Vault access.
+  #
+  # Code scanning is not configured for this repository, so a ref without
+  # analyses only warns instead of blocking every release; switch
+  # on-missing-code-scanning to fail once CodeQL covers the release branches.
+  security-gate:
+    name: Security Gate
+    needs: resolve-gate-target
+    permissions:
+      contents: read
+      security-events: read
+      id-token: write # only the reusable workflow's internal collect job uses it, for Vault
+    uses: camunda/sdk-infra/.github/workflows/sdk-security-gate.yml@v1
+    with:
+      ref: ${{ needs.resolve-gate-target.outputs.ref }}
+      sha: ${{ needs.resolve-gate-target.outputs.sha }}
+      # Dry runs publish nothing, so they only report; ONLY_PUBLISH_DOCKER_IMAGE
+      # still pushes an image in a dry run and is therefore always enforced.
+      mode: ${{ inputs.IS_DRY_RUN && !inputs.ONLY_PUBLISH_DOCKER_IMAGE && 'report' || 'enforce' }}
+      on-missing-code-scanning: warn
+      override-reason: ${{ vars.SECURITY_GATE_OVERRIDE_REASON }}
+      override-expires: ${{ vars.SECURITY_GATE_OVERRIDE_EXPIRES }}
+    secrets:
+      VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+      VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH }}
+      VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE }}
+      VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
   release:
     permissions:
       contents: write # the release job ran with the default write token before
       id-token: write
     name: Maven Release
+    needs:
+      - resolve-gate-target
+      - security-gate
     runs-on: ubuntu-latest
     if: ${{ !inputs.ONLY_PUBLISH_DOCKER_IMAGE }}
     timeout-minutes: 60
@@ -77,13 +246,27 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          # No ref override: the default checks out this branch pinned to the
+          # dispatch-time commit (github.sha), so the gated commit is the one
+          # that gets released even if the branch moved since dispatch.
           # Overriding the default GITHUB_TOKEN with a GitHub App token in order to workaround
           # the known GitHub issue described in https://github.com/camunda/camunda/issues/28522
           # NOTES:
           # - This token will be used for all git operations in this job
           # - This token expires after 1 hour (https://github.com/actions/create-github-app-token?tab=readme-ov-file#create-github-app-token)
           token: ${{ steps.github-token.outputs.token }}
+
+      - name: Record release source SHA
+        id: release-source
+        if: ${{ !inputs.ONLY_PUSH_TO_MAVEN_CENTRAL }}
+        run: |
+          set -euo pipefail
+          source_sha=$(git rev-parse HEAD)
+          if [[ "${source_sha}" != "${GITHUB_SHA}" ]]; then
+            echo "::error::Checked-out source commit ${source_sha} does not match workflow run commit ${GITHUB_SHA}."
+            exit 1
+          fi
+          echo "sha=${source_sha}" >> "${GITHUB_OUTPUT}"
 
       - name: Import Secrets
         id: secrets
@@ -161,10 +344,13 @@ jobs:
       - name: Collect Release Artifacts
         if: ${{ !inputs.ONLY_PUSH_TO_MAVEN_CENTRAL }}
         id: release-artifacts
+        env:
+          BUILD_SOURCE_SHA: ${{ steps.release-source.outputs.sha }}
         run: |
           set -euo pipefail
 
           ARTIFACT_DIR=$(mktemp -d)
+          printf '%s\n' "${BUILD_SOURCE_SHA}" > "${ARTIFACT_DIR}/build-source-sha.txt"
           release_assets=(
             "data-migrator/assembly/target/camunda-7-to-8-data-migrator-${RELEASE_VERSION}.tar.gz"
             "data-migrator/assembly/target/camunda-7-to-8-data-migrator-${RELEASE_VERSION}.zip"
@@ -210,8 +396,9 @@ jobs:
         if: ${{ inputs.ONLY_PUSH_TO_MAVEN_CENTRAL || !inputs.IS_DRY_RUN }}
         uses: actions/checkout@v7
         with:
-          # Checkout the release tag to perform a second deployment 
-          ref: ${{ env.RELEASE_VERSION }}
+          # Backfills use the immutable SHA that passed the security gate;
+          # regular releases still check out the tag created by release:prepare.
+          ref: ${{ inputs.ONLY_PUSH_TO_MAVEN_CENTRAL && needs.resolve-gate-target.outputs.sha || env.RELEASE_VERSION }}
           token: ${{ steps.github-token.outputs.token }}
 
       - name: Maven Perform Release - Maven Central
@@ -516,8 +703,12 @@ jobs:
   docker-image:
     name: Build and Publish Docker Image
     runs-on: ubuntu-latest
-    needs: release
-    if: ${{ always() && !inputs.ONLY_PUSH_TO_MAVEN_CENTRAL && (inputs.ONLY_PUBLISH_DOCKER_IMAGE || (!inputs.IS_DRY_RUN && needs.release.result == 'success')) }}
+    # security-gate is listed explicitly because release is skipped in
+    # ONLY_PUBLISH_DOCKER_IMAGE mode; the gate result must still be required.
+    needs:
+      - release
+      - security-gate
+    if: ${{ always() && !inputs.ONLY_PUSH_TO_MAVEN_CENTRAL && needs.security-gate.result == 'success' && (inputs.ONLY_PUBLISH_DOCKER_IMAGE || (!inputs.IS_DRY_RUN && needs.release.result == 'success')) }}
     timeout-minutes: 30
     permissions:
       actions: read
