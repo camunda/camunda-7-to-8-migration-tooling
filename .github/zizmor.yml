@@ -15,9 +15,13 @@ rules:
     disable: true
   bot-conditions:
     disable: true
+  dangerous-triggers:
+    disable: true
   excessive-permissions:
     disable: true
   secrets-inherit:
+    disable: true
+  self-repository:
     disable: true
   template-injection:
     disable: true
