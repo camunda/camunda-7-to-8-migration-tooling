@@ -508,6 +508,9 @@ runs:
           range_match=true
           for ((index = 0; index < ${#tokens[@]}; index++)); do
             token="${tokens[$index]}"
+            if [[ "$token" == '~>'* ]]; then
+              token="~${token:2}"
+            fi
             case "$token" in
               '>'|'<'|'>='|'<='|'='|'^'|'~')
                 ((index + 1 < ${#tokens[@]})) || return 1
