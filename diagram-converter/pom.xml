@@ -226,6 +226,11 @@
         <version>${version.rest-assured}</version>
       </dependency>
       <dependency>
+        <groupId>io.rest-assured</groupId>
+        <artifactId>json-path</artifactId>
+        <version>${version.rest-assured}</version>
+      </dependency>
+      <dependency>
         <groupId>io.camunda</groupId>
         <artifactId>camunda-7-to-8-diagram-converter-core</artifactId>
         <version>${project.version}</version>
