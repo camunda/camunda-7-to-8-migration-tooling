@@ -16,6 +16,7 @@
 
   <properties>
     <version.hibernate-validator>9.2.0.Final</version.hibernate-validator>
+    <!-- MyBatis 3.6.0 breaks Camunda 7's internalOrderBy mapper binding (Camunda7QueryOrderingTest). -->
     <version.mybatis>3.5.19</version.mybatis>
   </properties>
 
