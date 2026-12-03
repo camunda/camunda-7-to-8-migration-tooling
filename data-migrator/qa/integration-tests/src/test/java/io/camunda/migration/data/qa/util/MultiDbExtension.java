@@ -115,7 +115,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withReuse(true)
         .withCommand("postgres", "-c", "max_connections=200")
         .withExposedPorts(5432);
-    return postgres;
+    return configureStartupAttempts(postgres);
   }
 
   protected static PostgreSQLContainer createPostgreSQL15Container() {
@@ -126,7 +126,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withReuse(true)
         .withCommand("postgres", "-c", "max_connections=200")
         .withExposedPorts(5432);
-    return postgres;
+    return configureStartupAttempts(postgres);
   }
 
   protected static OracleContainer createOracleContainer() {
@@ -136,7 +136,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withPassword("camunda")
         .withReuse(true)
         .withExposedPorts(1521);
-    return oracle;
+    return configureStartupAttempts(oracle);
   }
 
   protected static OracleContainer createOracle19Container() {
@@ -148,7 +148,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withPassword("camunda")
         .withReuse(true)
         .withExposedPorts(1521);
-    return oracle;
+    return configureStartupAttempts(oracle);
   }
 
   protected static MySQLContainer createMySQLContainer() {
@@ -158,7 +158,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withPassword("camunda")
         .withConfigurationOverride("mysql-conf")
         .withExposedPorts(3306);
-    return mysql;
+    return configureStartupAttempts(mysql);
   }
 
   protected static MariaDBContainer createMariaDBContainer() {
@@ -168,7 +168,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withPassword("camunda")
         .withConfigurationOverride("mariadb-conf")
         .withExposedPorts(3306);
-    return mariadb;
+    return configureStartupAttempts(mariadb);
   }
 
   protected static MariaDBContainer createMariaDB10Container() {
@@ -180,7 +180,7 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withUrlParam("sslMode", "disable")
         .withConfigurationOverride("mariadb-conf")
         .withExposedPorts(3306);
-    return mariadb;
+    return configureStartupAttempts(mariadb);
   }
 
   protected static MSSQLServerContainer createSQLServerContainer() {
@@ -188,7 +188,12 @@ public class MultiDbExtension implements BeforeAllCallback {
         .withPassword("Camunda123!")
         .withExposedPorts(1433)
         .acceptLicense();
-    return sqlserver;
+    return configureStartupAttempts(sqlserver);
+  }
+
+  protected static <T extends JdbcDatabaseContainer<?>> T configureStartupAttempts(T container) {
+    container.setStartupAttempts(DATABASE_CONTAINER_STARTUP_ATTEMPTS);
+    return container;
   }
 
   protected static Map<String, JdbcDatabaseContainer<?>> createContainers() {
@@ -201,8 +206,6 @@ public class MultiDbExtension implements BeforeAllCallback {
     containers.putIfAbsent("mariadb", createMariaDBContainer());
     containers.putIfAbsent("mariadb-10", createMariaDB10Container());
     containers.putIfAbsent("sqlserver", createSQLServerContainer());
-    containers.values()
-        .forEach(container -> container.setStartupAttempts(DATABASE_CONTAINER_STARTUP_ATTEMPTS));
     return containers;
   }
 
