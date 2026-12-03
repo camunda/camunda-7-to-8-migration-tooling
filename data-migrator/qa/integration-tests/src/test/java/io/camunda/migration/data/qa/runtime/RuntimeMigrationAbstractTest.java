@@ -109,7 +109,8 @@ public abstract class RuntimeMigrationAbstractTest extends AbstractMigratorTest 
   }
 
   protected void awaitRuntimeMigratorStart() {
-    Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> {
+    // Leave room for the configured activation long poll, timeout offset, and authorization retries.
+    Awaitility.await().atMost(Duration.ofSeconds(90)).until(() -> {
       try {
         runtimeMigrator.start();
         return true;
