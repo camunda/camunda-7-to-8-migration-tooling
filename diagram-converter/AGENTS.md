@@ -69,7 +69,7 @@ YAML-driven conversion tests in `BpmnConversionTest` are the primary test mechan
 When a check claims how Camunda 7 or Camunda 8 behaves, test the claim against the engine, not only against reasoning about the code:
 
 - `core` uses the Camunda 7 DMN engine (`camunda-engine-dmn`, test scope) as an oracle, e.g. `RequiredDecisionOutputReferenceCamunda7Test`. Fixtures in `core/src/test/resources/required-decision-outputs/` pin their Camunda 7 results in `camunda7-results.txt`.
-- `camunda8-oracle` converts those fixtures, applies the report's findings as worded, and checks that the Camunda 8 DMN engine (dmn-scala) returns the pinned Camunda 7 results. To cover a new shape, add a fixture decision and a results line. The two engines ship incompatible FEEL engines, so they can't share a test classpath: keep dmn-scala out of `core`.
+- `camunda8-oracle` converts those fixtures and checks that the Camunda 8 DMN engine (dmn-scala) returns the pinned Camunda 7 results, with the references the converter rewrote itself; findings it can't rewrite must stay tasks. To cover a new shape, add a fixture decision and a results line. The two engines ship incompatible FEEL engines, so they can't share a test classpath: keep dmn-scala out of `core`.
 
 ## Deployment
 
