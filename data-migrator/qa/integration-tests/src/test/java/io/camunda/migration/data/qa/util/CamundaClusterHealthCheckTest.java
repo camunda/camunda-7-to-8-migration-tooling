@@ -22,6 +22,8 @@ import io.camunda.client.api.response.PartitionBrokerRole;
 import io.camunda.client.api.response.PartitionInfo;
 import io.camunda.client.api.response.Topology;
 import io.camunda.client.spring.event.CamundaClientCreatedSpringEvent;
+import io.camunda.migration.data.qa.history.entity.variables.interceptor.HistoryMixedEntityTypeFilteringTest;
+import io.camunda.migration.data.qa.identity.IdentityMigrationAbstractTest;
 import io.camunda.migration.data.qa.runtime.RuntimeMigrationAbstractTest;
 import io.camunda.migration.data.qa.runtime.variables.VariablesTest;
 import io.camunda.migration.data.qa.runtime.variables.interceptor.EntityTypeFilteringTest;
@@ -112,17 +114,19 @@ public class CamundaClusterHealthCheckTest {
   }
 
   @Test
-  public void shouldRegisterListenerForRuntimeTestContexts() {
+  public void shouldRegisterListenerForEveryCamundaSpringProcessTestContext() {
     assertListenerImported(RuntimeMigrationAbstractTest.class);
     assertListenerImported(VariablesTest.class);
     assertListenerImported(EntityTypeFilteringTest.class);
+    assertListenerImported(IdentityMigrationAbstractTest.class);
+    assertListenerImported(HistoryMixedEntityTypeFilteringTest.class);
   }
 
-  protected void assertListenerImported(Class<?> runtimeTestClass) {
-    Import importAnnotation = runtimeTestClass.getAnnotation(Import.class);
+  protected void assertListenerImported(Class<?> testContextClass) {
+    Import importAnnotation = testContextClass.getAnnotation(Import.class);
 
     assertThat(importAnnotation)
-        .as("health-check listener is imported for %s", runtimeTestClass.getSimpleName())
+        .as("health-check listener is imported for %s", testContextClass.getSimpleName())
         .isNotNull();
     assertThat(importAnnotation.value()).contains(CamundaClusterHealthCheckListener.class);
   }

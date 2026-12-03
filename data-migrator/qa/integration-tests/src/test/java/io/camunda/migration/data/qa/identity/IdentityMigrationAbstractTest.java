@@ -12,6 +12,7 @@ import io.camunda.migration.data.IdentityMigrator;
 import io.camunda.migration.data.MigratorMode;
 import io.camunda.migration.data.impl.clients.DbClient;
 import io.camunda.migration.data.qa.AbstractMigratorTest;
+import io.camunda.migration.data.qa.util.CamundaClusterHealthCheckListener;
 import io.camunda.process.test.api.CamundaSpringProcessTest;
 import org.camunda.bpm.engine.AuthorizationService;
 import org.camunda.bpm.engine.IdentityService;
@@ -19,8 +20,10 @@ import org.camunda.bpm.engine.ProcessEngineConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 @CamundaSpringProcessTest
+@Import(CamundaClusterHealthCheckListener.class)
 public class IdentityMigrationAbstractTest extends AbstractMigratorTest {
 
   @Autowired
