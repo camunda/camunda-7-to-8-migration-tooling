@@ -21,16 +21,12 @@ import org.camunda.bpm.model.xml.instance.DomElement;
 public class InformationRequirementConversion
     extends AbstractTypedConversion<AbstractDmnConvertible> {
 
-  /** Elements of a decision that its information requirements follow, in schema order. */
+  /**
+   * Elements of a decision that its information requirements follow, in schema order. Knowledge and
+   * authority requirements come after information requirements, so they aren't anchors.
+   */
   private static final List<String> BEFORE_REQUIREMENTS =
-      List.of(
-          "description",
-          "question",
-          "allowedAnswers",
-          "variable",
-          "informationRequirement",
-          "knowledgeRequirement",
-          "authorityRequirement");
+      List.of("description", "question", "allowedAnswers", "variable", "informationRequirement");
 
   @Override
   protected Class<AbstractDmnConvertible> type() {

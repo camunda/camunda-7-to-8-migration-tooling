@@ -672,6 +672,140 @@ class RequiredDecisionOutputReferenceVisitorTest {
   }
 
   /**
+   * A decision shared by two top-level decisions, of which only one evaluates the provider: under
+   * the other, Camunda 7 reads a variable with that name. A rewrite would change that evaluation,
+   * so the reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenProviderDoesNotCoverEveryEvaluation() {
+    String drd =
+        provider("A", "score")
+            + """
+            <decision id="Shared" name="Shared">
+              <variable id="vs" name="Shared"/>
+              <literalExpression id="le"><text>score</text></literalExpression>
+            </decision>
+            <decision id="Top1" name="Top1">
+              <variable id="v1" name="Top1"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#Shared"/></informationRequirement>
+              <literalExpression id="l1"><text>Shared</text></literalExpression>
+            </decision>
+            <decision id="Top2" name="Top2">
+              <variable id="v2" name="Top2"/>
+              <informationRequirement id="q3"><requiredDecision href="#Shared"/></informationRequirement>
+              <literalExpression id="l2"><text>Shared</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("score");
+    assertThat(requirementsOf(conversion.model(), "Shared")).isEmpty();
+  }
+
+  /**
+   * A name bound locally — an iteration variable, a function parameter or a context key — resolves
+   * to the local value, not the decision output: rewriting it would corrupt the expression.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "for limit in [1, 2] return limit",
+        "some limit in [1, 2] satisfies limit > 0",
+        "every limit in [1, 2] satisfies limit > 0",
+        "function(limit) limit * 2",
+        "{limit: 1, total: limit + 1}.total"
+      })
+  void shouldKeepTaskWhenNameIsBoundLocally(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  /** A decision called like a FEEL keyword, such as 'true', can't be referenced by that name. */
+  @Test
+  void shouldKeepTaskWhenProviderNameIsFeelKeyword() {
+    String drd =
+        provider("true", "score")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#true"/></informationRequirement>
+              <literalExpression id="le"><text>score</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("score");
+  }
+
+  /** A bare name inside a longer backtick-quoted name is not a reference and stays untouched. */
+  @Test
+  void shouldOnlyRewriteOutsideQuotedNames() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>`my limit name` + limit</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("`my limit name` + Base");
+  }
+
+  /** New information requirements precede knowledge and authority requirements in the schema. */
+  @Test
+  void shouldInsertRequirementBeforeKnowledgeAndAuthorityRequirements() {
+    String drd =
+        provider("A", "x")
+            + """
+            <decision id="B" name="B">
+              <variable id="vb" name="B"/>
+              <knowledgeRequirement id="kr"><requiredKnowledge href="#K"/></knowledgeRequirement>
+              <authorityRequirement id="ar"><requiredAuthority href="#Auth"/></authorityRequirement>
+              <literalExpression id="le"><text>x + 1</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="lt"><text>B</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(childNamesOf(conversion.model(), "B"))
+        .containsExactly(
+            "variable",
+            "informationRequirement",
+            "knowledgeRequirement",
+            "authorityRequirement",
+            "literalExpression");
+  }
+
+  /**
    * A long string literal must not overflow the stack while literals are skipped: a {@code
    * StackOverflowError} isn't caught and would abort the whole conversion.
    */
@@ -751,6 +885,13 @@ class RequiredDecisionOutputReferenceVisitorTest {
         .flatMap(r -> r.getChildElements().stream())
         .filter(c -> "requiredDecision".equals(c.getLocalName()))
         .map(c -> c.getAttribute("href"))
+        .toList();
+  }
+
+  /** The local names of the element's children, in document order. */
+  private static List<String> childNamesOf(DmnModelInstance model, String elementId) {
+    return byId(model, elementId).getChildElements().stream()
+        .map(org.camunda.bpm.model.xml.instance.DomElement::getLocalName)
         .toList();
   }
 

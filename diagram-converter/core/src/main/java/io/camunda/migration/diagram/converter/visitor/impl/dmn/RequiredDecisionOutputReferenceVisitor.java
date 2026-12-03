@@ -15,6 +15,7 @@ import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.visitor.AbstractDmnElementVisitor;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -43,19 +44,44 @@ import org.camunda.bpm.model.xml.instance.DomElement;
  * value of another decision.
  *
  * <p>A reference is rewritten to the Camunda 8 name when the decision Camunda 7 reads it from is
- * unambiguous and the name occurs only as a simple identifier or backtick-quoted: the reference
- * becomes {@code decisionId.output}, {@code decisionId} for a single-output table, or the {@code
- * variable} name of a literal expression, and a missing requirement is added to the decision. The
- * rewrite is reported as a review. References that can't be rewritten — several providers, or a
- * name with spaces occurring unquoted — are still reported as tasks, naming the decision Camunda 7
- * actually reads. Expressions are checked as {@link TextVisitor} converts them to FEEL; the rewrite
- * applies to the converted expression, so this visitor must run after {@link TextVisitor}.
+ * unambiguous and every occurrence resolves the same way after the rewrite: the reference becomes
+ * {@code decisionId.output}, {@code decisionId} for a single-output table, or the {@code variable}
+ * name of a literal expression, and a missing requirement is added to the decision. The rewrite is
+ * reported as a review. References that can't be rewritten are still reported as tasks, naming the
+ * decision Camunda 7 actually reads: several providers, a provider that doesn't cover every
+ * evaluation of the decision, a name bound locally in the expression, a name with spaces occurring
+ * unquoted, or a Camunda 8 name that isn't a plain FEEL path. Expressions are checked as {@link
+ * TextVisitor} converts them to FEEL; the rewrite applies to the converted expression, so this
+ * visitor must run after {@link TextVisitor}.
  */
 public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVisitor {
   // possessive, so long literals don't recurse once per character and overflow the stack
   private static final Pattern STRING_LITERAL = Pattern.compile("\"(?:[^\"\\\\]++|\\\\.)*+\"");
   private static final Pattern BACKTICK_NAME = Pattern.compile("`[^`]++`");
   private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z_]\\w*");
+
+  /** FEEL keywords: a decision whose Camunda 8 name is one of them can't be referenced. */
+  private static final Set<String> FEEL_RESERVED_WORDS =
+      Set.of(
+          "and",
+          "or",
+          "not",
+          "true",
+          "false",
+          "null",
+          "if",
+          "then",
+          "else",
+          "for",
+          "in",
+          "return",
+          "some",
+          "every",
+          "satisfies",
+          "function",
+          "between",
+          "instance",
+          "of");
 
   /**
    * A simple or backtick-quoted name that isn't part of a longer name, a function call or a context
@@ -150,7 +176,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         // Camunda 8 binds this name to the same value
         continue;
       }
-      if (!isRewritable(bareCode, name, replacement)) {
+      if (!isRewritable(
+          bareCode, code, name, replacement, providers, resolution.evaluatedIn(decisionId))) {
         context.addMessage(
             MessageFactory.requiredDecisionOutputReference(
                 trimmedExpression, name, providerId, replacement, indirect));
@@ -182,21 +209,74 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   /**
-   * Whether every occurrence of the name can be replaced: the Camunda 8 reference must be a plain
-   * path, and a name with spaces may only occur backtick-quoted.
+   * Whether every occurrence of the name can be replaced without changing what it resolves to:
+   *
+   * <ul>
+   *   <li>the Camunda 8 reference must be a plain path; a FEEL keyword (a decision can be called
+   *       {@code true}) can't be referenced
+   *   <li>a name with spaces may only occur backtick-quoted
+   *   <li>the name must not be bound locally in the expression (a {@code for}, {@code some} or
+   *       {@code every} iteration variable, a {@code function} parameter, or a context key): the
+   *       occurrences resolve to the local value, not the decision output
+   *   <li>the provider must cover every top-level decision whose evaluation reaches this decision;
+   *       where Camunda 7 didn't see the output, it read a variable with that name, which a rewrite
+   *       would change
+   * </ul>
    */
-  private static boolean isRewritable(String bareCode, String name, String replacement) {
-    return isSimplePath(replacement)
-        && (SIMPLE_NAME.matcher(name).matches() || !isReferenced(bareCode, name));
+  private static boolean isRewritable(
+      String bareCode,
+      String code,
+      String name,
+      String replacement,
+      Map<String, Set<String>> providers,
+      Set<String> evaluatedIn) {
+    if (!isSimplePath(replacement)) {
+      return false;
+    }
+    boolean simple = SIMPLE_NAME.matcher(name).matches();
+    if (!simple && isReferenced(bareCode, name)) {
+      return false;
+    }
+    if (isLocallyBound(code, name, simple)) {
+      return false;
+    }
+    return providers.values().stream()
+        .flatMap(Set::stream)
+        .collect(Collectors.toSet())
+        .containsAll(evaluatedIn);
   }
 
   private static boolean isSimplePath(String reference) {
     for (String segment : reference.split("\\.", -1)) {
-      if (!SIMPLE_NAME.matcher(segment).matches()) {
+      if (!SIMPLE_NAME.matcher(segment).matches() || FEEL_RESERVED_WORDS.contains(segment)) {
         return false;
       }
     }
     return true;
+  }
+
+  /** Whether the expression binds the name locally, so its occurrences resolve to that value. */
+  private static boolean isLocallyBound(String code, String name, boolean simple) {
+    String quoted = Pattern.quote(name);
+    List<String> forms = new ArrayList<>();
+    if (simple) {
+      forms.add(quoted);
+    }
+    forms.add("`" + quoted + "`");
+    for (String form : forms) {
+      String boundaries = "(?<![\\w?`])" + form + "(?![\\w?`])";
+      if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...
+      Pattern.compile("(?<![\\w?])(?:for|some|every)\\s+" + boundaries + "\\s+in(?![\\w?])")
+              .matcher(code)
+              .find()
+          // function(..., x, ...)
+          || Pattern.compile("function\\s*\\([^)]*" + boundaries).matcher(code).find()
+          // a context key: {x: 1} or {`x`: 1}
+          || Pattern.compile(boundaries + "\\s*:").matcher(code).find()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -206,40 +286,64 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    */
   static String rewriteReferences(String expression, Map<String, String> rewrites) {
     String code = blankMatches(STRING_LITERAL, expression);
-    StringBuilder alternatives = new StringBuilder();
-    rewrites.keySet().stream()
-        .sorted((a, b) -> b.length() - a.length())
-        .forEach(name -> {
-          alternatives.append("|`").append(Pattern.quote(name)).append("`");
-          if (SIMPLE_NAME.matcher(name).matches()) {
-            alternatives.append("|").append(Pattern.quote(name));
-          }
-        });
+    String bareCode = blankMatches(BACKTICK_NAME, code);
+    List<String> longestFirst =
+        rewrites.keySet().stream().sorted((a, b) -> b.length() - a.length()).toList();
+    // bare occurrences can't be found inside a quoted name, so they are searched with quoted
+    // names blanked; quoted occurrences are searched separately
+    List<Edit> edits = new ArrayList<>();
+    collectRewrites(
+        bareCode,
+        longestFirst.stream()
+            .filter(name -> SIMPLE_NAME.matcher(name).matches())
+            .map(Pattern::quote)
+            .collect(Collectors.joining("|")),
+        false,
+        edits,
+        rewrites);
+    collectRewrites(
+        code,
+        longestFirst.stream()
+            .map(name -> "`" + Pattern.quote(name) + "`")
+            .collect(Collectors.joining("|")),
+        true,
+        edits,
+        rewrites);
+    edits.sort(Comparator.comparingInt(Edit::start));
+    StringBuilder result = new StringBuilder();
+    int position = 0;
+    for (Edit edit : edits) {
+      // positions in the blanked expressions match the original
+      result.append(expression, position, edit.start());
+      result.append(edit.replacement());
+      position = edit.end();
+    }
+    return result.append(expression, position, expression.length()).toString();
+  }
+
+  private record Edit(int start, int end, String replacement) {}
+
+  private static void collectRewrites(
+      String code,
+      String alternatives,
+      boolean quoted,
+      List<Edit> edits,
+      Map<String, String> rewrites) {
+    if (alternatives.isEmpty()) {
+      return;
+    }
     Matcher matcher =
-        Pattern.compile("(?<![\\w?`])(" + alternatives.substring(1) + ")(?![\\w?`])(?!\\s*[(:])")
-            .matcher(code);
-    // positions in the blanked expression match the original
-    List<int[]> edits = new ArrayList<>();
-    List<String> replacements = new ArrayList<>();
+        Pattern.compile("(?<![\\w?`])(" + alternatives + ")(?![\\w?`])(?!\\s*[(:])").matcher(code);
     while (matcher.find()) {
       if (isPathSegment(code, matcher.start())) {
         continue;
       }
       String name = matcher.group(1);
-      if (name.startsWith("`")) {
+      if (quoted) {
         name = name.substring(1, name.length() - 1);
       }
-      edits.add(new int[] {matcher.start(), matcher.end()});
-      replacements.add(rewrites.get(name));
+      edits.add(new Edit(matcher.start(), matcher.end(), rewrites.get(name)));
     }
-    StringBuilder result = new StringBuilder();
-    int position = 0;
-    for (int i = 0; i < edits.size(); i++) {
-      result.append(expression, position, edits.get(i)[0]);
-      result.append(replacements.get(i));
-      position = edits.get(i)[1];
-    }
-    return result.append(expression, position, expression.length()).toString();
   }
 
   /** The expression as {@link TextVisitor} converts it. */
@@ -285,6 +389,9 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
 
     private final Map<String, List<String>> nonSimpleNames = new HashMap<>();
 
+    /** decision id -> top-level decisions whose evaluation reaches it */
+    private final Map<String, Set<String>> evaluatedIn = new HashMap<>();
+
     static Resolution of(DomElement definitions) {
       Resolution resolution = new Resolution();
       if (definitions != null) {
@@ -295,6 +402,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
 
     Map<String, Map<String, Set<String>>> visibleOutputs(String decisionId) {
       return visibleOutputs.getOrDefault(decisionId, Map.of());
+    }
+
+    /** The top-level decisions whose evaluation evaluates the given decision. */
+    Set<String> evaluatedIn(String decisionId) {
+      return evaluatedIn.getOrDefault(decisionId, Set.of());
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */
@@ -361,6 +473,9 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       List<String> order = new ArrayList<>();
       evaluationOrder(top, requirements, new HashSet<>(), order);
       reached.addAll(order);
+      for (String id : order) {
+        evaluatedIn.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(top);
+      }
       Map<String, String> context = new HashMap<>();
       Map<String, String> nonSimpleContext = new LinkedHashMap<>();
       for (String id : order) {
