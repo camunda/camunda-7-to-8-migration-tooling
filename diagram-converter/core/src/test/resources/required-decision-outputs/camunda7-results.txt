@@ -2,14 +2,14 @@
 # customerId = "C1", auditId = "X", customer = {limit: 3}, points = 4.
 #
 # Checked against the Camunda 7 DMN engine by RequiredDecisionOutputReferenceReportTest (core).
-# The Camunda 8 oracle (camunda8-oracle) checks that the converted fixture, with every finding of
-# the report applied, returns the same values in Camunda 8.
+# The Camunda 8 oracle (camunda8-oracle) checks that the converted fixture returns the same values
+# in Camunda 8, with the references the converter rewrote itself.
 #
 # Markers, for the Camunda 8 oracle:
-# - none: the converted fixture returns a different value until the findings are applied
+# - none: the converted fixture returns this value only because the converter rewrote a reference
 # - unchanged: the converted fixture already returns this value; a finding would be a false positive
 # - ambiguous: the decision reads a name from different providers depending on the decision that is
-#   called. No single rewrite preserves both, so the report flags it instead of suggesting one.
+#   called. No single rewrite preserves both, so the report still flags it as a task.
 #
 # fixture | decision | Camunda 7 result | marker
 c7-style.dmn | Quote | uid: U-C1-final, segment: gold = 45.0 |
