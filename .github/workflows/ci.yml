@@ -162,7 +162,7 @@ jobs:
       contents: read
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -211,7 +211,7 @@ jobs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -279,7 +279,7 @@ jobs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -383,7 +383,7 @@ jobs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Enable long paths for Git on Windows
@@ -447,7 +447,7 @@ jobs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -513,7 +513,7 @@ jobs:
       needs.detect-changes.outputs.shared == 'true'
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -552,7 +552,7 @@ jobs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Enable long paths for Git on Windows
@@ -615,7 +615,7 @@ jobs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -698,7 +698,7 @@ jobs:
       )
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -762,7 +762,7 @@ jobs:
       ))
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -869,7 +869,7 @@ jobs:
         suite: [core, element, jobtype, variables]
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -924,7 +924,7 @@ jobs:
         database: ${{ fromJSON(needs.prepare-db-matrix.outputs.databases) }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -982,7 +982,7 @@ jobs:
       ))
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1044,7 +1044,7 @@ jobs:
       ))
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Enable long paths for Git on Windows
@@ -1111,7 +1111,7 @@ jobs:
       ))
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1166,7 +1166,7 @@ jobs:
         database: ${{ fromJSON(needs.prepare-db-matrix.outputs.databases) }}
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1228,7 +1228,7 @@ jobs:
       ))
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1321,7 +1321,7 @@ jobs:
       )
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1389,7 +1389,7 @@ jobs:
       )
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1448,7 +1448,7 @@ jobs:
       )
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1549,7 +1549,7 @@ jobs:
             c8-api: previous
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Checkout code
@@ -1806,7 +1806,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Start build monitor
-        uses: camunda/infra-global-github-actions/start-build-monitor@ead99f6c9c536f5c47e443929d47e8fcfdb05a81 # start-build-monitor-1.0.1
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
         continue-on-error: true
 
       - name: Retrigger job
