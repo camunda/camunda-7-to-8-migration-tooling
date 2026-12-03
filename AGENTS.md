@@ -29,7 +29,7 @@ These directories require team coordination — do not modify without explicit h
 | Area | Technology |
 |------|-----------|
 | Language | Java 21 |
-| Build | Maven 3.6+ (multi-module) |
+| Build | Maven 3.9.0+ (multi-module) |
 | Framework | Spring Boot 3.x |
 | Frontend | React 18/19, Vite, TypeScript |
 | Databases | H2, PostgreSQL, Oracle |
@@ -111,7 +111,7 @@ Document the baseline commit SHA in the PR description so reviewers can verify i
 ## Prerequisites
 
 - **Java 21** (set as JAVA_HOME)
-- **Maven 3.6+**
+- **Maven 3.9.0+**
 - **Node.js >=20.19.0 or >=22.12.0** (for Cockpit plugin & frontend modules)
 - **Docker** (for database integration tests)
 
