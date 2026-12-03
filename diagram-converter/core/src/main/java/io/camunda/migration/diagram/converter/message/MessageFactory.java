@@ -681,6 +681,20 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message requiredDecisionOutputReferenceFixed(
+      String expression, String name, String decisionId, String replacement, boolean indirect) {
+    return INSTANCE.composeMessage(
+        indirect
+            ? "required-decision-output-reference-fixed-indirect"
+            : "required-decision-output-reference-fixed",
+        ContextBuilder.builder()
+            .entry("expression", expression)
+            .entry("name", name)
+            .entry("decisionId", decisionId)
+            .entry("replacement", replacement)
+            .build());
+  }
+
   public static Message ambiguousRequiredDecisionOutputReference(
       String expression, String name, String decisionIds) {
     return INSTANCE.composeMessage(
