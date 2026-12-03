@@ -176,8 +176,22 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         // Camunda 8 binds this name to the same value
         continue;
       }
-      if (!isRewritable(
-          bareCode, code, name, replacement, providers, resolution.evaluatedIn(decisionId))) {
+      // An added requirement binds the provider under its Camunda 8 name; if the decision uses
+      // that name for something else (an input variable), the binding would shadow it
+      String binding = rootSegment(replacement);
+      boolean shadows =
+          indirect
+              && !binding.equals(name)
+              && resolution.mentionedNames(decisionId).contains(binding);
+      if (shadows
+          || !isRewritable(
+              bareCode,
+              code,
+              expression,
+              name,
+              replacement,
+              providers,
+              resolution.evaluatedIn(decisionId))) {
         context.addMessage(
             MessageFactory.requiredDecisionOutputReference(
                 trimmedExpression, name, providerId, replacement, indirect));
@@ -214,10 +228,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    * <ul>
    *   <li>the Camunda 8 reference must be a plain path; a FEEL keyword (a decision can be called
    *       {@code true}) can't be referenced
-   *   <li>a name with spaces may only occur backtick-quoted
-   *   <li>the name must not be bound locally in the expression (a {@code for}, {@code some} or
-   *       {@code every} iteration variable, a {@code function} parameter, or a context key): the
-   *       occurrences resolve to the local value, not the decision output
+   *   <li>the name must occur as an identifier: a name with spaces or a FEEL keyword (an output can
+   *       be called {@code true}) is only a reference when backtick-quoted
+   *   <li>neither the name nor the Camunda 8 reference may be bound locally in the expression (an
+   *       iteration variable, a function parameter, or a context key): such occurrences resolve to
+   *       the local value
    *   <li>the provider must cover every top-level decision whose evaluation reaches this decision;
    *       where Camunda 7 didn't see the output, it read a variable with that name, which a rewrite
    *       would change
@@ -226,6 +241,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static boolean isRewritable(
       String bareCode,
       String code,
+      String expression,
       String name,
       String replacement,
       Map<String, Set<String>> providers,
@@ -233,11 +249,14 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     if (!isSimplePath(replacement)) {
       return false;
     }
-    boolean simple = SIMPLE_NAME.matcher(name).matches();
-    if (!simple && isReferenced(bareCode, name)) {
+    // a FEEL keyword (an output can be called 'true') is only a reference when backtick-quoted
+    boolean bareIdentifier =
+        SIMPLE_NAME.matcher(name).matches() && !FEEL_RESERVED_WORDS.contains(name);
+    if (!bareIdentifier && isReferenced(bareCode, name)) {
       return false;
     }
-    if (isLocallyBound(code, name, simple)) {
+    if (isLocallyBound(code, expression, name, SIMPLE_NAME.matcher(name).matches())
+        || isLocallyBound(code, expression, rootSegment(replacement), true)) {
       return false;
     }
     return providers.values().stream()
@@ -255,28 +274,39 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     return true;
   }
 
-  /** Whether the expression binds the name locally, so its occurrences resolve to that value. */
-  private static boolean isLocallyBound(String code, String name, boolean simple) {
-    String quoted = Pattern.quote(name);
+  /** The first segment of a Camunda 8 reference: the name the providing decision is bound to. */
+  private static String rootSegment(String reference) {
+    int dot = reference.indexOf('.');
+    return dot < 0 ? reference : reference.substring(0, dot);
+  }
+
+  /**
+   * Whether the expression binds the name locally, so occurrences resolve to that value: an
+   * iteration variable, a function parameter or a context key, which can be a bare, backticked or
+   * string-literal name.
+   */
+  private static boolean isLocallyBound(
+      String code, String expression, String name, boolean simple) {
     List<String> forms = new ArrayList<>();
     if (simple) {
-      forms.add(quoted);
+      forms.add(Pattern.quote(name));
     }
-    forms.add("`" + quoted + "`");
+    forms.add("`" + Pattern.quote(name) + "`");
     for (String form : forms) {
-      String boundaries = "(?<![\\w?`])" + form + "(?![\\w?`])";
+      String token = "(?<![\\w?`])" + form + "(?![\\w?`])";
       if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...
-      Pattern.compile("(?<![\\w?])(?:for|some|every)\\s+" + boundaries + "\\s+in(?![\\w?])")
+      Pattern.compile("(?<![\\w?])(?:for|some|every)\\s+" + token + "\\s+in(?![\\w?])")
               .matcher(code)
               .find()
           // function(..., x, ...)
-          || Pattern.compile("function\\s*\\([^)]*" + boundaries).matcher(code).find()
+          || Pattern.compile("function\\s*\\([^)]*" + token).matcher(code).find()
           // a context key: {x: 1} or {`x`: 1}
-          || Pattern.compile(boundaries + "\\s*:").matcher(code).find()) {
+          || Pattern.compile(token + "\\s*:").matcher(code).find()) {
         return true;
       }
     }
-    return false;
+    // a context key can be a string literal: {"x": 1}; literals are blank in code
+    return Pattern.compile(Pattern.quote("\"" + name + "\"") + "\\s*:").matcher(expression).find();
   }
 
   /**
@@ -407,6 +437,12 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     /** The top-level decisions whose evaluation evaluates the given decision. */
     Set<String> evaluatedIn(String decisionId) {
       return evaluatedIn.getOrDefault(decisionId, Set.of());
+    }
+
+    /** Every simple name the decision's expressions mention, also inside string literals. */
+    Set<String> mentionedNames(String decisionId) {
+      Decision decision = decisions.get(decisionId);
+      return decision == null ? Set.of() : decision.mentionedNames();
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */

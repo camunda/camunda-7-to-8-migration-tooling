@@ -774,6 +774,154 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("`my limit name` + Base");
   }
 
+  /** A bare FEEL keyword is a literal, not a reference, so it can't be rewritten. */
+  @Test
+  void shouldKeepTaskWhenNameIsFeelKeyword() {
+    String drd =
+        provider("Base", "true")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>if true then 1 else 0</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("if true then 1 else 0");
+  }
+
+  /** The Camunda 8 name must not be captured by a local binding either. */
+  @Test
+  void shouldKeepTaskWhenReplacementIsBoundLocally() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>for Base in [1, 2] return limit</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("for Base in [1, 2] return limit");
+  }
+
+  /** A context key can be a string literal; it binds the name locally just the same. */
+  @Test
+  void shouldKeepTaskWhenNameIsStringLiteralContextKey() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>{&quot;limit&quot;: 1, total: limit + 1}.total</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le"))
+        .isEqualTo("{\"limit\": 1, total: limit + 1}.total");
+  }
+
+  /**
+   * Adding a requirement binds the provider under its Camunda 8 name. If the decision reads an
+   * input variable with that name, the new binding would shadow it, so the reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenAddedRequirementShadowsInputVariable() {
+    String drd =
+        provider("Base", "rate")
+            + """
+            <decision id="Middle" name="Middle">
+              <variable id="vm" name="Middle"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="lm"><text>rate</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q2"><requiredDecision href="#Middle"/></informationRequirement>
+              <literalExpression id="le"><text>Base + rate</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    // 'Base' reads an input variable; adding Top -> Base would turn it into the decision's result
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("Base + rate");
+    assertThat(requirementsOf(conversion.model(), "Top")).containsExactly("#Middle");
+    // the direct reference in Middle is still rewritten
+    assertThat(textOf(conversion.model(), "lm")).isEqualTo("Base");
+  }
+
+  /** A reference in input values is rewritten too; the requirement must not fail the conversion. */
+  @Test
+  void shouldRewriteReferenceInInputValues() {
+    String drd =
+        provider("A", "x")
+            + """
+            <decision id="B" name="B">
+              <variable id="vb" name="B"/>
+              <decisionTable id="tb">
+                <input id="ib"><inputExpression id="eb"><text>in</text></inputExpression><inputValues id="iv"><text>x</text></inputValues></input>
+                <output id="ob" name="b"/>
+              </decisionTable>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="lt"><text>B</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("iv");
+    assertThat(textOf(conversion.model(), "iv")).isEqualTo("A");
+    assertThat(requirementsOf(conversion.model(), "B")).containsExactly("#A");
+  }
+
+  /** New information requirements follow extension elements in the schema. */
+  @Test
+  void shouldInsertRequirementAfterExtensionElements() {
+    String drd =
+        provider("A", "x")
+            + """
+            <decision id="B" name="B">
+              <description>doc</description>
+              <extensionElements><custom xmlns="http://example.com"/></extensionElements>
+              <variable id="vb" name="B"/>
+              <literalExpression id="le"><text>x + 1</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="lt"><text>B</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(childNamesOf(conversion.model(), "B"))
+        .containsExactly(
+            "description",
+            "extensionElements",
+            "variable",
+            "informationRequirement",
+            "literalExpression");
+  }
+
   /** New information requirements precede knowledge and authority requirements in the schema. */
   @Test
   void shouldInsertRequirementBeforeKnowledgeAndAuthorityRequirements() {

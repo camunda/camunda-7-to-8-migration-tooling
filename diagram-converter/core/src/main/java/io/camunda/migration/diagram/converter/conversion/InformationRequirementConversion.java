@@ -26,7 +26,13 @@ public class InformationRequirementConversion
    * authority requirements come after information requirements, so they aren't anchors.
    */
   private static final List<String> BEFORE_REQUIREMENTS =
-      List.of("description", "question", "allowedAnswers", "variable", "informationRequirement");
+      List.of(
+          "description",
+          "extensionElements",
+          "question",
+          "allowedAnswers",
+          "variable",
+          "informationRequirement");
 
   @Override
   protected Class<AbstractDmnConvertible> type() {
