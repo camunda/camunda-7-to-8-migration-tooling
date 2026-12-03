@@ -1,5 +1,6 @@
 camunda:
   client:
+    request-timeout: PT30S
     request-timeout-offset: PT10S
   migrator:
     auto-ddl: true
