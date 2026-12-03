@@ -176,7 +176,7 @@ class RequiredDecisionOutputReferenceCamunda7Test {
         .singleElement()
         .asString()
         .contains("decision 'Base'")
-        .contains("Use '" + expectedReference + "' instead.");
+        .contains("the reference was rewritten to '" + expectedReference + "'.");
   }
 
   private static String camunda7Provider(String xml) {
