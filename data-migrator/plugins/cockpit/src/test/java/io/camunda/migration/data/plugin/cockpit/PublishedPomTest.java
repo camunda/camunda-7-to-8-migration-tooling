@@ -28,7 +28,9 @@ public class PublishedPomTest {
     DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
     documentBuilderFactory.setNamespaceAware(true);
     Document document =
-        documentBuilderFactory.newDocumentBuilder().parse(Path.of(".flattened-pom.xml").toFile());
+        documentBuilderFactory
+            .newDocumentBuilder()
+            .parse(Path.of("target", ".flattened-pom.xml").toFile());
 
     Element dependencies = childElement(document.getDocumentElement(), "dependencies");
     Element camundaWebapp =

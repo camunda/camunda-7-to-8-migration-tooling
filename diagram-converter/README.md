@@ -123,7 +123,7 @@ You can build this project from source using Maven.
 
 **Requirements**:
 - Java 21 or higher
-- Maven 3.6+
+- Maven 3.9.0+
 
 **Steps**:
 
