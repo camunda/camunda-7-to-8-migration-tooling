@@ -64,6 +64,9 @@ class RequiredDecisionOutputReferenceCamunda8Test {
       assertThat(conversion.taskFindings())
           .as("the report flags that no single rewrite fits")
           .anyMatch(m -> m.contains("(when evaluating '" + decisionId + "')"));
+      assertThat(evaluate(conversion.convertedXml(), decisionId))
+          .as("converted, the ambiguous reference is left unresolved for manual fixing")
+          .isNotEqualTo(camunda7Result);
       return;
     }
     assertThat(evaluate(conversion.convertedXml(), decisionId))
