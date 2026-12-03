@@ -172,6 +172,7 @@ run_case "zero-major-caret-cache-miss" "^0.2.0" "X64" "0.3.0" "x64" true false |
 run_case "incomplete-cache-entry" "3.9.16" "X64" "3.9.16" "x64" false false || failures=1
 run_case "different-cached-version" "3.9.16" "X64" "3.9.15" "x64" true false || failures=1
 run_case "different-cached-architecture" "3.9.16" "ARM64" "3.9.16" "x64" true false || failures=1
+run_case "tilde-greater-than-version-range-cache-hit" "~>3.9.0" "X64" "3.9.16" "x64" true true || failures=1
 run_case "missing-tool-cache" "3.9.16" "X64" "-" "-" false false || failures=1
 run_preflight_case "transient-http-failure-retries" "transient-503" 0 || failures=1
 run_preflight_case "persistent-http-failure-rejected" "persistent-503" 1 || failures=1

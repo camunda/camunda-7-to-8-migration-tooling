@@ -476,6 +476,7 @@ runs:
         while [[ "$version_spec" == =* || "$version_spec" == v* || "$version_spec" == V* ]]; do
           version_spec="${version_spec:1}"
         done
+        version_spec="${version_spec//~>/~}"
 
         candidate_version="$cached_version"
         maven_parse_semver "$candidate_version" || return 1
