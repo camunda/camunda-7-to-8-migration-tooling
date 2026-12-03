@@ -38,7 +38,7 @@ Please see the official documentation for more details: [Camunda 7 to 8 Migratio
 Before using the Data Migrator, ensure you have:
 
 - **Java 21 or higher** - Required for running the migrator
-- **Maven 3.6+** - For building from source (if not using pre-built releases)
+- **Maven 3.9.0+** - For building from source (if not using pre-built releases)
 - **Running Camunda 8 instance** - Target platform for migration
 - **Access to Camunda 7 database** - Source database with process instances to migrate
 - **Migrated BPMN models** - Process definitions already converted from C7 to C8 format
@@ -190,7 +190,7 @@ void shouldSkipInstanceWhenDefinitionMissing() {
 
 1. **Install prerequisites**:
    - Java 21+
-   - Maven 3.6+
+   - Maven 3.9.0+
    - Docker (for testing with different databases)
 
 2. **Set up IDE** (IntelliJ IDEA/Eclipse):
