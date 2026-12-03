@@ -291,7 +291,7 @@ runs:
             fi
             continue
           fi
-          [[ "$wildcard_seen" != true ]] || return 1
+          [[ "$wildcard_seen" != true ]] || continue
           [[ "$component" =~ ^(0|[1-9][0-9]*)$ ]] || return 1
           ((${#component} <= 16)) || return 1
           if ((${#component} == 16)) && ((10#$component > 9007199254740991)); then
@@ -473,6 +473,8 @@ runs:
         local -a tokens=()
         local -a normalized_tokens=()
 
+        version_spec="${version_spec//$'\r'/ }"
+        version_spec="${version_spec//$'\n'/ }"
         while [[ "$version_spec" == =* || "$version_spec" == v* || "$version_spec" == V* ]]; do
           version_spec="${version_spec:1}"
         done

@@ -162,8 +162,14 @@ run_case "tilde-version-range-cache-hit" "~3.9.0" "X64" "3.9.16" "x64" true true
 run_case "comparator-version-range-cache-hit" ">=3.9.0 <4.0.0" "X64" "3.9.16" "x64" true true || failures=1
 run_case "hyphen-version-range-cache-hit" "3.9.0 - 3.9.99" "X64" "3.9.16" "x64" true true || failures=1
 run_case "or-version-range-cache-hit" "3.8.x || 3.9.x" "X64" "3.9.16" "x64" true true || failures=1
+run_case "multiline-or-version-range-cache-hit" $'3.8.x ||\n3.9.x' "X64" "3.9.16" "x64" true true || failures=1
+run_case "crlf-multiline-or-version-range-cache-hit" $'3.8.x ||\r\n3.9.x' "X64" "3.9.16" "x64" true true || failures=1
+run_case "multiline-comparator-version-range-cache-miss" $'>=3.8.0\n<4.0.0' "X64" "4.0.0" "x64" true false || failures=1
 run_case "malformed-version-range-cache-miss" "3..9" "X64" "3.0.0" "x64" true false || failures=1
-run_case "wildcard-followed-by-version-cache-miss" "3.x.9" "X64" "3.9.16" "x64" true false || failures=1
+run_case "wildcard-followed-by-version-cache-hit" "3.x.9" "X64" "3.9.16" "x64" true true || failures=1
+run_case "uppercase-wildcard-followed-by-version-cache-hit" "3.X.9" "X64" "3.9.16" "x64" true true || failures=1
+run_case "star-wildcard-followed-by-version-cache-hit" "3.*.9" "X64" "3.9.16" "x64" true true || failures=1
+run_case "wildcard-followed-by-version-boundary-cache-miss" "3.x.9" "X64" "4.0.0" "x64" true false || failures=1
 run_case "invalid-alternative-cache-miss" "3.9.x || invalid" "X64" "3.9.16" "x64" true false || failures=1
 run_case "leading-zero-version-cache-miss" "03.9.16" "X64" "3.9.16" "x64" true false || failures=1
 run_case "oversized-version-cache-miss" "18446744073709551616.0.0" "X64" "0.0.0" "x64" true false || failures=1
