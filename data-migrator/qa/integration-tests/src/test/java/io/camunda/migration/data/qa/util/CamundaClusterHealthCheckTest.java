@@ -22,6 +22,7 @@ import io.camunda.client.api.response.PartitionBrokerRole;
 import io.camunda.client.api.response.PartitionInfo;
 import io.camunda.client.api.response.Topology;
 import io.camunda.client.spring.event.CamundaClientCreatedSpringEvent;
+import io.camunda.migration.data.qa.history.entity.variables.interceptor.HistoryMixedEntityTypeFilteringTest;
 import io.camunda.migration.data.qa.runtime.RuntimeMigrationAbstractTest;
 import io.camunda.migration.data.qa.runtime.variables.VariablesTest;
 import io.camunda.migration.data.qa.runtime.variables.interceptor.EntityTypeFilteringTest;
@@ -116,6 +117,7 @@ public class CamundaClusterHealthCheckTest {
     assertListenerImported(RuntimeMigrationAbstractTest.class);
     assertListenerImported(VariablesTest.class);
     assertListenerImported(EntityTypeFilteringTest.class);
+    assertListenerImported(HistoryMixedEntityTypeFilteringTest.class);
   }
 
   protected void assertListenerImported(Class<?> runtimeTestClass) {
