@@ -11,8 +11,9 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
-    <version.jackson-bom>2.22.3</version.jackson-bom>
-    <version.jackson-3-bom>3.2.3</version.jackson-3-bom>
+    <version.jackson-bom>2.22.4</version.jackson-bom>
+    <version.jackson-3-bom>3.2.4</version.jackson-3-bom>
+    <tomcat.version>11.0.29</tomcat.version>
   </properties>
 
   <dependencyManagement>
@@ -35,7 +36,7 @@
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.2</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -46,6 +47,23 @@
         <version>7.24.5-ee</version>
         <scope>import</scope>
         <type>pom</type>
+      </dependency>
+
+      <!-- Keep the standalone sample aligned with the root Tomcat pin. -->
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-core</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-el</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-websocket</artifactId>
+        <version>${tomcat.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -114,7 +132,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <version>3.6.3</version>
+        <version>3.7.0</version>
         <executions>
           <execution>
             <id>reject-vulnerable-jackson</id>
@@ -153,7 +171,7 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.2</version>
       </plugin>
     </plugins>
   </build>

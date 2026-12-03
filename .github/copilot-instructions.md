@@ -121,7 +121,7 @@ npm run build
 ### Prerequisites
 
 - Java 21 must be installed and set as JAVA_HOME
-- Maven 3.6+ must be available
+- Maven 3.9.0+ must be available
 - Node.js is required only for the Cockpit plugin
 - Docker is recommended for database testing
 

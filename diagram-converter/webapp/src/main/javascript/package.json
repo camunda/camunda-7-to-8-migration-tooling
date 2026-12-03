@@ -17,7 +17,7 @@
     "@bpmn-io/form-js-viewer": "^2.0.0",
     "@carbon/react": "^1.79.0",
     "bpmn-js": "^18.6.1",
-    "dmn-js": "^17.10.2",
+    "dmn-js": "^18.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -30,11 +30,12 @@
     "eslint": "^10.0.0",
     "eslint-plugin-react-hooks": "^7.0.0",
     "eslint-plugin-react-refresh": "^0.5.0",
-    "glob": "^13.0.0",
+    "glob": "^15.0.0",
     "globals": "^17.0.0",
-    "jsdom": "^30.0.0",
+    "jsdom": "^31.0.0",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.7",
+    "sass": "^1.86.0",
     "typescript": "^7.0.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.0"
