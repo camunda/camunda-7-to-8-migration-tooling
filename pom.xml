@@ -12,7 +12,7 @@
 
   <groupId>io.camunda</groupId>
   <artifactId>camunda-7-to-8-migration-tooling-root</artifactId>
-  <version>8.10.1-SNAPSHOT</version>
+  <version>8.10.4-SNAPSHOT</version>
 
   <packaging>pom</packaging>
 
@@ -29,39 +29,38 @@
     <maven.compiler.release>${version.java}</maven.compiler.release>
 
     <version.camunda-7>7.24.11-ee</version.camunda-7>
-    <version.camunda-8>8.11.0-SNAPSHOT</version.camunda-8>
+    <version.camunda-8>8.10.9</version.camunda-8>
     <version.camunda-8.previous>8.9.0</version.camunda-8.previous>
-    <!-- Keep the E2E server image independent from Maven snapshot versions. -->
-    <version.camunda-8.docker>8.10.3</version.camunda-8.docker>
-    <camunda8.docker.image>camunda/camunda:${version.camunda-8.docker}</camunda8.docker.image>
+    <camunda8.docker.image>camunda/camunda:${version.camunda-8}</camunda8.docker.image>
     <version.elasticsearch>8.19.6</version.elasticsearch>
-    <version.spring-boot>4.1.1</version.spring-boot>
-    <version.spring-framework>7.0.9</version.spring-framework>
-    <version.jackson-bom>2.22.3</version.jackson-bom>
-    <version.jackson-3-bom>3.2.3</version.jackson-3-bom>
+    <version.spring-boot>4.1.3</version.spring-boot>
+    <version.spring-framework>7.0.11</version.spring-framework>
+    <version.jackson-bom>2.22.4</version.jackson-bom>
+    <version.jackson-3-bom>3.2.4</version.jackson-3-bom>
     <version.log4j-bom>2.26.1</version.log4j-bom>
-    <logback.version>1.6.5</logback.version>
+    <logback.version>1.6.6</logback.version>
     <tomcat.version>11.0.27</tomcat.version>
     <version.netty>4.2.19.Final</version.netty>
     <version.protobuf>4.36.2</version.protobuf>
     <version.assertj>3.27.7</version.assertj>
     <version.junit.jupiter>6.1.3</version.junit.jupiter>
     <version.h2>2.5.252</version.h2>
+    <version.json-smart>2.6.1</version.json-smart>
     <version.guava>33.7.2-jre</version.guava>
-    <version.errorprone>2.50.0</version.errorprone>
+    <version.errorprone>2.51.0</version.errorprone>
     <version.node>v24.15.0</version.node>
     <version.npm>10.8.2</version.npm>
     <version.httpcore5>5.4.4</version.httpcore5>
     <version.httpclient5>5.6.5</version.httpclient5>
     <plugin.version.compiler>3.16.0</plugin.version.compiler>
     <plugin.version.nexus-staging>1.7.0</plugin.version.nexus-staging>
-    <plugin.version.central-publishing>0.11.1</plugin.version.central-publishing>
+    <plugin.version.central-publishing>0.12.0</plugin.version.central-publishing>
     <plugin.version.frontend-maven>2.0.2</plugin.version.frontend-maven>
-    <plugin.version.surefire>3.6.0</plugin.version.surefire>
-    <plugin.version.failsafe>3.6.0</plugin.version.failsafe>
+    <plugin.version.surefire>3.6.1</plugin.version.surefire>
+    <plugin.version.failsafe>3.6.1</plugin.version.failsafe>
     <plugin.version.resources>3.5.0</plugin.version.resources>
     <plugin.version.dependency>3.11.0</plugin.version.dependency>
-    <plugin.version.enforcer>3.6.3</plugin.version.enforcer>
+    <plugin.version.enforcer>3.7.0</plugin.version.enforcer>
 
     <url.source>jdbc:h2:~/Downloads/c8_rdbms-source.db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE</url.source>
     <url.target>jdbc:h2:~/Downloads/c8_rdbms-target.db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE</url.target>
@@ -148,9 +147,19 @@
       <dependency>
         <groupId>io.micrometer</groupId>
         <artifactId>micrometer-core</artifactId>
-        <version>1.17.1</version>
+        <version>1.17.2</version>
       </dependency>
-      <!-- CVE-2026-47883 / CVE-2026-47884 / CVE-2026-47885 / CVE-2026-47886 / CVE-2026-47889 / CVE-2026-59281 / CVE-2026-59282 / CVE-2026-59283: pin Spring artifacts explicitly so imported BOMs cannot select affected versions. -->
+      <!-- Pin Spring artifacts explicitly so imported BOMs cannot select affected versions. -->
+      <dependency>
+        <groupId>org.springframework</groupId>
+        <artifactId>spring-core</artifactId>
+        <version>${version.spring-framework}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework</groupId>
+        <artifactId>spring-context</artifactId>
+        <version>${version.spring-framework}</version>
+      </dependency>
       <dependency>
         <groupId>org.springframework</groupId>
         <artifactId>spring-beans</artifactId>
@@ -168,8 +177,33 @@
       </dependency>
       <dependency>
         <groupId>org.springframework</groupId>
+        <artifactId>spring-webflux</artifactId>
+        <version>${version.spring-framework}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework</groupId>
         <artifactId>spring-webmvc</artifactId>
         <version>${version.spring-framework}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-actuator</artifactId>
+        <version>${version.spring-boot}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-actuator-autoconfigure</artifactId>
+        <version>${version.spring-boot}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-actuator</artifactId>
+        <version>${version.spring-boot}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-webmvc</artifactId>
+        <version>${version.spring-boot}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.tomcat.embed</groupId>
@@ -198,6 +232,12 @@
         <groupId>org.apache.httpcomponents.client5</groupId>
         <artifactId>httpclient5</artifactId>
         <version>${version.httpclient5}</version>
+      </dependency>
+      <!-- CVE-2026-113602: pin json-smart to the first fixed release. -->
+      <dependency>
+        <groupId>net.minidev</groupId>
+        <artifactId>json-smart</artifactId>
+        <version>${version.json-smart}</version>
       </dependency>
       <!-- CVE-2026-13006: pin logback to ${logback.version} (a property override alone is a no-op against modules that pull logback in via an imported spring-boot-dependencies BOM) -->
       <dependency>
@@ -402,26 +442,53 @@
               <rules>
                 <bannedDependencies>
                   <excludes>
-                    <exclude>org.springframework:spring-web:(,5.3.50)</exclude>
-                    <exclude>org.springframework:spring-web:[6.0,6.0.31)</exclude>
-                    <exclude>org.springframework:spring-web:[6.1,6.1.29)</exclude>
-                    <exclude>org.springframework:spring-web:[6.2,6.2.20)</exclude>
-                    <exclude>org.springframework:spring-web:[7.0,7.0.9)</exclude>
+                    <exclude>org.springframework:spring-web:(,5.3.51)</exclude>
+                    <exclude>org.springframework:spring-web:[6.0,6.0.33)</exclude>
+                    <exclude>org.springframework:spring-web:[6.1,6.1.30)</exclude>
+                    <exclude>org.springframework:spring-web:[6.2,6.2.21)</exclude>
+                    <exclude>org.springframework:spring-web:[7.0,7.0.11)</exclude>
+                    <exclude>org.springframework:spring-webflux:[6.0,6.0.33)</exclude>
+                    <exclude>org.springframework:spring-webflux:[6.1,6.1.30)</exclude>
+                    <exclude>org.springframework:spring-webflux:[6.2,6.2.21)</exclude>
+                    <exclude>org.springframework:spring-webflux:[7.0,7.0.11)</exclude>
                     <exclude>org.springframework:spring-webmvc:(,5.3.50)</exclude>
                     <exclude>org.springframework:spring-webmvc:[6.0,6.0.31)</exclude>
                     <exclude>org.springframework:spring-webmvc:[6.1,6.1.29)</exclude>
-                    <exclude>org.springframework:spring-webmvc:[6.2,6.2.20)</exclude>
-                    <exclude>org.springframework:spring-webmvc:[7.0,7.0.9)</exclude>
-                    <exclude>org.springframework:spring-beans:(,5.3.50)</exclude>
-                    <exclude>org.springframework:spring-beans:[6.0,6.0.31)</exclude>
-                    <exclude>org.springframework:spring-beans:[6.1,6.1.29)</exclude>
-                    <exclude>org.springframework:spring-beans:[6.2,6.2.20)</exclude>
-                    <exclude>org.springframework:spring-beans:[7.0,7.0.9)</exclude>
-                    <exclude>org.springframework:spring-expression:(,5.3.50)</exclude>
-                    <exclude>org.springframework:spring-expression:[6.0,6.0.31)</exclude>
-                    <exclude>org.springframework:spring-expression:[6.1,6.1.29)</exclude>
-                    <exclude>org.springframework:spring-expression:[6.2,6.2.20)</exclude>
-                    <exclude>org.springframework:spring-expression:[7.0,7.0.9)</exclude>
+                    <exclude>org.springframework:spring-webmvc:[6.2,6.2.21)</exclude>
+                    <exclude>org.springframework:spring-webmvc:[7.0,7.0.11)</exclude>
+                    <exclude>org.springframework:spring-beans:(,5.3.51)</exclude>
+                    <exclude>org.springframework:spring-beans:[6.0,6.0.33)</exclude>
+                    <exclude>org.springframework:spring-beans:[6.1,6.1.30)</exclude>
+                    <exclude>org.springframework:spring-beans:[6.2,6.2.21)</exclude>
+                    <exclude>org.springframework:spring-beans:[7.0,7.0.11)</exclude>
+                    <exclude>org.springframework:spring-expression:(,5.3.51)</exclude>
+                    <exclude>org.springframework:spring-expression:[6.0,6.0.33)</exclude>
+                    <exclude>org.springframework:spring-expression:[6.1,6.1.30)</exclude>
+                    <exclude>org.springframework:spring-expression:[6.2,6.2.21)</exclude>
+                    <exclude>org.springframework:spring-expression:[7.0,7.0.11)</exclude>
+                    <exclude>org.springframework:spring-core:[6.1,6.1.30)</exclude>
+                    <exclude>org.springframework:spring-core:[6.2,6.2.21)</exclude>
+                    <exclude>org.springframework:spring-core:[7.0,7.0.11)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator:(,2.7.36)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator:[3.0,3.4.19)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator:[3.5,3.5.18)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator:[4.0,4.0.10)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator:[4.1,4.1.3)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator-autoconfigure:(,2.7.36)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator-autoconfigure:[3.0,3.4.19)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator-autoconfigure:[3.5,3.5.18)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator-autoconfigure:[4.0,4.0.10)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-actuator-autoconfigure:[4.1,4.1.3)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-starter-actuator:(,2.7.36)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-starter-actuator:[3.0,3.4.19)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-starter-actuator:[3.5,3.5.18)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-starter-actuator:[4.0,4.0.10)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-starter-actuator:[4.1,4.1.3)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-webmvc:(,2.7.36)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-webmvc:[3.0,3.4.19)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-webmvc:[3.5,3.5.18)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-webmvc:[4.0,4.0.10)</exclude>
+                    <exclude>org.springframework.boot:spring-boot-webmvc:[4.1,4.1.3)</exclude>
                     <exclude>org.apache.httpcomponents.client5:httpclient5:[5.4,5.6.4)</exclude>
                     <exclude>com.fasterxml.jackson.core:jackson-core:[2.8,2.18.11)</exclude>
                     <exclude>com.fasterxml.jackson.core:jackson-core:[2.19,2.21.7)</exclude>
@@ -439,7 +506,8 @@
                     <exclude>io.netty:netty-codec-http:[4.2,4.2.18)</exclude>
                   </excludes>
                   <message>
-                    Use a patched Spring Framework line (5.3.50+, 6.0.31+, 6.1.29+, 6.2.20+, or 7.0.9+),
+                    Use a patched Spring Framework line (5.3.51+, 6.0.33+, 6.1.30+, 6.2.21+, or 7.0.11+)
+                    and Spring Boot Actuator/WebMVC 2.7.36+, 3.4.19+, 3.5.18+, 4.0.10+, or 4.1.3+,
                     HttpClient5 5.6.4+, Jackson Core and Databind 2.18.11+ on 2.18, 2.21.7+ on 2.21,
                     2.22.3+ on 2.22, 3.1.7+ on 3.1, or 3.2.3+ on 3.2, and Netty 4.1.138+ or 4.2.18+.
                     Use individual Spin JSON/XML data formats instead of camunda-spin-dataformat-all.

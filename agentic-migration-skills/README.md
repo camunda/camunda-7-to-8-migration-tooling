@@ -15,7 +15,7 @@ claude plugin install camunda-migration
 
 ```bash
 copilot plugin marketplace add camunda/camunda-7-to-8-migration-tooling
-copilot plugin install camunda-migration@camunda
+copilot plugin install camunda-migration@camunda-migration
 ```
 
 ### All other agents
@@ -97,6 +97,9 @@ From your Camunda 7 project directory:
 ```
 
 The skill asks what to migrate — **code**, **models**, or **both** — then guides you through the approaches for each.
+
+Camunda 8.10 is the latest stable version and the default target. Camunda 8.9 and 8.8
+remain available as earlier target choices.
 
 ### Scope and modes
 

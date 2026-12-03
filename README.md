@@ -2,6 +2,8 @@
 
 This repository contains a collection of tools to help you migrate from Camunda 7 to Camunda 8.
 
+![Repository structure: the four tool directories data-migrator, diagram-converter, code-conversion and agentic-migration-skills with their subdirectories, plus shared root items .github, license, docs, AGENTS.md, pom.xml and .mvn](./docs/images/repo-structure.svg)
+
 ## CI Status
 
 
@@ -49,7 +51,7 @@ claude plugin install camunda-migration
 
 ```bash
 copilot plugin marketplace add camunda/camunda-7-to-8-migration-tooling
-copilot plugin install camunda-migration@camunda
+copilot plugin install camunda-migration@camunda-migration
 ```
 
 **Install with any other agent** (Cursor, Codex, Gemini CLI, Cline, Windsurf, and [25+ more](./agentic-migration-skills/README.md)) via [GitHub CLI](https://cli.github.com/) 2.90+:
