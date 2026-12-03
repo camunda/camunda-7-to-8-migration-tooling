@@ -794,22 +794,88 @@ class RequiredDecisionOutputReferenceVisitorTest {
   }
 
   /** The Camunda 8 name must not be captured by a local binding either. */
-  @Test
-  void shouldKeepTaskWhenReplacementIsBoundLocally() {
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "for Base in [1, 2] return limit",
+        // further iterators of the same expression bind too
+        "for x in [1, 2], Base in [3] return limit"
+      })
+  void shouldKeepTaskWhenReplacementIsBoundLocally(String expression) {
     String drd =
         provider("Base", "limit")
             + """
             <decision id="Top" name="Top">
               <variable id="v1" name="top"/>
               <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
-              <literalExpression id="le"><text>for Base in [1, 2] return limit</text></literalExpression>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  /**
+   * An output name with a dot would become a nested path access instead of the output key, so the
+   * reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenOutputNameContainsDot() {
+    String drd =
+        """
+        <decision id="Base" name="Base">
+          <decisionTable id="t_Base">
+            <input id="i_Base"><inputExpression id="e_Base"><text>in</text></inputExpression></input>
+            <output id="o_1" name="rate.value" typeRef="number"/>
+            <output id="o_2" name="other" typeRef="string"/>
+          </decisionTable>
+        </decision>
+        <decision id="Top" name="Top">
+          <variable id="v1" name="top"/>
+          <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+          <literalExpression id="le"><text>`rate.value` + 1</text></literalExpression>
+        </decision>
+        """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("`rate.value` + 1");
+  }
+
+  /**
+   * Camunda 8 merges the results of required decisions by binding name. Another requirement whose
+   * variable name equals the provider's binding makes the rewritten reference read that decision
+   * instead, so the reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenRequirementBindingCollides() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Other" name="Other">
+              <variable id="vo" name="Base"/>
+              <decisionTable id="t_o">
+                <input id="i_o"><inputExpression id="e_o"><text>in</text></inputExpression></input>
+                <output id="o_o" name="other" typeRef="string"/>
+              </decisionTable>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#Other"/></informationRequirement>
+              <literalExpression id="le"><text>limit</text></literalExpression>
             </decision>
             """;
 
     Conversion conversion = convert(drd);
 
     assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
-    assertThat(textOf(conversion.model(), "le")).isEqualTo("for Base in [1, 2] return limit");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("limit");
   }
 
   /** A context key can be a string literal; it binds the name locally just the same. */

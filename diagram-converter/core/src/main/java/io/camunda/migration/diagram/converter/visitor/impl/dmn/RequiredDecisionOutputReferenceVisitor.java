@@ -177,12 +177,15 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         continue;
       }
       // An added requirement binds the provider under its Camunda 8 name; if the decision uses
-      // that name for something else (an input variable), the binding would shadow it
+      // that name for something else (an input variable), the binding would shadow it. The same
+      // happens when another requirement is already bound under that name: Camunda 8 merges
+      // required results by binding name, so the reference would read the other decision.
       String binding = rootSegment(replacement);
       boolean shadows =
-          indirect
-              && !binding.equals(name)
-              && resolution.mentionedNames(decisionId).contains(binding);
+          (indirect
+                  && !binding.equals(name)
+                  && resolution.mentionedNames(decisionId).contains(binding))
+              || collides(resolution, directRequirements, requirementsToAdd, providerId, binding);
       if (shadows
           || !isRewritable(
               bareCode,
@@ -246,7 +249,14 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       String replacement,
       Map<String, Set<String>> providers,
       Set<String> evaluatedIn) {
-    if (!isSimplePath(replacement)) {
+    String binding = rootSegment(replacement);
+    if (!isUsableName(binding)) {
+      // a FEEL keyword (a decision can be called 'true') can't be referenced
+      return false;
+    }
+    if (!replacement.equals(binding) && !isUsableName(name)) {
+      // the output name becomes a path segment; a name with a dot or spaces would read a nested
+      // field instead of the output
       return false;
     }
     // a FEEL keyword (an output can be called 'true') is only a reference when backtick-quoted
@@ -256,7 +266,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       return false;
     }
     if (isLocallyBound(code, expression, name, SIMPLE_NAME.matcher(name).matches())
-        || isLocallyBound(code, expression, rootSegment(replacement), true)) {
+        || isLocallyBound(code, expression, binding, true)) {
       return false;
     }
     return providers.values().stream()
@@ -265,13 +275,26 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         .containsAll(evaluatedIn);
   }
 
-  private static boolean isSimplePath(String reference) {
-    for (String segment : reference.split("\\.", -1)) {
-      if (!SIMPLE_NAME.matcher(segment).matches() || FEEL_RESERVED_WORDS.contains(segment)) {
-        return false;
-      }
-    }
-    return true;
+  /** Whether the name can be referenced as a bare FEEL identifier. */
+  private static boolean isUsableName(String name) {
+    return SIMPLE_NAME.matcher(name).matches() && !FEEL_RESERVED_WORDS.contains(name);
+  }
+
+  /**
+   * Whether another requirement of the decision is bound under the same Camunda 8 name as the
+   * provider: Camunda 8 merges required results by binding name, so the reference would read the
+   * other decision's result.
+   */
+  private static boolean collides(
+      Resolution resolution,
+      List<String> directRequirements,
+      Set<String> requirementsToAdd,
+      String providerId,
+      String binding) {
+    return java.util.stream.Stream.concat(directRequirements.stream(), requirementsToAdd.stream())
+        .filter(requiredId -> !requiredId.equals(providerId))
+        .map(resolution::bindingOf)
+        .anyMatch(binding::equals);
   }
 
   /** The first segment of a Camunda 8 reference: the name the providing decision is bound to. */
@@ -294,8 +317,9 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     forms.add("`" + Pattern.quote(name) + "`");
     for (String form : forms) {
       String token = "(?<![\\w?`])" + form + "(?![\\w?`])";
-      if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...
-      Pattern.compile("(?<![\\w?])(?:for|some|every)\\s+" + token + "\\s+in(?![\\w?])")
+      if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...,
+      // including further iterators: for a in ..., x in ...
+      Pattern.compile("(?:(?<![\\w?])(?:for|some|every)|,)\\s+" + token + "\\s+in(?![\\w?])")
               .matcher(code)
               .find()
           // function(..., x, ...)
@@ -443,6 +467,15 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     Set<String> mentionedNames(String decisionId) {
       Decision decision = decisions.get(decisionId);
       return decision == null ? Set.of() : decision.mentionedNames();
+    }
+
+    /** The name Camunda 8 binds the decision's result to: its variable name, or its ID. */
+    String bindingOf(String decisionId) {
+      Decision decision = decisions.get(decisionId);
+      if (decision == null || decision.variableName() == null) {
+        return decisionId;
+      }
+      return decision.variableName();
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */
