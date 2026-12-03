@@ -16,4 +16,5 @@ io.camunda.migration.diagram.converter.conversion.ZeebeVersionTagConversion
 io.camunda.migration.diagram.converter.conversion.ZeebeJobPriorityConversion
 io.camunda.migration.diagram.converter.conversion.TypeRefConversion
 io.camunda.migration.diagram.converter.conversion.TextConversion
+io.camunda.migration.diagram.converter.conversion.InformationRequirementConversion
 io.camunda.migration.diagram.converter.conversion.FormDefinitionConversion
