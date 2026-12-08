@@ -104,7 +104,7 @@ jobs:
       - name: Check out the branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.branch }}
+          ref: refs/heads/${{ inputs.branch }}
           path: repo
           persist-credentials: false
 
@@ -167,16 +167,13 @@ jobs:
             fi
           fi
 
-          if [ "$(jq -r .decision.majorUpgrade before/before.json)" = true ]; then
-            lowest=$(jq -r '[.decision.below[][]] | unique | join(", ")' before/before.json)
-            finish cannot-bump "$TARGET_VERSION is a major upgrade from $lowest on $BRANCH."
-          fi
-
           # Run outside the project: inside it, Maven would run the goal once per module.
           if ! (cd "$RUNNER_TEMP" && mvn -B --no-transfer-progress \
             org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get \
             -Dartifact="$DEPENDENCY:$TARGET_VERSION:pom" -Dtransitive=false >"$RUNNER_TEMP/get.log" 2>&1); then
-            if grep -qE "Could not find artifact|was not found in" "$RUNNER_TEMP/get.log"; then
+            rc=0
+            python3 "$BUMP" classify --log "$RUNNER_TEMP/get.log" --artifact "$DEPENDENCY" || rc=$?
+            if [ "$rc" = 3 ]; then
               finish cannot-bump "$DEPENDENCY:$TARGET_VERSION does not exist in the Maven repositories."
             fi
             tail -n 40 "$RUNNER_TEMP/get.log"
@@ -381,9 +378,12 @@ jobs:
               continue
             fi
             merge=$(jq -r .merge_commit_sha <<<"$pr")
-            if ! git -C repo fetch --no-tags --depth=1 origin "+refs/pull/$n/merge:refs/remotes/pull/$n" ||
-              [ "$(git -C repo rev-parse "refs/remotes/pull/$n")" != "$merge" ]; then
-              echo "#$n: the merge commit is not available; skipping"
+            if ! git -C repo fetch --no-tags --depth=1 origin "+refs/pull/$n/merge:refs/remotes/pull/$n"; then
+              echo "::error::fetching the merge commit of #$n failed"
+              exit 1
+            fi
+            if [ "$(git -C repo rev-parse "refs/remotes/pull/$n")" != "$merge" ]; then
+              echo "#$n: changed while being checked; skipping"
               continue
             fi
             git -C repo worktree add --quiet --detach "$RUNNER_TEMP/pr-$n" "$merge"
@@ -401,6 +401,10 @@ jobs:
             echo "#$n: still below the target in $(below "$RUNNER_TEMP/pr-$n.json")"
           done
 
+          if [ "$(jq -r .decision.majorUpgrade verified/before.json)" = true ]; then
+            lowest=$(jq -r '[.decision.below[][]] | unique | join(", ")' verified/before.json)
+            finish cannot-bump "$TARGET_VERSION is a major upgrade from $lowest on $BRANCH."
+          fi
           reason=$(jq -r .reason proposal/proposal.json)
           if ! [ -s proposal/change.patch ]; then
             finish cannot-bump "No open pull request or version-only change brings $DEPENDENCY to $TARGET_VERSION on $BRANCH.${reason:+ $reason}"
@@ -458,6 +462,11 @@ jobs:
           VERIFY_REASON: ${{ needs.verify.outputs.reason }}
           VERIFY_PR: ${{ needs.verify.outputs.pr }}
         run: |
+          # Re-running failed jobs reuses earlier jobs' outputs, so stop before anything is pushed.
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::a re-run publishes nothing: the caller dispatches a new run instead"
+            exit 1
+          fi
           if [ "$INVESTIGATED" = true ]; then
             state=$VERIFY_STATE reason=$VERIFY_REASON pr=$VERIFY_PR
           else
@@ -532,6 +541,11 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           git -C repo apply --index "$GITHUB_WORKSPACE/verified/change.patch"
+          # Checked again here: the verify job also ran the builds of other pull requests.
+          if ! python3 "$BUMP" check-patch --repo repo --base HEAD; then
+            echo "::error::the verified change is not version-only"
+            exit 1
+          fi
           bot="${APP_SLUG}[bot]"
           bot_id=$(gh api "users/$APP_SLUG%5Bbot%5D" --jq .id)
           title="fix(deps): update dependency $DEPENDENCY to v$TARGET_VERSION"

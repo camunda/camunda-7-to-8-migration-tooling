@@ -163,11 +163,15 @@ def decide(summary, target, versions):
     return {"state": "below", "below": below, "majorUpgrade": jump}
 
 
-def classify_maven_failure(output):
+def classify_maven_failure(output, artifact=None):
+    """An EXIT_* code; with `artifact` (groupId:artifactId), only that artifact counts as missing."""
     errors = "\n".join(line for line in output.splitlines() if line.startswith("[ERROR]"))
     if not errors or INFRASTRUCTURE.search(errors):
         return EXIT_INFRASTRUCTURE
-    return EXIT_MISSING_ARTIFACT if MISSING_ARTIFACT.search(errors) else EXIT_UNRESOLVED
+    if MISSING_ARTIFACT.search(errors) and (
+            artifact is None or re.search(rf"(?<![\w.-]){re.escape(artifact)}:", errors)):
+        return EXIT_MISSING_ARTIFACT
+    return EXIT_UNRESOLVED
 
 
 def run_maven_tree(root, log):
@@ -220,10 +224,16 @@ def is_added_property(element, lineage):
     return is_version_property(element, lineage) and len(element) == 0 and bool(VERSION.match((element.text or "").strip()))
 
 
+def is_dependency_version(element, lineage):
+    """The <version> of a project dependency; a plugin's dependencies are part of the plugin."""
+    return local(element.tag) == "version" and bool(lineage) and local(lineage[-1].tag) == "dependency" \
+        and not any(local(e.tag) == "plugin" for e in lineage)
+
+
 def version_text_allowed(element, lineage):
     """Text that may change: a dependency's <version>, or a version property."""
     if local(element.tag) == "version":
-        return bool(lineage) and local(lineage[-1].tag) == "dependency"
+        return is_dependency_version(element, lineage)
     return is_version_property(element, lineage)
 
 
@@ -269,22 +279,21 @@ def check_pom(old_xml, new_xml, where, properties=None):
 
 
 def property_misuses(pom_xml, properties, where):
-    """Errors for references to `properties` other than as an artifact's <version> or a test's input."""
+    """Errors for references to `properties` other than as a dependency's <version> or a test's input."""
     errors = []
 
-    def walk(element, parent):
-        parent_tag = local(parent.tag) if parent is not None else None
+    def walk(element, lineage):
+        parent_tag = local(lineage[-1].tag) if lineage else None
         for name in PROPERTY_USE.findall(element.text or ""):
             allowed = parent_tag == "systemPropertyVariables" or (
-                local(element.tag) == "version" and parent_tag in ("dependency", "path")
-                and (element.text or "").strip() == f"${{{name}}}")
+                is_dependency_version(element, lineage) and (element.text or "").strip() == f"${{{name}}}")
             if name in properties and not allowed:
-                used_in = f"{parent_tag}/{local(element.tag)}" if parent_tag else local(element.tag)
+                used_in = "/".join(local(e.tag) for e in lineage + [element])
                 errors.append(f"{where}: {name} is also used in {used_in}, not only as a dependency version")
         for child in element:
-            walk(child, element)
+            walk(child, lineage + [element])
 
-    walk(ET.fromstring(pom_xml), None)
+    walk(ET.fromstring(pom_xml), [])
     return errors
 
 
@@ -334,7 +343,7 @@ def read_proposal(text):
     if not isinstance(data, dict) or not isinstance(data.get("pullRequests"), list) \
             or not isinstance(data.get("reason"), str):
         raise BumpError("the model's result needs a pullRequests list and a reason string")
-    prs = [n for n in data["pullRequests"] if type(n) is int and n > 0][:5]
+    prs = list(dict.fromkeys(n for n in data["pullRequests"] if type(n) is int and n > 0))[:5]
     reason = "".join(ch for ch in " ".join(data["reason"].split()) if ch.isprintable())[:300]
     return {"pullRequests": prs, "reason": reason}
 
@@ -388,6 +397,10 @@ def cmd_proposal(args):
     return 0
 
 
+def cmd_classify(args):
+    return classify_maven_failure(Path(args.log).read_text(errors="replace"), args.artifact)
+
+
 def cmd_pr_body(args):
     before, after = (json.loads(Path(p).read_text()) for p in (args.before, args.after))
     sys.stdout.write(pr_body(args.dependency, args.target, args.branch, before, after, args.run_url))
@@ -412,6 +425,12 @@ def main(argv=None):
     p = sub.add_parser("proposal", help="read the model's result")
     p.add_argument("--file", required=True)
     p.set_defaults(func=cmd_proposal)
+
+    p = sub.add_parser("classify", help="exit with the code resolve uses for the Maven failure in --log; "
+                       "with --artifact, 3 only when that groupId:artifactId is missing")
+    p.add_argument("--log", required=True)
+    p.add_argument("--artifact")
+    p.set_defaults(func=cmd_classify)
 
     p = sub.add_parser("pr-body", help="describe a verified change")
     for name in ("dependency", "target", "branch", "before", "after", "run-url"):

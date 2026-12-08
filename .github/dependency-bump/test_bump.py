@@ -141,6 +141,12 @@ class MavenFailureTest(unittest.TestCase):
         self.assertEqual(bump.classify_maven_failure("[ERROR] Non-parseable POM /w/core/pom.xml: end tag name"),
                          bump.EXIT_UNRESOLVED)
 
+    def test_only_the_given_artifact_counts_as_missing(self):
+        missing = self.GOAL + "Could not find artifact org.x:a:pom:9 in nexus (https://n)"
+        self.assertEqual(bump.classify_maven_failure(missing, "org.x:a"), bump.EXIT_MISSING_ARTIFACT)
+        for other in ("org.x:ab", "x:a"):
+            self.assertEqual(bump.classify_maven_failure(missing, other), bump.EXIT_UNRESOLVED, other)
+
     def test_only_error_lines_count(self):
         out = "[WARNING] Could not transfer metadata x:a/maven-metadata.xml: timed out\n[ERROR] Non-parseable POM\n"
         self.assertEqual(bump.classify_maven_failure(out), bump.EXIT_UNRESOLVED)
@@ -172,6 +178,9 @@ class CheckPomTest(unittest.TestCase):
         for name, new in rejected.items():
             with self.subTest(name):
                 self.assertNotEqual(self.check(new), [])
+        plugin_dependency = lambda v: POM.replace("<version>3.5.0</version>", "<version>3.5.0</version><dependencies><dependency>"
+                                                  f"<groupId>a</groupId><artifactId>b</artifactId><version>{v}</version></dependency></dependencies>")
+        self.assertNotEqual(bump.check_pom(plugin_dependency("1"), plugin_dependency("2"), "pom.xml"), [])
 
     def test_only_existing_pom_files_may_change(self):
         self.assertEqual(bump.check_changes(["M\tcore/pom.xml"]), [])
@@ -198,43 +207,46 @@ class CheckPatchTest(unittest.TestCase):
             run("add", ".")
             self.assertNotEqual(bump.check_patch(repo, "HEAD"), [])
 
-    def test_a_changed_property_may_only_set_artifact_versions(self):
-        module = """<project xmlns="http://maven.apache.org/POM/4.0.0"><build><plugins><plugin>
-  <artifactId>maven-compiler-plugin</artifactId>
-  <configuration><annotationProcessorPaths><path>
-    <groupId>org.mybatis</groupId><artifactId>mybatis</artifactId><version>${version.mybatis}</version>
-  </path></annotationProcessorPaths></configuration>
-</plugin><plugin>
+    def test_a_changed_property_may_only_set_dependency_versions(self):
+        module = """<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies><dependency>
+  <groupId>org.mybatis</groupId><artifactId>mybatis</artifactId><version>${version.mybatis}</version>
+</dependency></dependencies><build><plugins><plugin>
   <artifactId>maven-surefire-plugin</artifactId>
   <configuration><systemPropertyVariables><mybatis>${version.mybatis}</mybatis></systemPropertyVariables></configuration>
 </plugin></plugins></build></project>
 """
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
-            run = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True)
-            run("init", "-q")
-            (repo / "pom.xml").write_text(POM)
-            (repo / "core").mkdir()
-            (repo / "core" / "pom.xml").write_text(module)
-            run("add", ".")
-            run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
-            (repo / "pom.xml").write_text(POM.replace(">3.5.19<", ">3.6.0<"))
-            run("add", ".")
-            self.assertEqual(bump.check_patch(repo, "HEAD"), [])
-            (repo / "core" / "pom.xml").write_text(module.replace("</plugin>", "<version>${version.mybatis}</version></plugin>", 1))
-            run("add", ".")
-            run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "plugin")
-            (repo / "pom.xml").write_text(POM.replace(">3.5.19<", ">3.6.1<"))
-            run("add", ".")
-            self.assertEqual(bump.check_patch(repo, "HEAD"),
-                             ["core/pom.xml: version.mybatis is also used in plugin/version, not only as a dependency version"])
+        misuses = {
+            "project/build/plugins/plugin/version": "<version>${version.mybatis}</version></plugin>",
+            "project/build/plugins/plugin/dependencies/dependency/version": "<dependencies><dependency><groupId>a</groupId>"
+                                                                            "<artifactId>b</artifactId><version>${version.mybatis}</version></dependency></dependencies></plugin>",
+        }
+
+        def check(core_pom):
+            with tempfile.TemporaryDirectory() as tmp:
+                repo = Path(tmp)
+                run = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True)
+                run("init", "-q")
+                (repo / "pom.xml").write_text(POM)
+                (repo / "core").mkdir()
+                (repo / "core" / "pom.xml").write_text(core_pom)
+                run("add", ".")
+                run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+                (repo / "pom.xml").write_text(POM.replace(">3.5.19<", ">3.6.0<"))
+                run("add", ".")
+                return bump.check_patch(repo, "HEAD")
+
+        self.assertEqual(check(module), [])
+        for used_in, misuse in misuses.items():
+            with self.subTest(used_in):
+                self.assertEqual(check(module.replace("</plugin>", misuse)), [
+                    f"core/pom.xml: version.mybatis is also used in {used_in}, not only as a dependency version"])
 
 
 class ProposalTest(unittest.TestCase):
     def test_keeps_only_pr_numbers_and_a_short_plain_reason(self):
-        text = json.dumps({"pullRequests": [12, "13", True, -1, 14], "reason": "line\none\x1b[31m" + "x" * 400, "x": 1})
+        text = json.dumps({"pullRequests": [12, "13", True, -1, 14, 12, 15, 16, 17, 18], "reason": "line\none\x1b[31m" + "x" * 400, "x": 1})
         proposal = bump.read_proposal(text)
-        self.assertEqual(proposal["pullRequests"], [12, 14])
+        self.assertEqual(proposal["pullRequests"], [12, 14, 15, 16, 17])
         self.assertTrue(proposal["reason"].startswith("line one[31m"))
         self.assertEqual(len(proposal["reason"]), 300)
         self.assertEqual(bump.read_proposal('{"pullRequests": [], "reason": ""}'), {"pullRequests": [], "reason": ""})
