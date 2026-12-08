@@ -28,7 +28,7 @@
     <!-- Camunda 8 DMN engine for the camunda8-oracle tests; keep in line with Zeebe's version.dmn-scala -->
     <version.dmn-scala>1.12.7</version.dmn-scala>
     <version.scala>3.10.1</version.scala>
-    <version.jakarta-xml-bind-api>4.0.5</version.jakarta-xml-bind-api>
+    <version.jakarta-xml-bind-api>4.0.6</version.jakarta-xml-bind-api>
     <version.checker-qual>4.5.0</version.checker-qual>
     <version.commons-collections4>4.6.0</version.commons-collections4>
     <version.spring-boot>4.1.3</version.spring-boot>
