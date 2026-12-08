@@ -20,7 +20,8 @@ Do both of these:
 2. Version change. Edit `pom.xml` files so that every module resolves the dependency at the target
    version or later. Change versions only:
    - the value of a version property (an element under `<properties>` whose name contains
-     `version`), or the `<version>` of a `<dependency>`, or
+     `version`) that the POMs use only as the `<version>` of a dependency or in test
+     `systemPropertyVariables`, or the `<version>` of a `<dependency>`, or
    - add a `<dependency>` with only `groupId`, `artifactId` and `version` to an existing
      `<dependencyManagement><dependencies>` section.
    Prefer the smallest change that reaches every listed module, following how the POMs already

@@ -198,6 +198,37 @@ class CheckPatchTest(unittest.TestCase):
             run("add", ".")
             self.assertNotEqual(bump.check_patch(repo, "HEAD"), [])
 
+    def test_a_changed_property_may_only_set_artifact_versions(self):
+        module = """<project xmlns="http://maven.apache.org/POM/4.0.0"><build><plugins><plugin>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <configuration><annotationProcessorPaths><path>
+    <groupId>org.mybatis</groupId><artifactId>mybatis</artifactId><version>${version.mybatis}</version>
+  </path></annotationProcessorPaths></configuration>
+</plugin><plugin>
+  <artifactId>maven-surefire-plugin</artifactId>
+  <configuration><systemPropertyVariables><mybatis>${version.mybatis}</mybatis></systemPropertyVariables></configuration>
+</plugin></plugins></build></project>
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            run = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True)
+            run("init", "-q")
+            (repo / "pom.xml").write_text(POM)
+            (repo / "core").mkdir()
+            (repo / "core" / "pom.xml").write_text(module)
+            run("add", ".")
+            run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+            (repo / "pom.xml").write_text(POM.replace(">3.5.19<", ">3.6.0<"))
+            run("add", ".")
+            self.assertEqual(bump.check_patch(repo, "HEAD"), [])
+            (repo / "core" / "pom.xml").write_text(module.replace("</plugin>", "<version>${version.mybatis}</version></plugin>", 1))
+            run("add", ".")
+            run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "plugin")
+            (repo / "pom.xml").write_text(POM.replace(">3.5.19<", ">3.6.1<"))
+            run("add", ".")
+            self.assertEqual(bump.check_patch(repo, "HEAD"),
+                             ["core/pom.xml: version.mybatis is also used in plugin/version, not only as a dependency version"])
+
 
 class ProposalTest(unittest.TestCase):
     def test_keeps_only_pr_numbers_and_a_short_plain_reason(self):
@@ -206,7 +237,13 @@ class ProposalTest(unittest.TestCase):
         self.assertEqual(proposal["pullRequests"], [12, 14])
         self.assertTrue(proposal["reason"].startswith("line one[31m"))
         self.assertEqual(len(proposal["reason"]), 300)
-        self.assertEqual(bump.read_proposal("not json"), {"pullRequests": [], "reason": ""})
+        self.assertEqual(bump.read_proposal('{"pullRequests": [], "reason": ""}'), {"pullRequests": [], "reason": ""})
+
+    def test_a_missing_or_malformed_result_is_an_error(self):
+        for text in ["not json", "[]", '{"reason": "x"}', '{"pullRequests": 1, "reason": "x"}', '{"pullRequests": []}']:
+            with self.subTest(text):
+                self.assertRaises(bump.BumpError, bump.read_proposal, text)
+        self.assertEqual(bump.main(["proposal", "--file", "/nonexistent/result.json"]), 2)
 
 
 if __name__ == "__main__":

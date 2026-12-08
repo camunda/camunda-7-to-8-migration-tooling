@@ -20,6 +20,7 @@ DEPENDENCY_PLUGIN = "org.apache.maven.plugins:maven-dependency-plugin:3.8.1"
 COORDINATE = re.compile(r"^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$")
 VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 PROPERTY_REF = re.compile(r"^\$\{[A-Za-z0-9._-]+\}$")
+PROPERTY_USE = re.compile(r"\$\{([^}]+)\}")
 MISSING_ARTIFACT = re.compile(r"Could not find artifact|was not found in")
 # A rerun may succeed after these, so the run fails instead of reporting an outcome.
 INFRASTRUCTURE = re.compile(
@@ -226,36 +227,64 @@ def version_text_allowed(element, lineage):
     return is_version_property(element, lineage)
 
 
-def compare_elements(old, new, lineage, errors, where):
+def compare_elements(old, new, lineage, errors, where, properties):
     here = "/".join([local(p.tag) for p in lineage] + [local(new.tag)])
     if old.tag != new.tag or old.attrib != new.attrib:
         errors.append(f"{where}: {here} changed")
         return
     old_text, new_text = (old.text or "").strip(), (new.text or "").strip()
-    if old_text != new_text and not (version_text_allowed(new, lineage) and VERSION.match(new_text) and len(new) == 0):
-        errors.append(f"{where}: {here} changed from '{old_text}' to '{new_text}'")
+    if old_text != new_text:
+        if version_text_allowed(new, lineage) and VERSION.match(new_text) and len(new) == 0:
+            if is_version_property(new, lineage):
+                properties.add(local(new.tag))
+        else:
+            errors.append(f"{where}: {here} changed from '{old_text}' to '{new_text}'")
     lineage = lineage + [new]
     old_children = list(old)
     i = 0
     for c in new:
         if i < len(old_children) and element_key(old_children[i]) == element_key(c):
-            compare_elements(old_children[i], c, lineage, errors, where)
+            compare_elements(old_children[i], c, lineage, errors, where, properties)
             i += 1
-        elif not (is_added_pin(c, lineage) or is_added_property(c, lineage)):
+        elif is_added_property(c, lineage):
+            properties.add(local(c.tag))
+        elif not is_added_pin(c, lineage):
             errors.append(f"{where}: {here}/{local(c.tag)} added or moved")
             return
     if i < len(old_children):
         errors.append(f"{where}: {here}/{local(old_children[i].tag)} removed")
 
 
-def check_pom(old_xml, new_xml, where):
-    """Errors for anything in new_xml beyond changed versions and added version pins."""
+def check_pom(old_xml, new_xml, where, properties=None):
+    """Errors for anything in new_xml beyond changed versions and added version pins.
+
+    Adds the names of changed or added version properties to `properties`."""
     try:
         old, new = ET.fromstring(old_xml), ET.fromstring(new_xml)
     except ET.ParseError as e:
         return [f"{where}: not valid XML ({e})"]
     errors = []
-    compare_elements(old, new, [], errors, where)
+    compare_elements(old, new, [], errors, where, set() if properties is None else properties)
+    return errors
+
+
+def property_misuses(pom_xml, properties, where):
+    """Errors for references to `properties` other than as an artifact's <version> or a test's input."""
+    errors = []
+
+    def walk(element, parent):
+        parent_tag = local(parent.tag) if parent is not None else None
+        for name in PROPERTY_USE.findall(element.text or ""):
+            allowed = parent_tag == "systemPropertyVariables" or (
+                local(element.tag) == "version" and parent_tag in ("dependency", "path")
+                and (element.text or "").strip() == f"${{{name}}}")
+            if name in properties and not allowed:
+                used_in = f"{parent_tag}/{local(element.tag)}" if parent_tag else local(element.tag)
+                errors.append(f"{where}: {name} is also used in {used_in}, not only as a dependency version")
+        for child in element:
+            walk(child, element)
+
+    walk(ET.fromstring(pom_xml), None)
     return errors
 
 
@@ -281,9 +310,15 @@ def check_patch(repo, base):
     errors = check_changes(name_status)
     if errors:
         return errors
+    properties = set()
     for line in name_status:
         path = line.split("\t", 1)[1]
-        errors += check_pom(git(repo, "show", f"{base}:{path}"), git(repo, "show", f":{path}"), path)
+        errors += check_pom(git(repo, "show", f"{base}:{path}"), git(repo, "show", f":{path}"), path, properties)
+    if errors or not properties:
+        return errors
+    # A property can be used by any POM, so every staged POM is checked.
+    for path in git(repo, "ls-files", "--cached", "--", "pom.xml", "*/pom.xml").splitlines():
+        errors += property_misuses(git(repo, "show", f":{path}"), properties, path)
     return errors
 
 
@@ -295,13 +330,12 @@ def read_proposal(text):
     try:
         data = json.loads(text)
     except ValueError:
-        data = None
-    if not isinstance(data, dict):
-        data = {}
-    prs = data.get("pullRequests")
-    prs = [n for n in prs if type(n) is int and n > 0][:5] if isinstance(prs, list) else []
-    reason = data.get("reason")
-    reason = "".join(ch for ch in " ".join(reason.split()) if ch.isprintable())[:300] if isinstance(reason, str) else ""
+        raise BumpError("the model's result is not JSON")
+    if not isinstance(data, dict) or not isinstance(data.get("pullRequests"), list) \
+            or not isinstance(data.get("reason"), str):
+        raise BumpError("the model's result needs a pullRequests list and a reason string")
+    prs = [n for n in data["pullRequests"] if type(n) is int and n > 0][:5]
+    reason = "".join(ch for ch in " ".join(data["reason"].split()) if ch.isprintable())[:300]
     return {"pullRequests": prs, "reason": reason}
 
 
@@ -348,7 +382,9 @@ def cmd_check_patch(args):
 
 def cmd_proposal(args):
     path = Path(args.file)
-    print(json.dumps(read_proposal(path.read_text() if path.is_file() else "")))
+    if not path.is_file():
+        raise BumpError(f"the model wrote no result to {path}")
+    print(json.dumps(read_proposal(path.read_text())))
     return 0
 
 

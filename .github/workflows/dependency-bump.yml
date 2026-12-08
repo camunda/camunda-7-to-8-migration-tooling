@@ -358,6 +358,7 @@ jobs:
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           finish() { # state, reason, pr
             { echo "state=$1"; echo "reason=${2:0:500}"; echo "pr=${3:-}"; } >>"$GITHUB_OUTPUT"
@@ -414,7 +415,7 @@ jobs:
             --out verified/after.json --log "$RUNNER_TEMP/maven.log" || rc=$?
           case "$rc" in
             0) ;;
-            3) finish cannot-bump "The proposed change refers to a version that does not exist.${reason:+ $reason}" ;;
+            3) finish cannot-bump "With the proposed change, Maven cannot find an artifact the dependency graph of $BRANCH needs; the verify job of $RUN_URL shows which.${reason:+ $reason}" ;;
             4) finish cannot-bump "With the proposed change, Maven cannot resolve the dependency graph of $BRANCH.${reason:+ $reason}" ;;
             *) echo "::error::resolving the dependency graph with the proposed change failed"; exit 1 ;;
           esac
