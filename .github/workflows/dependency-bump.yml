@@ -622,16 +622,18 @@ jobs:
           rc=0
           "${remote[@]}" ls-remote --exit-code --heads origin "refs/heads/$HEAD_BRANCH" >/dev/null || rc=$?
           case "$rc" in
-            2) ;;
-            0)
-              reason="Branch $HEAD_BRANCH exists but no pull request was opened from it. Delete the branch or open a pull request from it."
-              jq -cn --arg reason "$reason" '{state: "cannot-bump", reason: $reason}' >"$RESULT_FILE"
-              echo "result: cannot-bump - $reason"
-              exit 0 ;;
+            2) # Create-only: the push fails rather than replace a branch created since the check above.
+              "${remote[@]}" push --force-with-lease="refs/heads/$HEAD_BRANCH:" origin "HEAD:refs/heads/$HEAD_BRANCH" ;;
+            0) # Without a pull request from it, the branch is reused only if it holds exactly this change.
+              "${remote[@]}" fetch --quiet --no-tags --depth=2 origin "refs/heads/$HEAD_BRANCH"
+              if [ "$(git -C repo rev-parse 'FETCH_HEAD^@' 'FETCH_HEAD^{tree}')" != "$(git -C repo rev-parse 'HEAD^@' 'HEAD^{tree}')" ]; then
+                reason="Branch $HEAD_BRANCH exists without a pull request and holds a different change. Delete the branch or open a pull request from it."
+                jq -cn --arg reason "$reason" '{state: "cannot-bump", reason: $reason}' >"$RESULT_FILE"
+                echo "result: cannot-bump - $reason"
+                exit 0
+              fi ;;
             *) echo "::error::could not check whether $HEAD_BRANCH exists"; exit 1 ;;
           esac
-          # Create-only: the push fails rather than replace a branch created since the check above.
-          "${remote[@]}" push --force-with-lease="refs/heads/$HEAD_BRANCH:" origin "HEAD:refs/heads/$HEAD_BRANCH"
           body=$(mktemp)
           python3 "$BUMP" pr-body \
             --dependency "$DEPENDENCY" --target "$TARGET_VERSION" --branch "$BRANCH" \

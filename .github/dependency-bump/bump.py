@@ -252,13 +252,18 @@ def compare_elements(old, new, lineage, errors, where, properties):
     if old.tag != new.tag or old.attrib != new.attrib:
         errors.append(f"{where}: {here} changed")
         return
-    old_text, new_text = (old.text or "").strip(), (new.text or "").strip()
+    old_raw, new_raw = old.text or "", new.text or ""
+    old_text, new_text = old_raw.strip(), new_raw.strip()
+    # Whitespace counts too: CI reads some values line by line.
     if old_text != new_text:
-        if version_text_allowed(new, lineage) and VERSION.match(new_text) and len(new) == 0:
+        if version_text_allowed(new, lineage) and VERSION.match(new_text) and len(new) == 0 \
+                and old_text and new_raw == old_raw.replace(old_text, new_text):
             if is_version_property(new, lineage):
                 properties.add(local(new.tag))
         else:
             errors.append(f"{where}: {here} changed from '{old_text}' to '{new_text}'")
+    elif old_raw != new_raw:
+        errors.append(f"{where}: {here} whitespace changed")
     lineage = lineage + [new]
     old_children = list(old)
     i = 0

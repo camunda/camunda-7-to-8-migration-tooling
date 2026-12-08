@@ -176,6 +176,8 @@ class CheckPomTest(unittest.TestCase):
             "plugin version": POM.replace("<version>3.5.0</version>", "<version>3.6.0</version>"),
             "non-version property": POM.replace("<java.release>21<", "<java.release>17<"),
             "property expression": POM.replace(">3.5.19<", ">${evil}<"),
+            "wrapped value": POM.replace("<java.release>21<", "<java.release>\n    21\n  <"),
+            "wrapped new version": POM.replace("<version.mybatis>3.5.19<", "<version.mybatis>\n3.6.0<"),
             "added plugin": POM.replace("    </plugins>", "      <plugin><artifactId>x</artifactId></plugin>\n    </plugins>"),
             "removed dependency": POM.replace(POM[POM.index("  <dependencies>\n    <dependency>"):POM.index("  <build>")], ""),
             "pin outside dependencyManagement": POM.replace("    </dependency>\n  </dependencies>\n  <build>",
