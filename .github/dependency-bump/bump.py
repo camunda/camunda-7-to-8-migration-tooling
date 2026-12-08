@@ -164,12 +164,12 @@ def decide(summary, target, versions):
 
 
 def new_majors(before, after, target):
-    """Versions `after` resolves that `before` didn't, with a major version above target's."""
+    """Versions a module resolves in `after` but not in `before`, with a major version above target's."""
     target_major = major(target)
     if target_major is None:
         return []
-    old = {v for m in before["modules"].values() for v in m["versions"]}
-    new = {v for m in after["modules"].values() for v in m["versions"]} - old
+    new = {v for mod, m in after["modules"].items()
+           for v in set(m["versions"]) - set(before["modules"].get(mod, {}).get("versions", []))}
     return sorted(v for v in new if major(v) is not None and major(v) > target_major)
 
 

@@ -116,10 +116,10 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(bump.decide(self.summary(), "3.6.0", FakeVersions()), {"state": "absent"})
         self.assertTrue(bump.decide(self.summary(a=["2.9.0"]), "3.0.1", FakeVersions())["majorUpgrade"])
 
-    def test_new_majors_are_new_versions_above_the_target_major(self):
+    def test_new_majors_are_versions_new_to_a_module_above_the_target_major(self):
         before = self.summary(a=["1.2.0"], b=["2.1.0"])
         after = self.summary(a=["2.1.0", "1.3.0"], b=["2.0.0", "1.4.0"])
-        self.assertEqual(bump.new_majors(before, after, "1.3.0"), ["2.0.0"])
+        self.assertEqual(bump.new_majors(before, after, "1.3.0"), ["2.0.0", "2.1.0"])
         self.assertEqual(bump.new_majors(before, after, "2.0.0"), [])
 
     def test_parses_maven_comparison_output(self):

@@ -136,7 +136,7 @@ jobs:
           if ! [[ "$DEPENDENCY" =~ ^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$ ]]; then
             finish cannot-bump "Only Maven dependencies given as groupId:artifactId can be bumped; got '$DEPENDENCY'."
           fi
-          head="dependency-bump/$BRANCH/${DEPENDENCY%%:*}/${DEPENDENCY#*:}-$TARGET_VERSION"
+          head="dependency-bump/$BRANCH/${DEPENDENCY%%:*}/${DEPENDENCY#*:}/$TARGET_VERSION"
           git check-ref-format --branch "$head" >/dev/null
           echo "head=$head" >>"$GITHUB_OUTPUT"
 
@@ -360,9 +360,14 @@ jobs:
           # A candidate pull request counts only if its merge with the branch resolves the target.
           for n in $(jq -r '.pullRequests[]' proposal/proposal.json); do
             pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n")
-            if [ "$(jq -r .mergeable <<<"$pr")" = null ]; then # computed on first request
+            for _ in 1 2 3 4 5 6; do # GitHub computes mergeability in the background
+              [ "$(jq -r .mergeable <<<"$pr")" = null ] || break
               sleep 10
               pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n")
+            done
+            if [ "$(jq -r .mergeable <<<"$pr")" = null ]; then
+              echo "::error::GitHub did not determine whether #$n is mergeable"
+              exit 1
             fi
             if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" \
               '.state == "open" and .base.ref == $branch and .head.repo.full_name == $repo and .mergeable == true' \
