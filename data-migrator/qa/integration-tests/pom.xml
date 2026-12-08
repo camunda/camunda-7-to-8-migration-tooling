@@ -19,7 +19,7 @@
     <version.postgres>42.7.15</version.postgres>
     <version.oracle>23.26.4.0.0</version.oracle>
     <version.sqlserver>13.6.3.jre11</version.sqlserver>
-    <version.jakarta-xml-bind-api>4.0.5</version.jakarta-xml-bind-api>
+    <version.jakarta-xml-bind-api>4.0.6</version.jakarta-xml-bind-api>
   </properties>
 
   <dependencies>
