@@ -9,7 +9,7 @@
 # with file tools only, for a candidate pull request or a version-only POM change; verify checks
 # that proposal against the resolved graph; publish opens the pull request and reports. Only
 # publish holds a token that can write to the repository.
-name: CVE dependency bump
+name: Dependency bump
 run-name: cve-bump ${{ inputs.requestId }}
 
 on:
@@ -35,7 +35,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: cve-bump-${{ inputs.branch }}
+  group: dependency-bump-${{ inputs.branch }}
   cancel-in-progress: false
   queue: max
 
@@ -435,7 +435,7 @@ jobs:
       - name: Decide
         id: decide
         env:
-          RESULT_FILE: ${{ runner.temp }}/cve-bump-result.json
+          RESULT_FILE: ${{ runner.temp }}/bump-result.json
           INVESTIGATED: ${{ needs.resolve.outputs.next == 'investigate' }}
           RESOLVE_STATE: ${{ needs.resolve.outputs.state }}
           RESOLVE_REASON: ${{ needs.resolve.outputs.reason }}
@@ -511,7 +511,7 @@ jobs:
       - name: Open pull request
         if: steps.decide.outputs.open == 'true'
         env:
-          RESULT_FILE: ${{ runner.temp }}/cve-bump-result.json
+          RESULT_FILE: ${{ runner.temp }}/bump-result.json
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -542,16 +542,16 @@ jobs:
         id: publish
         timeout-minutes: 5
         env:
-          RESULT_FILE: ${{ runner.temp }}/cve-bump-result.json
+          RESULT_FILE: ${{ runner.temp }}/bump-result.json
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
             echo "::error::a re-run publishes nothing: the caller dispatches a new run instead"
             exit 1
           fi
-          envelope="$RUNNER_TEMP/cve-bump-envelope.json"
-          body="$RUNNER_TEMP/cve-bump-check-run.json"
-          response="$RUNNER_TEMP/cve-bump-check-run-response.json"
+          envelope="$RUNNER_TEMP/bump-envelope.json"
+          body="$RUNNER_TEMP/bump-check-run.json"
+          response="$RUNNER_TEMP/bump-check-run-response.json"
           conforms='
             length == 1 and (.[0] | type == "object"
             and (keys - ["state", "pr", "reason"] | length == 0)
@@ -574,7 +574,7 @@ jobs:
                  status: "completed",
                  conclusion: "neutral",
                  external_id: ($requestId + ":" + $runId),
-                 output: {title: ("CVE bump result v1: " + $state), summary: ($summary | rtrimstr("\n"))}}' \
+                 output: {title: ("Dependency bump result v1: " + $state), summary: ($summary | rtrimstr("\n"))}}' \
             >"$body"
           code=$(curl -sS -o "$response" -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \

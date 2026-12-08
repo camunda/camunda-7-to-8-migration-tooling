@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Helpers for the dependency bump workflow (.github/workflows/cve-bump.yml).
+"""Helpers for the dependency bump workflow (.github/workflows/dependency-bump.yml).
 
 The resolved Maven dependency graph decides whether a branch reaches a version; nothing else does.
 """
