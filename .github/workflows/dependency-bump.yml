@@ -356,25 +356,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           below() { jq -r '.decision.below // {} | keys | join(", ")' "$1" | cut -c 1-300; }
+          eligible() {
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" \
+              '.state == "open" and .base.ref == $branch and .head.repo.full_name == $repo' <<<"$1" >/dev/null
+          }
 
           # A candidate pull request counts only if its merge with the branch resolves the target.
           for n in $(jq -r '.pullRequests[]' proposal/proposal.json); do
             pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n")
             for _ in 1 2 3 4 5 6; do # GitHub computes mergeability in the background
-              [ "$(jq -r .mergeable <<<"$pr")" = null ] || break
+              eligible "$pr" && [ "$(jq -r .mergeable <<<"$pr")" = null ] || break
               sleep 10
               pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n")
             done
-            if [ "$(jq -r .mergeable <<<"$pr")" = null ]; then
-              echo "::error::GitHub did not determine whether #$n is mergeable"
-              exit 1
-            fi
-            if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" \
-              '.state == "open" and .base.ref == $branch and .head.repo.full_name == $repo and .mergeable == true' \
-              <<<"$pr" >/dev/null; then
-              echo "#$n: not an open, mergeable pull request from this repository into $BRANCH"
+            if ! eligible "$pr"; then
+              echo "#$n: not an open pull request from this repository into $BRANCH"
               continue
             fi
+            case "$(jq -r .mergeable <<<"$pr")" in
+              true) ;;
+              null) echo "::error::GitHub did not determine whether #$n is mergeable"; exit 1 ;;
+              *) echo "#$n: not mergeable into $BRANCH"; continue ;;
+            esac
             merge=$(jq -r .merge_commit_sha <<<"$pr")
             if ! git -C repo fetch --no-tags --depth=1 origin "+refs/pull/$n/merge:refs/remotes/pull/$n"; then
               echo "::error::fetching the merge commit of #$n failed"
@@ -615,9 +618,20 @@ jobs:
           [ "$BRANCH" = "$DEFAULT_BRANCH" ] || title="$title ($BRANCH)"
           git -C repo -c user.name="$bot" -c user.email="$bot_id+$bot@users.noreply.github.com" \
             commit --quiet -m "$title"
-          # A branch left by an earlier run that opened no pull request is replaced.
-          git -C repo -c credential.helper= -c credential.helper='!gh auth git-credential' \
-            push --force origin "HEAD:refs/heads/$HEAD_BRANCH"
+          remote=(git -C repo -c credential.helper= -c credential.helper='!gh auth git-credential')
+          rc=0
+          "${remote[@]}" ls-remote --exit-code --heads origin "refs/heads/$HEAD_BRANCH" >/dev/null || rc=$?
+          case "$rc" in
+            2) ;;
+            0)
+              reason="Branch $HEAD_BRANCH exists but no pull request was opened from it. Delete the branch or open a pull request from it."
+              jq -cn --arg reason "$reason" '{state: "cannot-bump", reason: $reason}' >"$RESULT_FILE"
+              echo "result: cannot-bump - $reason"
+              exit 0 ;;
+            *) echo "::error::could not check whether $HEAD_BRANCH exists"; exit 1 ;;
+          esac
+          # Create-only: the push fails rather than replace a branch created since the check above.
+          "${remote[@]}" push --force-with-lease="refs/heads/$HEAD_BRANCH:" origin "HEAD:refs/heads/$HEAD_BRANCH"
           body=$(mktemp)
           python3 "$BUMP" pr-body \
             --dependency "$DEPENDENCY" --target "$TARGET_VERSION" --branch "$BRANCH" \
