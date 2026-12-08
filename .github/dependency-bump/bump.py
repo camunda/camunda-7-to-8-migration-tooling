@@ -163,6 +163,16 @@ def decide(summary, target, versions):
     return {"state": "below", "below": below, "majorUpgrade": jump}
 
 
+def new_majors(before, after, target):
+    """Versions `after` resolves that `before` didn't, with a major version above target's."""
+    target_major = major(target)
+    if target_major is None:
+        return []
+    old = {v for m in before["modules"].values() for v in m["versions"]}
+    new = {v for m in after["modules"].values() for v in m["versions"]} - old
+    return sorted(v for v in new if major(v) is not None and major(v) > target_major)
+
+
 def classify_maven_failure(output, artifact=None):
     """An EXIT_* code; with `artifact` (groupId:artifactId), only that artifact counts as missing."""
     errors = "\n".join(line for line in output.splitlines() if line.startswith("[ERROR]"))
@@ -334,8 +344,8 @@ def check_patch(repo, base):
 # Proposal and PR text
 
 
-def read_proposal(text):
-    """The model's result reduced to PR numbers and a short single-line reason."""
+def read_proposal(text, eligible):
+    """The model's result reduced to eligible PR numbers and a short single-line reason."""
     try:
         data = json.loads(text)
     except ValueError:
@@ -343,7 +353,7 @@ def read_proposal(text):
     if not isinstance(data, dict) or not isinstance(data.get("pullRequests"), list) \
             or not isinstance(data.get("reason"), str):
         raise BumpError("the model's result needs a pullRequests list and a reason string")
-    prs = list(dict.fromkeys(n for n in data["pullRequests"] if type(n) is int and n > 0))[:5]
+    prs = list(dict.fromkeys(n for n in data["pullRequests"] if type(n) is int and n in eligible))[:5]
     reason = "".join(ch for ch in " ".join(data["reason"].split()) if ch.isprintable())[:300]
     return {"pullRequests": prs, "reason": reason}
 
@@ -375,6 +385,8 @@ def cmd_resolve(args):
         return rc
     summary = summarize(root, args.dependency)
     summary["decision"] = decide(summary, args.target, MavenVersions())
+    if args.before:
+        summary["decision"]["newMajors"] = new_majors(json.loads(Path(args.before).read_text()), summary, args.target)
     Path(args.out).write_text(json.dumps(summary, indent=2))
     for module, m in sorted(summary["modules"].items()):
         print(f"{module}: {', '.join(m['versions'])}")
@@ -393,7 +405,8 @@ def cmd_proposal(args):
     path = Path(args.file)
     if not path.is_file():
         raise BumpError(f"the model wrote no result to {path}")
-    print(json.dumps(read_proposal(path.read_text())))
+    eligible = {int(n) for n in Path(args.eligible).read_text().split()}
+    print(json.dumps(read_proposal(path.read_text(), eligible)))
     return 0
 
 
@@ -415,6 +428,7 @@ def main(argv=None):
                        "infrastructure problem, 3 when an artifact doesn't exist, 4 otherwise")
     for name in ("repo", "dependency", "target", "out", "log"):
         p.add_argument(f"--{name}", required=True)
+    p.add_argument("--before", help="an earlier result; adds the versions above the target's major that are new")
     p.set_defaults(func=cmd_resolve)
 
     p = sub.add_parser("check-patch", help="fail unless the staged change only changes versions")
@@ -424,6 +438,7 @@ def main(argv=None):
 
     p = sub.add_parser("proposal", help="read the model's result")
     p.add_argument("--file", required=True)
+    p.add_argument("--eligible", required=True, help="file of the PR numbers the model may propose")
     p.set_defaults(func=cmd_proposal)
 
     p = sub.add_parser("classify", help="exit with the code resolve uses for the Maven failure in --log; "

@@ -296,7 +296,7 @@ jobs:
           done
           git -C repo add -A
           git -C repo diff --cached --binary >proposal/change.patch
-          python3 "$BUMP" proposal --file "$AGENT_DIR/result.json" >proposal/proposal.json
+          python3 "$BUMP" proposal --file "$AGENT_DIR/result.json" --eligible "$RUNNER_TEMP/numbers" >proposal/proposal.json
           git -C repo diff --cached --stat
           cat proposal/proposal.json
           echo "candidates=$(jq '.pullRequests | length > 0' proposal/proposal.json)" >>"$GITHUB_OUTPUT"
@@ -473,7 +473,7 @@ jobs:
           fi
           rc=0
           python3 "$BUMP" resolve --repo repo --dependency "$DEPENDENCY" --target "$TARGET_VERSION" \
-            --out verified/after.json --log "$RUNNER_TEMP/maven.log" || rc=$?
+            --before verified/before.json --out verified/after.json --log "$RUNNER_TEMP/maven.log" || rc=$?
           case "$rc" in
             0) ;;
             3) finish cannot-bump "With the proposed change, Maven cannot find an artifact the dependency graph of $BRANCH needs; the verify job of $RUN_URL shows which.${reason:+ $reason}" ;;
@@ -482,6 +482,10 @@ jobs:
           esac
           if [ "$(jq -r .decision.state verified/after.json)" != updated ]; then
             finish cannot-bump "The proposed change leaves $DEPENDENCY below $TARGET_VERSION in $(below verified/after.json).${reason:+ $reason}"
+          fi
+          majors=$(jq -r '.decision.newMajors | join(", ")' verified/after.json)
+          if [ -n "$majors" ]; then
+            finish cannot-bump "The proposed change brings $DEPENDENCY to $majors, above the major version of $TARGET_VERSION.${reason:+ $reason}"
           fi
           cp proposal/change.patch verified/
           finish open-pr

@@ -116,6 +116,12 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(bump.decide(self.summary(), "3.6.0", FakeVersions()), {"state": "absent"})
         self.assertTrue(bump.decide(self.summary(a=["2.9.0"]), "3.0.1", FakeVersions())["majorUpgrade"])
 
+    def test_new_majors_are_new_versions_above_the_target_major(self):
+        before = self.summary(a=["1.2.0"], b=["2.1.0"])
+        after = self.summary(a=["2.1.0", "1.3.0"], b=["2.0.0", "1.4.0"])
+        self.assertEqual(bump.new_majors(before, after, "1.3.0"), ["2.0.0"])
+        self.assertEqual(bump.new_majors(before, after, "2.0.0"), [])
+
     def test_parses_maven_comparison_output(self):
         out = ("Display parameters as parsed by Maven ...:\n"
                "1. 3.5.19 -> 3.5.19; tokens: [3, 5, 19]\n   3.5.19 < 3.6.0\n"
@@ -243,19 +249,21 @@ class CheckPatchTest(unittest.TestCase):
 
 
 class ProposalTest(unittest.TestCase):
-    def test_keeps_only_pr_numbers_and_a_short_plain_reason(self):
-        text = json.dumps({"pullRequests": [12, "13", True, -1, 14, 12, 15, 16, 17, 18], "reason": "line\none\x1b[31m" + "x" * 400, "x": 1})
-        proposal = bump.read_proposal(text)
+    eligible = {1, 12, 13, 14, 15, 16, 17, 18}
+
+    def test_keeps_only_eligible_pr_numbers_and_a_short_plain_reason(self):
+        text = json.dumps({"pullRequests": [12, "13", True, -1, 99, 14, 12, 15, 16, 17, 18], "reason": "line\none\x1b[31m" + "x" * 400, "x": 1})
+        proposal = bump.read_proposal(text, self.eligible)
         self.assertEqual(proposal["pullRequests"], [12, 14, 15, 16, 17])
         self.assertTrue(proposal["reason"].startswith("line one[31m"))
         self.assertEqual(len(proposal["reason"]), 300)
-        self.assertEqual(bump.read_proposal('{"pullRequests": [], "reason": ""}'), {"pullRequests": [], "reason": ""})
+        self.assertEqual(bump.read_proposal('{"pullRequests": [], "reason": ""}', self.eligible), {"pullRequests": [], "reason": ""})
 
     def test_a_missing_or_malformed_result_is_an_error(self):
         for text in ["not json", "[]", '{"reason": "x"}', '{"pullRequests": 1, "reason": "x"}', '{"pullRequests": []}']:
             with self.subTest(text):
-                self.assertRaises(bump.BumpError, bump.read_proposal, text)
-        self.assertEqual(bump.main(["proposal", "--file", "/nonexistent/result.json"]), 2)
+                self.assertRaises(bump.BumpError, bump.read_proposal, text, self.eligible)
+        self.assertEqual(bump.main(["proposal", "--file", "/nonexistent/result.json", "--eligible", "/dev/null"]), 2)
 
 
 if __name__ == "__main__":
