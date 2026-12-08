@@ -21,6 +21,13 @@ COORDINATE = re.compile(r"^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$")
 VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 PROPERTY_REF = re.compile(r"^\$\{[A-Za-z0-9._-]+\}$")
 MISSING_ARTIFACT = re.compile(r"Could not find artifact|was not found in")
+# A rerun may succeed after these, so the run fails instead of reporting an outcome.
+INFRASTRUCTURE = re.compile(
+    r"Could not transfer|timed out|Connection (refused|reset)|UnknownHost|No route to host|"
+    r"status code: (401|403|407|429|5\d\d)", re.IGNORECASE)
+EXIT_INFRASTRUCTURE = 2
+EXIT_MISSING_ARTIFACT = 3
+EXIT_UNRESOLVED = 4
 MAX_PATHS_PER_MODULE = 3
 
 
@@ -155,8 +162,15 @@ def decide(summary, target, versions):
     return {"state": "below", "below": below, "majorUpgrade": jump}
 
 
+def classify_maven_failure(output):
+    errors = "\n".join(line for line in output.splitlines() if line.startswith("[ERROR]"))
+    if not errors or INFRASTRUCTURE.search(errors):
+        return EXIT_INFRASTRUCTURE
+    return EXIT_MISSING_ARTIFACT if MISSING_ARTIFACT.search(errors) else EXIT_UNRESOLVED
+
+
 def run_maven_tree(root, log):
-    """Write a tree file per module. Returns 0, 3 when an artifact doesn't exist, else 2."""
+    """Write a tree file per module. Returns 0 or an EXIT_* code."""
     for stale in root.rglob(TREE_FILE):
         stale.unlink()
     # Maven needs no tokens, so it gets a minimal environment.
@@ -169,7 +183,7 @@ def run_maven_tree(root, log):
         return 0
     text = Path(log).read_text(errors="replace")
     print("\n".join(text.splitlines()[-40:]), file=sys.stderr)
-    return 3 if MISSING_ARTIFACT.search(text) else 2
+    return classify_maven_failure(text)
 
 
 # Version-only change check
@@ -348,7 +362,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("resolve", help="resolve the graph and decide; exit 3 when an artifact doesn't exist")
+    p = sub.add_parser("resolve", help="resolve the graph and decide; when Maven fails, exit 2 for an "
+                       "infrastructure problem, 3 when an artifact doesn't exist, 4 otherwise")
     for name in ("repo", "dependency", "target", "out", "log"):
         p.add_argument(f"--{name}", required=True)
     p.set_defaults(func=cmd_resolve)

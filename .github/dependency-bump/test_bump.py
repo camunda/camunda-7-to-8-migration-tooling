@@ -125,6 +125,27 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(bump.MavenVersions.parse(out), [-1, 1, -1])
 
 
+class MavenFailureTest(unittest.TestCase):
+    GOAL = "[ERROR] Failed to execute goal on project core: Could not resolve dependencies for project x:core:jar:1: "
+
+    def test_a_rerun_may_fix_infrastructure_problems(self):
+        for cause in ("Could not transfer artifact x:a:pom:1 from/to nexus (https://n): Connection reset",
+                      "Could not find artifact x:a:jar:1 in nexus, status code: 503",
+                      "Failed to read artifact descriptor: status code: 401, reason phrase: Unauthorized"):
+            self.assertEqual(bump.classify_maven_failure(self.GOAL + cause), bump.EXIT_INFRASTRUCTURE, cause)
+        self.assertEqual(bump.classify_maven_failure("Killed\n"), bump.EXIT_INFRASTRUCTURE)
+
+    def test_a_missing_artifact_or_another_build_error_is_reported(self):
+        self.assertEqual(bump.classify_maven_failure(self.GOAL + "Could not find artifact x:a:jar:9 in nexus (https://n)"),
+                         bump.EXIT_MISSING_ARTIFACT)
+        self.assertEqual(bump.classify_maven_failure("[ERROR] Non-parseable POM /w/core/pom.xml: end tag name"),
+                         bump.EXIT_UNRESOLVED)
+
+    def test_only_error_lines_count(self):
+        out = "[WARNING] Could not transfer metadata x:a/maven-metadata.xml: timed out\n[ERROR] Non-parseable POM\n"
+        self.assertEqual(bump.classify_maven_failure(out), bump.EXIT_UNRESOLVED)
+
+
 class CheckPomTest(unittest.TestCase):
     def check(self, new):
         return bump.check_pom(POM, new, "pom.xml")

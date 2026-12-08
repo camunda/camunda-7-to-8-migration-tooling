@@ -1,9 +1,11 @@
 # Brings one Maven dependency to a target version on one branch and reports the outcome as the
 # check run "cve-bump-result <requestId>" on the commit this workflow runs from:
-#   updated     - every module already resolves the target version or later
-#   pr-open     - an open pull request brings every module there (opened here if none existed)
-#   cannot-bump - a person has to decide; the reason says why
-# When the outcome can't be determined, the run fails and reports nothing.
+#   updated       - every module already resolves the target version or later
+#   pr-open       - an open pull request brings every module there (opened here if none existed)
+#   cannot-bump   - a person has to decide; the reason says why
+#   cannot-verify - Maven could not resolve the branch's dependency graph; the reason says where
+# When an infrastructure problem (network, repository manager, credentials) stops the run, it fails
+# and reports nothing, so a rerun can succeed.
 #
 # Jobs: resolve decides what it can from the resolved dependency graph; investigate asks a model,
 # with file tools only, for a candidate pull request or a version-only POM change; verify checks
@@ -118,6 +120,7 @@ jobs:
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           sha=$(git -C repo rev-parse HEAD)
           echo "sha=$sha" >>"$GITHUB_OUTPUT"
@@ -135,8 +138,14 @@ jobs:
           echo "head=$head" >>"$GITHUB_OUTPUT"
 
           mkdir -p before
+          rc=0
           python3 "$BUMP" resolve --repo repo --dependency "$DEPENDENCY" --target "$TARGET_VERSION" \
-            --out before/before.json --log "$RUNNER_TEMP/maven.log"
+            --out before/before.json --log "$RUNNER_TEMP/maven.log" || rc=$?
+          case "$rc" in
+            0) ;;
+            3 | 4) finish cannot-verify "Maven could not resolve the dependency graph of $BRANCH, so the versions of $DEPENDENCY it uses are unknown. The resolve job of $RUN_URL shows the Maven error." ;;
+            *) echo "::error::resolving the dependency graph failed"; exit 1 ;;
+          esac
           state=$(jq -r .decision.state before/before.json)
           case "$state" in
             updated) finish updated ;;
@@ -377,11 +386,14 @@ jobs:
               continue
             fi
             git -C repo worktree add --quiet --detach "$RUNNER_TEMP/pr-$n" "$merge"
-            if ! python3 "$BUMP" resolve --repo "$RUNNER_TEMP/pr-$n" --dependency "$DEPENDENCY" \
-              --target "$TARGET_VERSION" --out "$RUNNER_TEMP/pr-$n.json" --log "$RUNNER_TEMP/pr-$n.log"; then
-              echo "::warning::#$n: the dependency graph did not resolve; skipping"
-              continue
-            fi
+            rc=0
+            python3 "$BUMP" resolve --repo "$RUNNER_TEMP/pr-$n" --dependency "$DEPENDENCY" \
+              --target "$TARGET_VERSION" --out "$RUNNER_TEMP/pr-$n.json" --log "$RUNNER_TEMP/pr-$n.log" || rc=$?
+            case "$rc" in
+              0) ;;
+              3 | 4) echo "::warning::#$n: the dependency graph did not resolve; skipping"; continue ;;
+              *) echo "::error::resolving the dependency graph of #$n failed"; exit 1 ;;
+            esac
             if [ "$(jq -r .decision.state "$RUNNER_TEMP/pr-$n.json")" = updated ]; then
               finish pr-open "" "$(jq -r .html_url <<<"$pr")"
             fi
@@ -403,7 +415,8 @@ jobs:
           case "$rc" in
             0) ;;
             3) finish cannot-bump "The proposed change refers to a version that does not exist.${reason:+ $reason}" ;;
-            *) echo "::error::the dependency graph with the proposed change did not resolve"; exit 1 ;;
+            4) finish cannot-bump "With the proposed change, Maven cannot resolve the dependency graph of $BRANCH.${reason:+ $reason}" ;;
+            *) echo "::error::resolving the dependency graph with the proposed change failed"; exit 1 ;;
           esac
           if [ "$(jq -r .decision.state verified/after.json)" != updated ]; then
             finish cannot-bump "The proposed change leaves $DEPENDENCY below $TARGET_VERSION in $(below verified/after.json).${reason:+ $reason}"
@@ -452,7 +465,7 @@ jobs:
           case "$state" in
             updated) jq -cn '{state: "updated"}' >"$RESULT_FILE" ;;
             pr-open) jq -cn --arg pr "$pr" '{state: "pr-open", pr: $pr}' >"$RESULT_FILE" ;;
-            cannot-bump) jq -cn --arg reason "$reason" '{state: "cannot-bump", reason: $reason}' >"$RESULT_FILE" ;;
+            cannot-bump | cannot-verify) jq -cn --arg state "$state" --arg reason "$reason" '{state: $state, reason: $reason}' >"$RESULT_FILE" ;;
             open-pr) echo "open=true" >>"$GITHUB_OUTPUT" ;;
             *) echo "::error::no outcome was determined"; exit 1 ;;
           esac
@@ -555,10 +568,11 @@ jobs:
           conforms='
             length == 1 and (.[0] | type == "object"
             and (keys - ["state", "pr", "reason"] | length == 0)
-            and (.state == "updated" or .state == "pr-open" or .state == "cannot-bump")
-            and (if .state == "cannot-bump"
+            and (if .state == "cannot-verify"
+              then (.reason | type == "string" and length <= 500 and test("[^[:space:]\ufeff]"))
+              elif .state == "cannot-bump"
               then (.reason | type == "string" and length > 0 and length <= 500)
-              else (has("reason") | not) end))'
+              else ((.state == "updated" or .state == "pr-open") and (has("reason") | not)) end))'
           if ! jq -e -s "$conforms" "$RESULT_FILE" >/dev/null 2>&1; then
             echo "::error::the bump step's result does not conform to the contract; publishing nothing"
             exit 1
