@@ -9,10 +9,11 @@
 #
 # Jobs: resolve decides what it can from the resolved dependency graph; investigate asks a model,
 # with file tools only, for candidate pull requests or a version-only POM change; candidates
-# resolves the graph of each candidate pull request merged into the branch; verify checks the POM
-# change against the resolved graph; publish opens the pull request and reports. Builds of other
-# pull requests run only in candidates, so nothing they run reaches the change publish pushes. Only
-# publish holds a token that can write to the repository.
+# resolves the graph of each candidate pull request merged into the branch; verify, when no
+# candidate brings the branch there, checks the POM change against the resolved graph; publish opens
+# the pull request and reports. Builds of other pull requests run only in candidates, so nothing
+# they run reaches the change publish pushes. Only publish holds a token that can write to the
+# repository.
 name: Dependency bump
 run-name: cve-bump ${{ inputs.requestId }}
 
@@ -396,8 +397,11 @@ jobs:
 
   verify:
     name: verify
-    needs: [resolve, investigate]
-    if: needs.investigate.result == 'success'
+    needs: [resolve, investigate, candidates]
+    if: >-
+      ${{ !cancelled() && needs.investigate.result == 'success' &&
+          (needs.candidates.result == 'skipped' ||
+           (needs.candidates.result == 'success' && needs.candidates.outputs.pr == '')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     permissions:
