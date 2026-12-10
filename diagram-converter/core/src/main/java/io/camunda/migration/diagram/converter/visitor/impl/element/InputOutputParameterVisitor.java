@@ -45,14 +45,41 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
     ExpressionTransformationResult transformationResult =
         ExpressionTransformer.transformToFeel(
             direction.getName() + " parameter '" + name + "'", expression);
+    String source = transformationResult.result();
+    if (direction == MappingDirection.OUTPUT && isStaticValue(expression)) {
+      // Zeebe requires output mapping sources to be FEEL expressions; a static value must be
+      // wrapped as a string literal to deploy. Static inputs keep the raw value: Zeebe treats a
+      // source without '=' as a static string, which matches Camunda 7 semantics.
+      source = "=" + toFeelStringLiteral(expression);
+    }
+    String finalSource = source;
     context.addConversion(
         AbstractDataMapperConvertible.class,
         abstractTaskConversion ->
-            abstractTaskConversion.addZeebeIoMapping(
-                direction, transformationResult.result(), name));
+            abstractTaskConversion.addZeebeIoMapping(direction, finalSource, name));
     return ExpressionTransformationResultMessageFactory.getMessage(
         transformationResult,
         "https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings");
+  }
+
+  private boolean isStaticValue(String expression) {
+    return expression != null
+        && !expression.isEmpty()
+        && !expression.contains("${")
+        && !expression.contains("#{");
+  }
+
+  private String toFeelStringLiteral(String value) {
+    String escaped =
+        value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t")
+            .replace("\b", "\\b")
+            .replace("\f", "\\f");
+    return "\"" + escaped + "\"";
   }
 
   private boolean isScript(DomElement element) {
