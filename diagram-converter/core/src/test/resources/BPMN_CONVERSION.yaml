@@ -369,6 +369,26 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Output parameter 'expression': Please review transformed expression: '${resultVariable}' -&gt; '=resultVariable'.</conversion:message>
+      - name: Static output parameter values are trimmed and blank outputs become null
+        givenBpmn: |
+          <bpmn:serviceTask id="PaddedStaticOutputParameters">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:outputParameter name="padded"> completed </camunda:outputParameter>
+                <camunda:outputParameter name="blank">   </camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="PaddedStaticOutputParameters" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=&quot;completed&quot;" target="padded"/>
+                <zeebe:output source="=null" target="blank"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: ""
   - category: Listener
     cases:
       - name: Execution Listener on start event

@@ -46,17 +46,26 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
         ExpressionTransformer.transformToFeel(
             direction.getName() + " parameter '" + name + "'", expression);
     String source = transformationResult.result();
-    if (direction == MappingDirection.OUTPUT && isStaticValue(expression)) {
+    boolean staticOutput = direction == MappingDirection.OUTPUT && isStaticValue(expression);
+    if (staticOutput) {
       // Zeebe requires output mapping sources to be FEEL expressions; a static value must be
-      // wrapped as a string literal to deploy. Static inputs keep the raw value: Zeebe treats a
-      // source without '=' as a static string, which matches Camunda 7 semantics.
-      source = "=" + toFeelStringLiteral(expression);
+      // wrapped as a string literal to deploy. Camunda 7 trims parameter text and treats blank
+      // text as null, so the trimmed value is quoted and blank text becomes =null. Static
+      // inputs keep the raw value: Zeebe treats a source without '=' as a static string, which
+      // matches Camunda 7 semantics.
+      String trimmed = expression.trim();
+      source = trimmed.isEmpty() ? "=null" : "=" + toFeelStringLiteral(trimmed);
     }
     String finalSource = source;
     context.addConversion(
         AbstractDataMapperConvertible.class,
         abstractTaskConversion ->
             abstractTaskConversion.addZeebeIoMapping(direction, finalSource, name));
+    if (staticOutput) {
+      // Static values are not transformed expressions; the transformer result does not reflect
+      // the quoting above (e.g. blank text would be reported as '   ' -> '=').
+      return MessageFactory.noExpressionTransformation();
+    }
     return ExpressionTransformationResultMessageFactory.getMessage(
         transformationResult,
         "https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings");
