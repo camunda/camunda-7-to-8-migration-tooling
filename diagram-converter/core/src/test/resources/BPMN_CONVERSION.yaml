@@ -342,6 +342,53 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">in, Parameter: 'input': Please review transformed expression: 'input' -&gt; '=input'.</conversion:message>
           <conversion:message severity="REVIEW">out, Parameter: 'output': Please review transformed expression: 'output' -&gt; '=output'.</conversion:message>
+      - name: Static output parameter values are quoted as FEEL string literals
+        givenBpmn: |
+          <bpmn:serviceTask id="StaticOutputParameterValues">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="staticInput">static input value</camunda:inputParameter>
+                <camunda:outputParameter name="text">completed successfully</camunda:outputParameter>
+                <camunda:outputParameter name="embeddedQuote">say "hello"</camunda:outputParameter>
+                <camunda:outputParameter name="backslash">C:\work\file</camunda:outputParameter>
+                <camunda:outputParameter name="expression">${resultVariable}</camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="StaticOutputParameterValues" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="static input value" target="staticInput"/>
+                <zeebe:output source="=&quot;completed successfully&quot;" target="text"/>
+                <zeebe:output source="=&quot;say \&quot;hello\&quot;&quot;" target="embeddedQuote"/>
+                <zeebe:output source="=&quot;C:\\work\\file&quot;" target="backslash"/>
+                <zeebe:output source="=resultVariable" target="expression"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Output parameter 'expression': Please review transformed expression: '${resultVariable}' -&gt; '=resultVariable'.</conversion:message>
+      - name: Static output parameter values are trimmed and blank outputs become null
+        givenBpmn: |
+          <bpmn:serviceTask id="PaddedStaticOutputParameters">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:outputParameter name="padded"> completed </camunda:outputParameter>
+                <camunda:outputParameter name="blank">   </camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="PaddedStaticOutputParameters" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=&quot;completed&quot;" target="padded"/>
+                <zeebe:output source="=null" target="blank"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: ""
   - category: Listener
     cases:
       - name: Execution Listener on start event
