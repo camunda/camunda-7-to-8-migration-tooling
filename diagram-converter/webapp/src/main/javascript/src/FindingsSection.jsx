@@ -86,7 +86,7 @@ export default function FindingsSection({
   }));
   const isFilterControlled = controlledHiddenSeverities !== undefined;
   const tableWrapperRef = useRef(null);
-  const lastFocusRequestRef = useRef(0);
+  const lastFocusRequestRef = useRef(focusRequest);
   const currentState =
     tableState.rows === rows
       ? tableState
