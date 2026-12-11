@@ -69,8 +69,9 @@ class ConverterUploadSizeTest {
         RestAssured.given()
             .contentType(ContentType.MULTIPART)
             .multiPart("file", "first.bpmn", new byte[2300], "application/xml")
-            .multiPart("file", "second.bpmn", new byte[2300], "application/xml")
-            .formParam("defaultJobType", "x".repeat(4096))
+            .multiPart("defaultJobType", "x".repeat(2500))
+            .multiPart("secondField", "x".repeat(2500))
+            .multiPart("thirdField", "x".repeat(2500))
             .accept("application/zip")
             .post("/convertBatch");
 
