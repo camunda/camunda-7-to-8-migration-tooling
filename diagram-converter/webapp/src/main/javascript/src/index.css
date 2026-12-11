@@ -515,6 +515,7 @@ hr {
   position: relative;
   z-index: 1;
   display: inline-flex;
+  box-sizing: border-box;
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--primary-border-subtle);
   border-radius: var(--radius);
@@ -523,7 +524,7 @@ hr {
   box-shadow: var(--shadow-lg);
   font-size: 0.75rem;
   text-decoration: underline;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .bpmn-finding-details-link:hover,

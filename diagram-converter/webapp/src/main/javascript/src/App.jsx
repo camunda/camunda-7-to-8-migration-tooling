@@ -178,6 +178,7 @@ function App() {
   const [previewFileName, setPreviewFileName] = useState("");
   const [selectedFindingElementId, setSelectedFindingElementId] = useState(null);
   const [findingScrollRequest, setFindingScrollRequest] = useState(0);
+  const [findingFocusRequest, setFindingFocusRequest] = useState(0);
 
   const [previewTableHeader, setPreviewTableHeader] = useState([]);
   const [previewTableRows, setPreviewTableRows] = useState([]);
@@ -355,10 +356,12 @@ function App() {
     let handleSelectionChanged;
     let handleElementClick;
     let handleFindingElementKeyDown;
+    let handleViewboxChanged;
     let overlays;
     let handleElementHover;
     let handlePointerLeave;
     let activeFindingOverlayId;
+    let activeFindingOverlayLink;
 
     import("bpmn-js/lib/NavigatedViewer")
       .then(({ default: BpmnJS }) => {
@@ -415,6 +418,39 @@ function App() {
           bpmnViewerRef.current = viewer;
           eventBus = viewer.get("eventBus");
           overlays = viewer.get("overlays");
+          const updateFindingOverlayPosition = (link) => {
+            if (!link?.isConnected) return;
+
+            const previewBounds = previewContainer.getBoundingClientRect();
+            link.style.maxWidth = `${Math.max(0, previewBounds.width)}px`;
+            link.style.transform = "";
+            const linkBounds = link.getBoundingClientRect();
+            const maxLeft = Math.max(
+              previewBounds.left,
+              previewBounds.right - linkBounds.width
+            );
+            const maxTop = Math.max(
+              previewBounds.top,
+              previewBounds.bottom - linkBounds.height
+            );
+            const left = Math.min(
+              Math.max(linkBounds.left, previewBounds.left),
+              maxLeft
+            );
+            const top = Math.min(
+              Math.max(linkBounds.top, previewBounds.top),
+              maxTop
+            );
+            const offsetX = left - linkBounds.left;
+            const offsetY = top - linkBounds.top;
+
+            if (offsetX || offsetY) {
+              link.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+            }
+          };
+          handleViewboxChanged = () =>
+            updateFindingOverlayPosition(activeFindingOverlayLink);
+          eventBus.on("canvas.viewbox.changed", 100, handleViewboxChanged);
           handleSelectionChanged = ({ newSelection }) => {
             const selectedElement =
               Array.isArray(newSelection) && newSelection.length === 1
@@ -497,8 +533,11 @@ function App() {
             graphics.setAttribute("data-finding-element-id", elementId);
           });
 
-          const navigateToFindings = (elementId) => {
+          const navigateToFindings = (elementId, focusFindings = false) => {
             selectFindingElement(elementId);
+            if (focusFindings) {
+              setFindingFocusRequest((request) => request + 1);
+            }
             document
               .getElementById("findings-table")
               ?.scrollIntoView?.({ block: "start" });
@@ -518,7 +557,7 @@ function App() {
             if (!elementId) return;
 
             event.preventDefault();
-            navigateToFindings(elementId);
+            navigateToFindings(elementId, true);
           };
           previewContainer.addEventListener(
             "keydown",
@@ -529,6 +568,7 @@ function App() {
             if (activeFindingOverlayId) {
               overlays.remove(activeFindingOverlayId);
               activeFindingOverlayId = null;
+              activeFindingOverlayLink = null;
             }
 
             const elementId = element?.id;
@@ -554,11 +594,13 @@ function App() {
               navigateToFindings(elementId);
             });
 
+            activeFindingOverlayLink = link;
             activeFindingOverlayId = overlays.add(element, {
               position: { top: -8, right: 0 },
               html: link,
               scale: false,
             });
+            updateFindingOverlayPosition(link);
           };
           eventBus.on("element.hover", handleElementHover);
 
@@ -567,6 +609,7 @@ function App() {
             if (!activeFindingOverlayId) return;
             overlays.remove(activeFindingOverlayId);
             activeFindingOverlayId = null;
+            activeFindingOverlayLink = null;
           };
           previewContainer.addEventListener("pointerleave", handlePointerLeave);
           setBpmnPreviewReady(true);
@@ -589,6 +632,9 @@ function App() {
       }
       if (eventBus && handleElementHover) {
         eventBus.off("element.hover", handleElementHover);
+      }
+      if (eventBus && handleViewboxChanged) {
+        eventBus.off("canvas.viewbox.changed", handleViewboxChanged);
       }
       if (handleFindingElementKeyDown) {
         previewContainer.removeEventListener(
@@ -1847,6 +1893,7 @@ function App() {
                   }
                   selectedElementId={selectedFindingElementId}
                   scrollRequest={findingScrollRequest}
+                  focusRequest={findingFocusRequest}
                   hiddenSeverities={hiddenSeverities}
                   onHiddenSeveritiesChange={setHiddenSeverities}
                 />

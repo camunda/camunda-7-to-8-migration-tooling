@@ -73,6 +73,7 @@ export default function FindingsSection({
   onSelectElement,
   selectedElementId,
   scrollRequest = 0,
+  focusRequest = 0,
   hiddenSeverities: controlledHiddenSeverities,
   onHiddenSeveritiesChange,
 }) {
@@ -85,6 +86,7 @@ export default function FindingsSection({
   }));
   const isFilterControlled = controlledHiddenSeverities !== undefined;
   const tableWrapperRef = useRef(null);
+  const lastFocusRequestRef = useRef(0);
   const currentState =
     tableState.rows === rows
       ? tableState
@@ -158,7 +160,16 @@ export default function FindingsSection({
       ...(tableWrapperRef.current?.querySelectorAll("tr[data-finding-element-id]") ?? []),
     ].filter((row) => row.dataset.findingElementId === selectedElementId);
     selectedRows.forEach((row) => row.scrollIntoView?.({ block: "nearest" }));
-  }, [rows, selectedElementId, scrollRequest]);
+    if (focusRequest > lastFocusRequestRef.current) {
+      const firstFindingLink = selectedRows[0]?.querySelector(
+        ".findingElementLink"
+      );
+      if (firstFindingLink) {
+        firstFindingLink.focus({ preventScroll: true });
+        lastFocusRequestRef.current = focusRequest;
+      }
+    }
+  }, [rows, selectedElementId, scrollRequest, focusRequest]);
 
   if (rows.length === 0) {
     return (

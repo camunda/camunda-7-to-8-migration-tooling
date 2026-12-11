@@ -25,12 +25,22 @@ const bpmnMocks = vi.hoisted(() => {
       this.eventListeners = new Map();
       this.selectionChangedListener = null;
       this.eventBus = {
-        on: vi.fn((eventName, listener) => {
-          this.eventListeners.set(eventName, listener);
-          if (eventName === "selection.changed") this.selectionChangedListener = listener;
+        on: vi.fn((eventName, priorityOrListener, listener) => {
+          const handler =
+            typeof priorityOrListener === "function"
+              ? priorityOrListener
+              : listener;
+          this.eventListeners.set(eventName, handler);
+          if (eventName === "selection.changed") {
+            this.selectionChangedListener = handler;
+          }
         }),
-        off: vi.fn((eventName, listener) => {
-          if (this.eventListeners.get(eventName) === listener) {
+        off: vi.fn((eventName, priorityOrListener, listener) => {
+          const handler =
+            typeof priorityOrListener === "function"
+              ? priorityOrListener
+              : listener;
+          if (this.eventListeners.get(eventName) === handler) {
             this.eventListeners.delete(eventName);
             if (eventName === "selection.changed") {
               this.selectionChangedListener = null;
@@ -45,6 +55,8 @@ const bpmnMocks = vi.hoisted(() => {
           this.eventListeners.get("element.click")?.({ element }),
         fireElementOut: (element) =>
           this.eventListeners.get("element.out")?.({ element }),
+        fireViewboxChanged: () =>
+          this.eventListeners.get("canvas.viewbox.changed")?.({}),
       };
       // Any element id resolves to a stub element unless explicitly seeded
       // as missing, so tests can assert both "found" and "not found" paths.
@@ -2294,6 +2306,50 @@ describe("linking a finding row to its diagram element", () => {
     expect(scrollsToMatchingRow()).toHaveLength(2);
   });
 
+  it("keeps the hovered finding link inside the preview as the viewbox changes", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+    const preview = screen.getByRole("region", {
+      name: "BPMN diagram preview",
+    });
+    const previewBounds = {
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 80,
+      width: 100,
+      height: 80,
+    };
+    const linkBounds = [
+      { left: 80, top: 5, right: 140, bottom: 25, width: 60, height: 20 },
+      { left: -20, top: 70, right: 40, bottom: 90, width: 60, height: 20 },
+      { left: 10, top: 10, right: 70, bottom: 30, width: 60, height: 20 },
+    ];
+    vi.spyOn(preview, "getBoundingClientRect").mockReturnValue(previewBounds);
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for Ship order",
+    });
+    const getLinkBounds = vi
+      .spyOn(detailsLink, "getBoundingClientRect")
+      .mockImplementation(() => linkBounds.shift());
+
+    act(() => viewer.eventBus.fireViewboxChanged());
+    expect(detailsLink.style.transform).toBe("translate(-40px)");
+
+    act(() => viewer.eventBus.fireViewboxChanged());
+    expect(detailsLink.style.transform).toBe("translate(20px, -10px)");
+
+    act(() => viewer.eventBus.fireViewboxChanged());
+    expect(detailsLink.style.transform).toBe("");
+    expect(getLinkBounds).toHaveBeenCalledTimes(3);
+  });
+
   it("opens findings when a focused BPMN element is activated from the keyboard", async () => {
     const viewer = await openBpmnPreviewWithFindings();
     const graphics = viewer.elementRegistry.getGraphics("task_1");
@@ -2312,6 +2368,9 @@ describe("linking a finding row to its diagram element", () => {
       expect.objectContaining({ id: "task_1" })
     );
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "task_1" })
+    );
     expect(
       screen.getByRole("button", { name: "task_1" }).closest("tr")
         .getAttribute("aria-selected")
@@ -2369,6 +2428,10 @@ describe("linking a finding row to its diagram element", () => {
         "element.hover",
         expect.any(Function)
       )
+    );
+    expect(viewer.eventBus.off).toHaveBeenCalledWith(
+      "canvas.viewbox.changed",
+      expect.any(Function)
     );
   });
 
