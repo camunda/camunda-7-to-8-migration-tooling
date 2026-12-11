@@ -132,5 +132,22 @@ public class MyExecutionListenerNotExtended {
             }
             """));
   }
+
+  @Test
+  void preservesExecutionListenerContractUsedByMethodReference() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExecutionListenerRecipe()),
+        java(
+            """
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+
+            abstract class ListenerBase implements ExecutionListener {
+
+                ExecutionListener callback() {
+                    return this::notify;
+                }
+            }
+            """));
+  }
 }
 

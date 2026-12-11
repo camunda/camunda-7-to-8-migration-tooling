@@ -8,7 +8,9 @@
 package io.camunda.migration.code.recipes.delegate;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import org.openrewrite.*;
@@ -17,7 +19,7 @@ import org.openrewrite.java.search.UsesType;
 import org.openrewrite.java.tree.*;
 import org.openrewrite.jgit.annotations.NonNull;
 
-public class CleanupDelegateRecipe extends Recipe {
+public class CleanupDelegateRecipe extends ScanningRecipe<CleanupDelegateRecipe.ContractState> {
 
   /** Instantiates a new instance. */
   public CleanupDelegateRecipe() {}
@@ -33,7 +35,39 @@ public class CleanupDelegateRecipe extends Recipe {
   }
 
   @Override
-  public TreeVisitor<?, ExecutionContext> getVisitor() {
+  public ContractState getInitialValue(ExecutionContext ctx) {
+    return new ContractState();
+  }
+
+  @Override
+  public TreeVisitor<?, ExecutionContext> getScanner(ContractState state) {
+    return new JavaIsoVisitor<ExecutionContext>() {
+
+      @Override
+      @NonNull
+      public J.ClassDeclaration visitClassDeclaration(
+          @NonNull J.ClassDeclaration classDecl, ExecutionContext ctx) {
+        JavaType.FullyQualified type = TypeUtils.asFullyQualified(classDecl.getType());
+        if (type != null) {
+          String typeName = type.getFullyQualifiedName();
+          state.sourceTypeNames.add(typeName);
+          if (classDecl.getKind() == J.ClassDeclaration.Kind.Type.Class
+              && isJavaDelegateAssignable(type)
+              && (hasDelegateBodyWarning(classDecl)
+                  || RecipeUtils.hasMethodInvocationOrReferenceWithArgumentType(
+                      classDecl,
+                      "execute",
+                      "org.camunda.bpm.engine.delegate.DelegateExecution"))) {
+            state.retainedTypeNames.add(typeName);
+          }
+        }
+        return super.visitClassDeclaration(classDecl, ctx);
+      }
+    };
+  }
+
+  @Override
+  public TreeVisitor<?, ExecutionContext> getVisitor(ContractState state) {
 
     // define preconditions
     TreeVisitor<?, ExecutionContext> check =
@@ -64,12 +98,19 @@ public class CleanupDelegateRecipe extends Recipe {
             }
 
             // Keep the contract while surviving code still calls execute(DelegateExecution).
-            if (RecipeUtils.hasMethodInvocationWithArgumentType(
+            if (RecipeUtils.hasMethodInvocationOrReferenceWithArgumentType(
                 classDecl,
                 "execute",
                 "org.camunda.bpm.engine.delegate.DelegateExecution")) {
               return super.visitClassDeclaration(classDecl, ctx);
             }
+
+            boolean preserveInheritedDelegateMethod =
+                RecipeUtils.hasRetainedContractAncestor(
+                    classDecl.getType(),
+                    state.sourceTypeNames,
+                    state.retainedTypeNames,
+                    "org.camunda.bpm.engine.delegate.JavaDelegate");
 
             List<TypeTree> updatedImplements =
                 classDecl.getImplements() == null
@@ -83,7 +124,8 @@ public class CleanupDelegateRecipe extends Recipe {
                     .filter(
                         (statement ->
                             !(statement instanceof J.MethodDeclaration methDecl
-                                && isDelegateExecute(methDecl))))
+                                && isDelegateExecute(methDecl)
+                                && !preserveInheritedDelegateMethod)))
                     .toList();
 
             maybeRemoveImport("org.camunda.bpm.engine.delegate.JavaDelegate");
@@ -103,23 +145,25 @@ public class CleanupDelegateRecipe extends Recipe {
                 && TypeUtils.isOfClassType(
                     parameter.getType(), "org.camunda.bpm.engine.delegate.DelegateExecution");
           }
-
-          private boolean hasDelegateBodyWarning(J.ClassDeclaration classDecl) {
-            List<Comment> comments =
-                classDecl.getComments() == null ? Collections.emptyList() : classDecl.getComments();
-            return comments.stream()
-                .filter(c -> c instanceof TextComment)
-                .map(c -> (TextComment) c)
-                .anyMatch(
-                    c ->
-                        c.getText().contains(
-                            MigrateExecutionRecipe.DELEGATE_BODY_COPY_WARNING_SENTINEL));
-          }
-
-          private boolean isJavaDelegateAssignable(JavaType type) {
-            return RecipeUtils.isAssignableTo(
-                type, "org.camunda.bpm.engine.delegate.JavaDelegate");
-          }
         });
+  }
+
+  private static boolean hasDelegateBodyWarning(J.ClassDeclaration classDecl) {
+    List<Comment> comments =
+        classDecl.getComments() == null ? Collections.emptyList() : classDecl.getComments();
+    return comments.stream()
+        .filter(c -> c instanceof TextComment)
+        .map(c -> (TextComment) c)
+        .anyMatch(
+            c -> c.getText().contains(MigrateExecutionRecipe.DELEGATE_BODY_COPY_WARNING_SENTINEL));
+  }
+
+  private static boolean isJavaDelegateAssignable(JavaType type) {
+    return RecipeUtils.isAssignableTo(type, "org.camunda.bpm.engine.delegate.JavaDelegate");
+  }
+
+  static class ContractState {
+    private final Set<String> sourceTypeNames = new HashSet<>();
+    private final Set<String> retainedTypeNames = new HashSet<>();
   }
 }

@@ -67,6 +67,20 @@ public class RecipeUtils {
 
   public static boolean hasMethodInvocationWithArgumentType(
       J.ClassDeclaration classDeclaration, String methodName, String argumentType) {
+    return hasMethodUsageWithArgumentType(classDeclaration, methodName, argumentType, false);
+  }
+
+  /** Checks for invocations or method references with a single parameter of the supplied type. */
+  public static boolean hasMethodInvocationOrReferenceWithArgumentType(
+      J.ClassDeclaration classDeclaration, String methodName, String argumentType) {
+    return hasMethodUsageWithArgumentType(classDeclaration, methodName, argumentType, true);
+  }
+
+  private static boolean hasMethodUsageWithArgumentType(
+      J.ClassDeclaration classDeclaration,
+      String methodName,
+      String argumentType,
+      boolean includeMethodReferences) {
     AtomicBoolean found = new AtomicBoolean();
     new JavaIsoVisitor<AtomicBoolean>() {
 
@@ -94,8 +108,56 @@ public class RecipeUtils {
         }
         return super.visitMethodInvocation(invocation, found);
       }
+
+      @Override
+      public J.MemberReference visitMemberReference(
+          J.MemberReference reference, AtomicBoolean found) {
+        if (!includeMethodReferences) {
+          return super.visitMemberReference(reference, found);
+        }
+        JavaType.Method methodType = reference.getMethodType();
+        if (methodName.equals(reference.getReference().getSimpleName())
+            && methodType != null
+            && methodType.getParameterTypes().size() == 1
+            && isAssignableTo(methodType.getParameterTypes().get(0), argumentType)) {
+          found.set(true);
+          return reference;
+        }
+        return super.visitMemberReference(reference, found);
+      }
     }.visit(classDeclaration, found);
     return found.get();
+  }
+
+  /**
+   * Checks whether a superclass retains the legacy contract or is outside the rewrite source set.
+   */
+  public static boolean hasRetainedContractAncestor(
+      JavaType type,
+      Set<String> sourceTypeNames,
+      Set<String> retainedTypeNames,
+      String contractType) {
+    JavaType.FullyQualified fullyQualified = TypeUtils.asFullyQualified(type);
+    if (fullyQualified == null) {
+      return false;
+    }
+
+    Set<String> visited = new HashSet<>();
+    JavaType.FullyQualified ancestor = fullyQualified.getSupertype();
+    while (ancestor != null) {
+      String ancestorName = ancestor.getFullyQualifiedName();
+      if (!visited.add(ancestorName)) {
+        return false;
+      }
+      if (retainedTypeNames.contains(ancestorName)) {
+        return true;
+      }
+      if (!sourceTypeNames.contains(ancestorName) && isAssignableTo(ancestor, contractType)) {
+        return true;
+      }
+      ancestor = ancestor.getSupertype();
+    }
+    return false;
   }
 
   public static J.Identifier createSimpleIdentifier(String simpleName, String javaType) {
