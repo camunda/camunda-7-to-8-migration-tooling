@@ -129,6 +129,169 @@ public class RecipeUtils {
     return found.get();
   }
 
+  /** Checks whether code uses this instance as a value of its legacy delegate/listener contract. */
+  public static boolean hasContractDependentThis(
+      J.ClassDeclaration classDeclaration,
+      String contractType,
+      String methodName,
+      String argumentType) {
+    JavaType.FullyQualified classType = TypeUtils.asFullyQualified(classDeclaration.getType());
+    if (classType == null || !isAssignableTo(classType, contractType)) {
+      return false;
+    }
+
+    String className = classType.getFullyQualifiedName();
+    AtomicBoolean found = new AtomicBoolean();
+    new JavaIsoVisitor<AtomicBoolean>() {
+
+      @Override
+      public J.VariableDeclarations visitVariableDeclarations(
+          J.VariableDeclarations declarations, AtomicBoolean found) {
+        if (isContractType(declarations.getType())) {
+          for (J.VariableDeclarations.NamedVariable variable : declarations.getVariables()) {
+            if (isThisReference(variable.getInitializer(), className)) {
+              found.set(true);
+            }
+          }
+        }
+        return super.visitVariableDeclarations(declarations, found);
+      }
+
+      @Override
+      public J.Return visitReturn(J.Return returnTree, AtomicBoolean found) {
+        J.MethodDeclaration method = getCursor().firstEnclosing(J.MethodDeclaration.class);
+        if (method != null
+            && method.getMethodType() != null
+            && isContractType(method.getMethodType().getReturnType())
+            && isThisReference(returnTree.getExpression(), className)) {
+          found.set(true);
+        }
+        return super.visitReturn(returnTree, found);
+      }
+
+      @Override
+      public J.Assignment visitAssignment(J.Assignment assignment, AtomicBoolean found) {
+        if (isContractType(assignment.getVariable().getType())
+            && isThisReference(assignment.getAssignment(), className)) {
+          found.set(true);
+        }
+        return super.visitAssignment(assignment, found);
+      }
+
+      @Override
+      public J.MethodInvocation visitMethodInvocation(
+          J.MethodInvocation invocation, AtomicBoolean found) {
+        JavaType.Method methodType = invocation.getMethodType();
+        if (methodType != null
+            && hasContractTypedThisArgument(
+                invocation.getArguments(),
+                methodType.getParameterTypes(),
+                className,
+                contractType)) {
+          found.set(true);
+        }
+        if (methodName.equals(invocation.getSimpleName())
+            && hasMethodInvocationArgumentType(invocation, argumentType)
+            && isThisMethodReceiver(invocation.getSelect(), className)) {
+          found.set(true);
+        }
+        return super.visitMethodInvocation(invocation, found);
+      }
+
+      @Override
+      public J.MemberReference visitMemberReference(
+          J.MemberReference reference, AtomicBoolean found) {
+        JavaType.Method methodType = reference.getMethodType();
+        if (methodName.equals(reference.getReference().getSimpleName())
+            && methodType != null
+            && methodType.getParameterTypes().size() == 1
+            && isAssignableTo(methodType.getParameterTypes().get(0), argumentType)
+            && isThisReference(reference.getContaining(), className)) {
+          found.set(true);
+        }
+        return super.visitMemberReference(reference, found);
+      }
+
+      @Override
+      public J.NewClass visitNewClass(J.NewClass newClass, AtomicBoolean found) {
+        JavaType.Method constructorType = newClass.getConstructorType();
+        if (constructorType != null
+            && hasContractTypedThisArgument(
+                newClass.getArguments(),
+                constructorType.getParameterTypes(),
+                className,
+                contractType)) {
+          found.set(true);
+        }
+        return super.visitNewClass(newClass, found);
+      }
+
+      private boolean isContractType(JavaType type) {
+        return RecipeUtils.isAssignableTo(type, contractType);
+      }
+    }.visit(classDeclaration, found);
+    return found.get();
+  }
+
+  private static boolean hasContractTypedThisArgument(
+      List<Expression> arguments,
+      List<JavaType> parameterTypes,
+      String className,
+      String contractType) {
+    for (int i = 0; i < arguments.size() && i < parameterTypes.size(); i++) {
+      if (isThisReference(arguments.get(i), className)
+          && isAssignableTo(parameterTypes.get(i), contractType)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean hasMethodInvocationArgumentType(
+      J.MethodInvocation invocation, String argumentType) {
+    if (invocation.getArguments().size() != 1) {
+      return false;
+    }
+
+    JavaType.Method methodType = invocation.getMethodType();
+    return isAssignableTo(invocation.getArguments().get(0).getType(), argumentType)
+        || (methodType != null
+            && methodType.getParameterTypes().size() == 1
+            && isAssignableTo(methodType.getParameterTypes().get(0), argumentType));
+  }
+
+  private static boolean isThisMethodReceiver(Expression expression, String className) {
+    return isThisReference(expression, className)
+        || (expression instanceof J.FieldAccess fieldAccess
+            && isThisReference(fieldAccess.getTarget(), className));
+  }
+
+  private static boolean isThisReference(Expression expression, String className) {
+    if (expression instanceof J.Identifier identifier) {
+      return "this".equals(identifier.getSimpleName())
+          && TypeUtils.isOfClassType(identifier.getType(), className);
+    }
+    if (expression instanceof J.FieldAccess fieldAccess) {
+      return "this".equals(fieldAccess.getName().getSimpleName())
+          && TypeUtils.isOfClassType(fieldAccess.getType(), className);
+    }
+    return false;
+  }
+
+  /** Retains source ancestors of contract-dependent types. */
+  public static void retainContractAncestors(
+      Set<String> retainedTypeNames, Map<String, String> contractSuperTypeNames) {
+    List<String> pending = new ArrayList<>(retainedTypeNames);
+    for (int i = 0; i < pending.size(); i++) {
+      String superTypeName = contractSuperTypeNames.get(pending.get(i));
+      if (superTypeName != null
+          && contractSuperTypeNames.containsKey(superTypeName)
+          && retainedTypeNames.add(superTypeName)) {
+        pending.add(superTypeName);
+      }
+    }
+  }
+
   /**
    * Checks whether a superclass retains the legacy contract or is outside the rewrite source set.
    */

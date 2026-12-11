@@ -775,4 +775,250 @@ public class MigrateExecutionRecipeWarningTest implements RewriteTest {
             }
             """));
   }
+
+  @Test
+  void preservesDelegateAndListenerContractsUsedAsThisValues() {
+    rewriteRun(
+        spec ->
+            spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes")
+                .expectedCyclesThatMakeChanges(0),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class DelegateBase implements JavaDelegate {
+
+                private JavaDelegate callback = this;
+
+                JavaDelegate callback() {
+                    return this;
+                }
+            }
+
+            abstract class ListenerBase implements ExecutionListener {
+
+                private ExecutionListener callback = this;
+
+                ExecutionListener callback() {
+                    return this;
+                }
+            }
+            """));
+  }
+
+  @Test
+  void preservesQualifiedOuterContractUsesButNotIndependentNestedDelegateUses() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class OuterDelegate implements JavaDelegate {
+
+                class Callback {
+                    void retry() throws Exception {
+                        OuterDelegate.this.execute(null);
+                    }
+
+                    JavaDelegate callback() {
+                        return OuterDelegate.this::execute;
+                    }
+                }
+            }
+
+            abstract class OuterListener implements ExecutionListener {
+
+                class Callback {
+                    void retry(DelegateExecution execution) throws Exception {
+                        OuterListener.this.notify(execution);
+                    }
+
+                    ExecutionListener callback() {
+                        return OuterListener.this::notify;
+                    }
+                }
+            }
+
+            abstract class IndependentOuter implements JavaDelegate {
+
+                static abstract class NestedDelegate implements JavaDelegate {
+                    void retry() throws Exception {
+                        execute(null);
+                    }
+                }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class OuterDelegate implements JavaDelegate {
+
+                class Callback {
+                    void retry() throws Exception {
+                        OuterDelegate.this.execute(null);
+                    }
+
+                    JavaDelegate callback() {
+                        return OuterDelegate.this::execute;
+                    }
+                }
+            }
+
+            abstract class OuterListener implements ExecutionListener {
+
+                class Callback {
+                    void retry(DelegateExecution execution) throws Exception {
+                        OuterListener.this.notify(execution);
+                    }
+
+                    ExecutionListener callback() {
+                        return OuterListener.this::notify;
+                    }
+                }
+            }
+
+            abstract class IndependentOuter {
+
+                static abstract class NestedDelegate implements JavaDelegate {
+                    void retry() throws Exception {
+                        execute(null);
+                    }
+                }
+            }
+            """));
+  }
+
+  @Test
+  void preservesDelegateContractOnBaseUsedByMigratedDescendant() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class Base implements JavaDelegate {
+            }
+
+            class Child extends Base {
+
+                @Override
+                public void execute(DelegateExecution execution) throws Exception {
+                    execution.setVariable("done", true);
+                }
+
+                void retry(DelegateExecution execution) throws Exception {
+                    execute(execution);
+                }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            abstract class Base implements JavaDelegate {
+            }
+
+            class Child extends Base {
+
+                @Override
+                public void execute(DelegateExecution execution) throws Exception {
+                    execution.setVariable("done", true);
+                }
+
+                void retry(DelegateExecution execution) throws Exception {
+                    execute(execution);
+                }
+
+                @JobWorker(type = "child", autoComplete = true)
+                public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                    Map<String, Object> resultMap = new HashMap<>();
+                    resultMap.put("done", true);
+                    return resultMap;
+                }
+            }
+            """));
+  }
+
+  @Test
+  void preservesListenerContractOnBaseUsedByChild() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+
+            abstract class BaseListener implements ExecutionListener {
+            }
+
+            class ChildListener extends BaseListener {
+
+                @Override
+                public void notify(DelegateExecution execution) {
+                    execution.setVariable("done", true);
+                }
+
+                void retry(DelegateExecution execution) throws Exception {
+                    notify(execution);
+                }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            abstract class BaseListener implements ExecutionListener {
+            }
+
+            class ChildListener extends BaseListener {
+
+                @Override
+                public void notify(DelegateExecution execution) {
+                    execution.setVariable("done", true);
+                }
+
+                void retry(DelegateExecution execution) throws Exception {
+                    notify(execution);
+                }
+
+                @JobWorker(type = "childListener", autoComplete = true)
+                public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                    Map<String, Object> resultMap = new HashMap<>();
+                    resultMap.put("done", true);
+                    return resultMap;
+                }
+            }
+            """));
+  }
 }

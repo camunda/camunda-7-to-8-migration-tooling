@@ -8,8 +8,10 @@
 package io.camunda.migration.code.recipes.delegate;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import io.camunda.migration.code.recipes.utils.RecipeUtils;
@@ -52,13 +54,22 @@ public class CleanupDelegateRecipe extends ScanningRecipe<CleanupDelegateRecipe.
           String typeName = type.getFullyQualifiedName();
           state.sourceTypeNames.add(typeName);
           if (classDecl.getKind() == J.ClassDeclaration.Kind.Type.Class
-              && isJavaDelegateAssignable(type)
-              && (hasDelegateBodyWarning(classDecl)
-                  || RecipeUtils.hasMethodInvocationOrReferenceWithArgumentType(
-                      classDecl,
-                      "execute",
-                      "org.camunda.bpm.engine.delegate.DelegateExecution"))) {
-            state.retainedTypeNames.add(typeName);
+              && isJavaDelegateAssignable(type)) {
+            if (type.getSupertype() != null) {
+              state.contractSuperTypeNames.put(
+                  typeName, type.getSupertype().getFullyQualifiedName());
+            }
+            if (RecipeUtils.hasMethodInvocationOrReferenceWithArgumentType(
+                    classDecl,
+                    "execute",
+                    "org.camunda.bpm.engine.delegate.DelegateExecution")
+                || RecipeUtils.hasContractDependentThis(
+                    classDecl,
+                    "org.camunda.bpm.engine.delegate.JavaDelegate",
+                    "execute",
+                    "org.camunda.bpm.engine.delegate.DelegateExecution")) {
+              state.retainedTypeNames.add(typeName);
+            }
           }
         }
         return super.visitClassDeclaration(classDecl, ctx);
@@ -68,6 +79,7 @@ public class CleanupDelegateRecipe extends ScanningRecipe<CleanupDelegateRecipe.
 
   @Override
   public TreeVisitor<?, ExecutionContext> getVisitor(ContractState state) {
+    RecipeUtils.retainContractAncestors(state.retainedTypeNames, state.contractSuperTypeNames);
 
     // define preconditions
     TreeVisitor<?, ExecutionContext> check =
@@ -97,11 +109,8 @@ public class CleanupDelegateRecipe extends ScanningRecipe<CleanupDelegateRecipe.
               return super.visitClassDeclaration(classDecl, ctx);
             }
 
-            // Keep the contract while surviving code still calls execute(DelegateExecution).
-            if (RecipeUtils.hasMethodInvocationOrReferenceWithArgumentType(
-                classDecl,
-                "execute",
-                "org.camunda.bpm.engine.delegate.DelegateExecution")) {
+            JavaType.FullyQualified type = TypeUtils.asFullyQualified(classDecl.getType());
+            if (type != null && state.retainedTypeNames.contains(type.getFullyQualifiedName())) {
               return super.visitClassDeclaration(classDecl, ctx);
             }
 
@@ -165,5 +174,6 @@ public class CleanupDelegateRecipe extends ScanningRecipe<CleanupDelegateRecipe.
   static class ContractState {
     private final Set<String> sourceTypeNames = new HashSet<>();
     private final Set<String> retainedTypeNames = new HashSet<>();
+    private final Map<String, String> contractSuperTypeNames = new HashMap<>();
   }
 }
