@@ -211,7 +211,7 @@ jobs:
       contents: read
       security-events: read
       id-token: write # only the reusable workflow's internal collect job uses it, for Vault
-    uses: camunda/sdk-infra/.github/workflows/sdk-security-gate.yml@v2.0.0
+    uses: camunda/sdk-infra/.github/workflows/sdk-security-gate.yml@v2.4.0
     with:
       ref: ${{ needs.resolve-gate-target.outputs.ref }}
       sha: ${{ needs.resolve-gate-target.outputs.sha }}
