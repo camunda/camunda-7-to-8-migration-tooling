@@ -115,10 +115,38 @@ public class MigrateExecutionRecipe extends Recipe {
                 return super.visitClassDeclaration(classDeclaration, ctx);
               }
 
+              List<Comment> existingComments =
+                  classDeclaration.getComments() == null
+                      ? Collections.emptyList()
+                      : classDeclaration.getComments();
+              boolean alreadyWarned =
+                  existingComments.stream()
+                      .filter(c -> c instanceof TextComment)
+                      .map(c -> (TextComment) c)
+                      .anyMatch(
+                          c -> c.getText().contains(DELEGATE_BODY_COPY_WARNING_SENTINEL));
+
               if (delegateMethod == null
                   && jobWorkerMethod == null
-                  && isEmptyAbstractDelegateBase(classDeclaration)) {
+                  && isAbstractDelegateBase(classDeclaration)) {
+                if (alreadyWarned) {
+                  List<Comment> commentsWithoutWarning =
+                      existingComments.stream()
+                          .filter(
+                              comment ->
+                                  !(comment instanceof TextComment textComment
+                                      && textComment
+                                          .getText()
+                                          .contains(DELEGATE_BODY_COPY_WARNING_SENTINEL)))
+                          .toList();
+                  classDeclaration = classDeclaration.withComments(commentsWithoutWarning);
+                }
                 return super.visitClassDeclaration(classDeclaration, ctx);
+              }
+
+              if (alreadyWarned) {
+                return super.visitClassDeclaration(
+                    preserveJavaDelegateContract(classDeclaration), ctx);
               }
 
               String warning = null;
@@ -193,32 +221,45 @@ public class MigrateExecutionRecipe extends Recipe {
                 }
               }
 
-              List<Comment> existingComments =
-                  classDeclaration.getComments() == null
-                      ? Collections.emptyList()
-                      : classDeclaration.getComments();
-              boolean alreadyWarned =
-                  existingComments.stream()
-                      .filter(c -> c instanceof TextComment)
-                      .map(c -> (TextComment) c)
-                      .anyMatch(
-                          c -> c.getText().contains(DELEGATE_BODY_COPY_WARNING_SENTINEL));
-              if (alreadyWarned) {
-                // Keep traversing so any nested delegate/listener classes are still processed.
-                return super.visitClassDeclaration(classDeclaration, ctx);
-              }
-
               List<Comment> updatedComments = new ArrayList<>(existingComments);
               updatedComments.add(
                   new TextComment(true, " " + warning, "\n", Markers.EMPTY));
+              J.ClassDeclaration classWithDelegateContract =
+                  preserveJavaDelegateContract(classDeclaration);
               return super.visitClassDeclaration(
-                  classDeclaration.withComments(updatedComments), ctx);
+                  classWithDelegateContract.withComments(updatedComments), ctx);
             }
 
-            private boolean isEmptyAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
-              return classDeclaration.getBody().getStatements().isEmpty()
-                  && classDeclaration.getModifiers().stream()
-                      .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract);
+            private boolean isAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
+              return classDeclaration.getModifiers().stream()
+                  .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract);
+            }
+
+            private J.ClassDeclaration preserveJavaDelegateContract(
+                J.ClassDeclaration classDeclaration) {
+              List<TypeTree> implementedTypes = classDeclaration.getImplements();
+              boolean alreadyImplementsJavaDelegate =
+                  implementedTypes != null
+                      && implementedTypes.stream()
+                          .anyMatch(
+                              implementedType ->
+                                  RecipeUtils.isAssignableTo(
+                                      implementedType.getType(),
+                                      "org.camunda.bpm.engine.delegate.JavaDelegate"));
+              if (alreadyImplementsJavaDelegate) {
+                return classDeclaration;
+              }
+
+              List<TypeTree> updatedImplements =
+                  implementedTypes == null
+                      ? new ArrayList<>()
+                      : new ArrayList<>(implementedTypes);
+              updatedImplements.add(
+                  RecipeUtils.createSimpleIdentifier(
+                          "JavaDelegate", "org.camunda.bpm.engine.delegate.JavaDelegate")
+                      .withPrefix(Space.SINGLE_SPACE));
+              maybeAddImport("org.camunda.bpm.engine.delegate.JavaDelegate");
+              return classDeclaration.withImplements(updatedImplements);
             }
           });
     }
