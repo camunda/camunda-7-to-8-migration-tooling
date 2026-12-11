@@ -51,6 +51,9 @@ server proxies API requests to `http://localhost:8080` and forwards the browser'
   - `200`: Everything fine. The body contains a
     [check results](https://github.com/camunda/camunda-7-to-8-migration-tooling/blob/main/diagram-converter/core/src/main/java/io/camunda/migration/diagram/converter/DiagramCheckResult.java),
     either in `application/json` format or flattened as `text/csv` or an XLSX file.
+    In `application/json`, each check result includes an `errors` array grouped by `bpmnElement`,
+    `elementTree`, and `visitorName`; each group's `details` contain the error `message` and
+    `stacktrace`.
 
 `POST /convert`: convert the provided BPMN, DMN or form model from Camunda 7 to 8
 
