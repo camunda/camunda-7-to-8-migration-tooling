@@ -86,4 +86,20 @@ public class RetrievePaymentAdapter implements JavaDelegate {
 """));
   }
 
+  @Test
+  void doesNotInsertJobWorkerForExecuteOverload() {
+    rewriteRun(
+        java(
+            """
+            package org.camunda.conversion.java_delegates.handling_process_variables;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+
+            class HelperWithExecuteOverload {
+                DelegateExecution execution;
+
+                void execute(String value) {}
+            }
+            """));
+  }
 }

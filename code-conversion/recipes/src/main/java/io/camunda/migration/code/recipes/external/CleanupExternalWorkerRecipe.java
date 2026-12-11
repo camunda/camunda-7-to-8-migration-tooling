@@ -11,6 +11,7 @@ import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
+import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import org.openrewrite.*;
 import org.openrewrite.java.*;
 import org.openrewrite.java.search.UsesType;
@@ -76,7 +77,11 @@ public class CleanupExternalWorkerRecipe extends Recipe {
                     .filter(
                         (statement ->
                             !(statement instanceof J.MethodDeclaration methDecl
-                                && methDecl.getSimpleName().equals("execute"))))
+                                && methDecl.getSimpleName().equals("execute")
+                                && RecipeUtils.hasParametersOfTypes(
+                                    methDecl,
+                                    "org.camunda.bpm.client.task.ExternalTask",
+                                    "org.camunda.bpm.client.task.ExternalTaskService"))))
                     .toList();
 
             List<J.Annotation> filteredAnnotations =

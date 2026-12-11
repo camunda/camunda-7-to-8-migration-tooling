@@ -103,5 +103,34 @@ public class MyExecutionListenerNotExtended {
 }
 """));
   }
+
+  @Test
+  void preservesNotifyOverload() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExecutionListenerRecipe()),
+        java(
+            """
+            package org.camunda.conversion.execution_listeners;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+
+            public class MyExecutionListener implements ExecutionListener {
+
+                @Override
+                public void notify(DelegateExecution execution) {}
+
+                public void notify(String value) {}
+            }
+            """,
+            """
+            package org.camunda.conversion.execution_listeners;
+
+            public class MyExecutionListener {
+
+                public void notify(String value) {}
+            }
+            """));
+  }
 }
 

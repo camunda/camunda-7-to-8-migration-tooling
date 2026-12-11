@@ -449,6 +449,8 @@ public class MigrateExecutionRecipeWarningTest implements RewriteTest {
                 return helperResult;
             }
 
+            public void execute(String value) {}
+
             @Override
             public void execute(DelegateExecution execution) throws Exception {
                 execution.setVariable("done", true);
@@ -477,6 +479,8 @@ public class MigrateExecutionRecipeWarningTest implements RewriteTest {
                 Map<String, Object> helperResult = new HashMap<>();
                 return helperResult;
             }
+
+            public void execute(String value) {}
             }
             """));
   }

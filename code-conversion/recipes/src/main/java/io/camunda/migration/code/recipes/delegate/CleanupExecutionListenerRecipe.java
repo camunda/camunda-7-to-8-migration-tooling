@@ -78,7 +78,10 @@ public class CleanupExecutionListenerRecipe extends Recipe {
                     .filter(
                         (statement ->
                             !(statement instanceof J.MethodDeclaration methDecl
-                                && methDecl.getSimpleName().equals("notify"))))
+                                && methDecl.getSimpleName().equals("notify")
+                                && RecipeUtils.hasParametersOfTypes(
+                                    methDecl,
+                                    "org.camunda.bpm.engine.delegate.DelegateExecution"))))
                     .toList();
 
             maybeRemoveImport("org.camunda.bpm.engine.delegate.ExecutionListener");

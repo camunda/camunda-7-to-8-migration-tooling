@@ -98,4 +98,33 @@ class Helper {
 """));
   }
 
+  @Test
+  void preservesExecuteOverload() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.client.task.ExternalTask;
+            import org.camunda.bpm.client.task.ExternalTaskHandler;
+            import org.camunda.bpm.client.task.ExternalTaskService;
+
+            public class RetrievePaymentAdapter implements ExternalTaskHandler {
+
+                @Override
+                public void execute(ExternalTask task, ExternalTaskService service) {}
+
+                public void execute(String value) {}
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            public class RetrievePaymentAdapter {
+
+                public void execute(String value) {}
+            }
+            """));
+  }
 }
