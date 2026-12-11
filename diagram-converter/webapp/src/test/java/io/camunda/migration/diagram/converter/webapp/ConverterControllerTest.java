@@ -193,6 +193,8 @@ public class ConverterControllerTest {
 
     assertSecurityHeaders(response);
 
+    assertThat(response.jsonPath().getList("[0].errors")).isEmpty();
+
     List<DiagramCheckResult> checkResult = response.as(new TypeRef<List<DiagramCheckResult>>() {});
 
     assertThat(checkResult)
