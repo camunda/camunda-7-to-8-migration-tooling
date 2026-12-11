@@ -37,9 +37,11 @@ camunda-7-to-8-diagram-converter-cli() {
 source "$HOME/camunda-7-to-8-diagram-converter-cli_completion.sh"
 ```
 
-For permanent completion, add both the function and the `source` command to
-your shell startup file, or install the generated script in your shell's
-completion directory.
+For permanent completion, keep the `CLI_JAR` assignment and command function
+from above in your shell startup file. In Bash, source the completion script
+there or install it in a Bash completion directory. In Zsh, source the script
+from your `.zshrc` instead of adding it to `$fpath`; the generated script
+initializes Bash completion compatibility when sourced.
 
 ## Developer Notes
 

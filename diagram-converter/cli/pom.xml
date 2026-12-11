@@ -132,7 +132,7 @@
         <artifactId>exec-maven-plugin</artifactId>
         <version>${plugin.version.exec-maven-plugin}</version>
         <configuration>
-          <executable>java</executable>
+          <executable>${java.home}/bin/java</executable>
           <arguments>
             <argument>-Dpicocli.autocomplete.systemExitOnError</argument>
             <argument>-cp</argument>
