@@ -207,4 +207,21 @@ public class RetrievePaymentAdapterNotExtended  {
             }
             """));
   }
+
+  @Test
+  void preservesDelegateContractUsedByMethodReference() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupDelegateRecipe()),
+        java(
+            """
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class DelegateBase implements JavaDelegate {
+
+                JavaDelegate callback() {
+                    return this::execute;
+                }
+            }
+            """));
+  }
 }

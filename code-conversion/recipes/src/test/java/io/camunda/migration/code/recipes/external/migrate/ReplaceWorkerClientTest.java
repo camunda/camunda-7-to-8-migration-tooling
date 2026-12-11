@@ -56,10 +56,18 @@ public class RetrievePaymentAdapter implements ExternalTaskHandler {
         externalTaskService.complete(externalTask.getId(), variableMap, null);
     }
 
+    public void execute(String value) {
+    }
+
     @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
     public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
         Map<String, Object> resultMap = new HashMap<>();
         return resultMap;
+    }
+
+    public Map<String, Object> executeJob(String value) {
+        Map<String, Object> helperResult = new HashMap<>();
+        return helperResult;
     }
 }
 """,
@@ -92,6 +100,9 @@ public class RetrievePaymentAdapter implements ExternalTaskHandler {
         externalTaskService.complete(externalTask.getId(), variableMap, null);
     }
 
+    public void execute(String value) {
+    }
+
     @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
     public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
         // please check type
@@ -103,6 +114,11 @@ public class RetrievePaymentAdapter implements ExternalTaskHandler {
         variableMap.put("transactionId", typedTransactionId);
         // local variables were removed
         return variableMap;
+    }
+
+    public Map<String, Object> executeJob(String value) {
+        Map<String, Object> helperResult = new HashMap<>();
+        return helperResult;
     }
 }
 """));

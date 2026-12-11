@@ -76,7 +76,11 @@ public class CleanupExternalWorkerRecipe extends Recipe {
                     .filter(
                         (statement ->
                             !(statement instanceof J.MethodDeclaration methDecl
-                                && methDecl.getSimpleName().equals("execute"))))
+                                && methDecl.getSimpleName().equals("execute")
+                                && RecipeUtils.hasParametersOfTypes(
+                                    methDecl,
+                                    "org.camunda.bpm.client.task.ExternalTask",
+                                    "org.camunda.bpm.client.task.ExternalTaskService"))))
                     .toList();
 
             List<J.Annotation> filteredAnnotations =

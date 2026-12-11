@@ -99,11 +99,16 @@ public class MigrateExecutionRecipe extends Recipe {
 
               for (Statement stmt : currentStatements) {
                 if (stmt instanceof J.MethodDeclaration methDecl) {
-                  if (methDecl.getSimpleName().equals("execute")) {
+                  if (methDecl.getSimpleName().equals("execute")
+                      && isDelegateExecuteMethod(methDecl)) {
                     delegateMethod = methDecl;
-                  } else if (methDecl.getSimpleName().equals("executeJob")) {
+                  } else if (methDecl.getSimpleName().equals("executeJob")
+                      && RecipeUtils.hasParametersOfTypes(
+                          methDecl, "io.camunda.client.api.response.ActivatedJob")) {
                     jobWorkerMethod = methDecl;
-                  } else if (methDecl.getSimpleName().equals("executeJobMigrated")) {
+                  } else if (methDecl.getSimpleName().equals("executeJobMigrated")
+                      && RecipeUtils.hasParametersOfTypes(
+                          methDecl, "io.camunda.client.api.response.ActivatedJob")) {
                     alreadyMigratedMethod = methDecl;
                   }
                 }
@@ -112,6 +117,27 @@ public class MigrateExecutionRecipe extends Recipe {
               if (alreadyMigratedMethod != null) {
                 // The copy has already happened in a previous cycle; keep traversing in case
                 // there are nested delegate/listener classes that still need to be processed.
+                return super.visitClassDeclaration(classDeclaration, ctx);
+              }
+
+              List<Comment> existingComments =
+                  classDeclaration.getComments() == null
+                      ? Collections.emptyList()
+                      : classDeclaration.getComments();
+              boolean alreadyWarned =
+                  existingComments.stream()
+                      .filter(c -> c instanceof TextComment)
+                      .map(c -> (TextComment) c)
+                      .anyMatch(
+                          c -> c.getText().contains(DELEGATE_BODY_COPY_WARNING_SENTINEL));
+
+              if (delegateMethod == null
+                  && jobWorkerMethod == null
+                  && isAbstractDelegateBase(classDeclaration)) {
+                if (alreadyWarned) {
+                  classDeclaration =
+                      classDeclaration.withComments(withoutDelegateBodyCopyWarning(existingComments));
+                }
                 return super.visitClassDeclaration(classDeclaration, ctx);
               }
 
@@ -154,10 +180,15 @@ public class MigrateExecutionRecipe extends Recipe {
                     }
                   }
 
-                  return super.visitClassDeclaration(
+                  J.ClassDeclaration migratedClass =
                       classDeclaration.withBody(
-                          classDeclaration.getBody().withStatements(updatedStatements)),
-                      ctx);
+                          classDeclaration.getBody().withStatements(updatedStatements));
+                  if (alreadyWarned) {
+                    migratedClass =
+                        migratedClass.withComments(
+                            withoutDelegateBodyCopyWarning(existingComments));
+                  }
+                  return super.visitClassDeclaration(migratedClass, ctx);
                 }
 
                 warning =
@@ -165,6 +196,11 @@ public class MigrateExecutionRecipe extends Recipe {
                         + " is not in the expected shape. "
                         + DELEGATE_BODY_COPY_WARNING_SENTINEL
                         + "; migrate the logic manually.";
+              }
+
+              if (alreadyWarned) {
+                return super.visitClassDeclaration(
+                    preserveJavaDelegateContractIfNeeded(classDeclaration, delegateMethod), ctx);
               }
 
               if (warning == null) {
@@ -187,26 +223,68 @@ public class MigrateExecutionRecipe extends Recipe {
                 }
               }
 
-              List<Comment> existingComments =
-                  classDeclaration.getComments() == null
-                      ? Collections.emptyList()
-                      : classDeclaration.getComments();
-              boolean alreadyWarned =
-                  existingComments.stream()
-                      .filter(c -> c instanceof TextComment)
-                      .map(c -> (TextComment) c)
-                      .anyMatch(
-                          c -> c.getText().contains(DELEGATE_BODY_COPY_WARNING_SENTINEL));
-              if (alreadyWarned) {
-                // Keep traversing so any nested delegate/listener classes are still processed.
-                return super.visitClassDeclaration(classDeclaration, ctx);
-              }
-
               List<Comment> updatedComments = new ArrayList<>(existingComments);
               updatedComments.add(
                   new TextComment(true, " " + warning, "\n", Markers.EMPTY));
+              J.ClassDeclaration classWithDelegateContract =
+                  preserveJavaDelegateContractIfNeeded(classDeclaration, delegateMethod);
               return super.visitClassDeclaration(
-                  classDeclaration.withComments(updatedComments), ctx);
+                  classWithDelegateContract.withComments(updatedComments), ctx);
+            }
+
+            private boolean isDelegateExecuteMethod(J.MethodDeclaration method) {
+              return RecipeUtils.hasParametersOfTypes(
+                  method, "org.camunda.bpm.engine.delegate.DelegateExecution");
+            }
+
+            private boolean isAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
+              return classDeclaration.getModifiers().stream()
+                  .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract);
+            }
+
+            private List<Comment> withoutDelegateBodyCopyWarning(List<Comment> comments) {
+              return comments.stream()
+                  .filter(
+                      comment ->
+                          !(comment instanceof TextComment textComment
+                              && textComment
+                                  .getText()
+                                  .contains(DELEGATE_BODY_COPY_WARNING_SENTINEL)))
+                  .toList();
+            }
+
+            private J.ClassDeclaration preserveJavaDelegateContractIfNeeded(
+                J.ClassDeclaration classDeclaration, J.MethodDeclaration delegateMethod) {
+              return delegateMethod == null
+                  ? classDeclaration
+                  : preserveJavaDelegateContract(classDeclaration);
+            }
+
+            private J.ClassDeclaration preserveJavaDelegateContract(
+                J.ClassDeclaration classDeclaration) {
+              List<TypeTree> implementedTypes = classDeclaration.getImplements();
+              boolean alreadyImplementsJavaDelegate =
+                  implementedTypes != null
+                      && implementedTypes.stream()
+                          .anyMatch(
+                              implementedType ->
+                                  RecipeUtils.isAssignableTo(
+                                      implementedType.getType(),
+                                      "org.camunda.bpm.engine.delegate.JavaDelegate"));
+              if (alreadyImplementsJavaDelegate) {
+                return classDeclaration;
+              }
+
+              List<TypeTree> updatedImplements =
+                  implementedTypes == null
+                      ? new ArrayList<>()
+                      : new ArrayList<>(implementedTypes);
+              updatedImplements.add(
+                  RecipeUtils.createSimpleIdentifier(
+                          "JavaDelegate", "org.camunda.bpm.engine.delegate.JavaDelegate")
+                      .withPrefix(Space.SINGLE_SPACE));
+              maybeAddImport("org.camunda.bpm.engine.delegate.JavaDelegate");
+              return classDeclaration.withImplements(updatedImplements);
             }
           });
     }
@@ -257,7 +335,9 @@ public class MigrateExecutionRecipe extends Recipe {
               J.Block notifyBody = null;
               for (Statement stmt : current) {
                 if (stmt instanceof J.MethodDeclaration m
-                    && "notify".equals(m.getSimpleName())) {
+                    && "notify".equals(m.getSimpleName())
+                    && RecipeUtils.hasParametersOfTypes(
+                        m, "org.camunda.bpm.engine.delegate.DelegateExecution")) {
                   notifyBody = m.getBody();
                 }
               }
@@ -265,7 +345,9 @@ public class MigrateExecutionRecipe extends Recipe {
               if (notifyBody != null) {
                 for (Statement stmt : current) {
                   if (stmt instanceof J.MethodDeclaration m
-                      && "executeJob".equals(m.getSimpleName())) {
+                      && "executeJob".equals(m.getSimpleName())
+                      && RecipeUtils.hasParametersOfTypes(
+                          m, "io.camunda.client.api.response.ActivatedJob")) {
 
                     J.Block jobBody = m.getBody();
                     List<Statement> jobStmts = jobBody.getStatements();

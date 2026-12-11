@@ -50,7 +50,9 @@ public class PrepareJobWorkerBeneathExecutionListenerRecipe extends Recipe {
 
             for (Statement stmt : statements) {
               if (stmt instanceof J.MethodDeclaration m
-                  && "notify".equals(m.getSimpleName())) {
+                  && "notify".equals(m.getSimpleName())
+                  && RecipeUtils.hasParametersOfTypes(
+                      m, "org.camunda.bpm.engine.delegate.DelegateExecution")) {
 
                 String workerName =
                     Character.toLowerCase(classDecl.getSimpleName().charAt(0))

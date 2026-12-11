@@ -71,4 +71,21 @@ public class MyExecutionListener implements ExecutionListener {
 }
             """));
   }
+
+  @Test
+  void doesNotInsertJobWorkerForNotifyOverload() {
+    rewriteRun(
+        java(
+            """
+            package org.camunda.conversion.execution_listeners;
+
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+
+            class HelperWithNotifyOverload {
+                ExecutionListener listener;
+
+                void notify(String value) {}
+            }
+            """));
+  }
 }

@@ -94,7 +94,11 @@ public class PrepareJobWorkerBeneathExternalWorkerRecipe extends Recipe {
 
             for (Statement stmt : currentStatements) {
               if (stmt instanceof J.MethodDeclaration methDecl
-                  && methDecl.getSimpleName().equals("execute")) {
+                  && methDecl.getSimpleName().equals("execute")
+                  && RecipeUtils.hasParametersOfTypes(
+                      methDecl,
+                      "org.camunda.bpm.client.task.ExternalTask",
+                      "org.camunda.bpm.client.task.ExternalTaskService")) {
                 String workerName =
                     Character.toLowerCase(classDeclaration.getSimpleName().charAt(0))
                         + classDeclaration.getSimpleName().substring(1);
