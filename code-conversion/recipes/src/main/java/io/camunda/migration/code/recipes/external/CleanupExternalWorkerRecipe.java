@@ -7,6 +7,7 @@
  */
 package io.camunda.migration.code.recipes.external;
 
+import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -53,6 +54,11 @@ public class CleanupExternalWorkerRecipe extends Recipe {
 
             // Skip interfaces
             if (classDecl.getKind() != J.ClassDeclaration.Kind.Type.Class) {
+              return classDecl;
+            }
+
+            if (!RecipeUtils.isAssignableTo(
+                classDecl.getType(), "org.camunda.bpm.client.task.ExternalTaskHandler")) {
               return classDecl;
             }
 
