@@ -591,7 +591,7 @@ function App() {
             );
             link.addEventListener("click", (event) => {
               event.preventDefault();
-              navigateToFindings(elementId);
+              navigateToFindings(elementId, event.detail === 0);
             });
 
             activeFindingOverlayLink = link;

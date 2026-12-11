@@ -165,7 +165,7 @@ export default function FindingsSection({
         ".findingElementLink"
       );
       if (firstFindingLink) {
-        firstFindingLink.focus({ preventScroll: true });
+        firstFindingLink.focus();
         lastFocusRequestRef.current = focusRequest;
       }
     }

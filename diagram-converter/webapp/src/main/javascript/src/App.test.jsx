@@ -2282,6 +2282,31 @@ describe("linking a finding row to its diagram element", () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
+  it("focuses matching findings when the hovered details link is activated with Enter", async () => {
+    const user = userEvent.setup();
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for Ship order",
+    });
+    detailsLink.focus();
+
+    await user.keyboard("{Enter}");
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "task_1" })
+    );
+  });
+
   it("scrolls matching findings on every repeated link activation", async () => {
     const viewer = await openBpmnPreviewWithFindings();
 

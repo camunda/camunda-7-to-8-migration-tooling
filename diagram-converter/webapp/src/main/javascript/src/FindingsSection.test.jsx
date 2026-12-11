@@ -52,6 +52,50 @@ describe("FindingsSection empty state", () => {
   });
 });
 
+describe("FindingsSection focus", () => {
+  it("allows focusing the first matching finding to scroll it into view across severity groups", () => {
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      render(
+        <FindingsSection
+          header={FINDINGS_TABLE_HEADER}
+          rows={[
+            row(1, "WARNING", { elementId: "task_1" }),
+            row(2, "INFO", { elementId: "task_1" }),
+          ]}
+          onSelectElement={() => {}}
+          selectedElementId="task_1"
+          focusRequest={1}
+        />
+      );
+
+      const selectedRows = screen
+        .getAllByRole("button", { name: "task_1" })
+        .map((button) => button.closest("tr"));
+      const firstFindingLink = screen.getAllByRole("button", {
+        name: "task_1",
+      })[0];
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView.mock.contexts).toEqual(selectedRows);
+      expect(focus).toHaveBeenCalledTimes(1);
+      expect(focus.mock.contexts[0]).toBe(firstFindingLink);
+      expect(focus.mock.calls[0]).toEqual([]);
+    } finally {
+      focus.mockRestore();
+      if (originalScrollIntoView) {
+        HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+      } else {
+        delete HTMLElement.prototype.scrollIntoView;
+      }
+    }
+  });
+});
+
 describe("FindingsSection informational-only state", () => {
   it("keeps the severity filter available when only one severity is present", () => {
     render(
