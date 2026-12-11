@@ -115,6 +115,12 @@ public class MigrateExecutionRecipe extends Recipe {
                 return super.visitClassDeclaration(classDeclaration, ctx);
               }
 
+              if (delegateMethod == null
+                  && jobWorkerMethod == null
+                  && isEmptyAbstractDelegateBase(classDeclaration)) {
+                return super.visitClassDeclaration(classDeclaration, ctx);
+              }
+
               String warning = null;
 
               if (delegateMethod != null && jobWorkerMethod != null) {
@@ -207,6 +213,12 @@ public class MigrateExecutionRecipe extends Recipe {
                   new TextComment(true, " " + warning, "\n", Markers.EMPTY));
               return super.visitClassDeclaration(
                   classDeclaration.withComments(updatedComments), ctx);
+            }
+
+            private boolean isEmptyAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
+              return classDeclaration.getBody().getStatements().isEmpty()
+                  && classDeclaration.getModifiers().stream()
+                      .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract);
             }
           });
     }
