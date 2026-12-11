@@ -320,4 +320,103 @@ public class MigrateExecutionRecipeWarningTest implements RewriteTest {
             }
             """));
   }
+
+  @Test
+  void retriesBodyCopyAfterPreviouslyWarnedStubBecomesAvailable() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            /* The delegate execute(DelegateExecution) method exists, but no generated executeJob(ActivatedJob) stub was found. The delegate body could not be copied automatically; migrate it manually.*/
+            class PreviouslyWarnedDelegate implements JavaDelegate {
+
+                @JobWorker(type = "previouslyWarnedDelegate", autoComplete = true)
+                public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+                    Map<String, Object> resultMap = new HashMap<>();
+                    return resultMap;
+                }
+
+                @Override
+                public void execute(DelegateExecution execution) throws Exception {
+                    execution.setVariable("done", true);
+                }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            class PreviouslyWarnedDelegate {
+
+                @JobWorker(type = "previouslyWarnedDelegate", autoComplete = true)
+                public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                    Map<String, Object> resultMap = new HashMap<>();
+                    resultMap.put("done", true);
+                    return resultMap;
+                }
+            }
+            """));
+  }
+
+  @Test
+  void doesNotReattachDelegateContractToChildAfterBaseMigration() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class Base implements JavaDelegate {
+
+                @Override
+                public void execute(DelegateExecution execution) throws Exception {
+                    execution.setVariable("done", true);
+                }
+            }
+
+            class Child extends Base {
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            abstract class Base {
+
+                @JobWorker(type = "base", autoComplete = true)
+                public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                    Map<String, Object> resultMap = new HashMap<>();
+                    resultMap.put("done", true);
+                    return resultMap;
+                }
+            }
+
+            /* Neither execute(DelegateExecution) nor executeJob(ActivatedJob) was found. The delegate body could not be copied automatically; migrate it manually.*/
+            class Child extends Base {
+            }
+            """));
+  }
 }

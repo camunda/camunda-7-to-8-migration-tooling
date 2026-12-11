@@ -99,7 +99,8 @@ public class MigrateExecutionRecipe extends Recipe {
 
               for (Statement stmt : currentStatements) {
                 if (stmt instanceof J.MethodDeclaration methDecl) {
-                  if (methDecl.getSimpleName().equals("execute")) {
+                  if (methDecl.getSimpleName().equals("execute")
+                      && isDelegateExecuteMethod(methDecl)) {
                     delegateMethod = methDecl;
                   } else if (methDecl.getSimpleName().equals("executeJob")) {
                     jobWorkerMethod = methDecl;
@@ -130,23 +131,10 @@ public class MigrateExecutionRecipe extends Recipe {
                   && jobWorkerMethod == null
                   && isAbstractDelegateBase(classDeclaration)) {
                 if (alreadyWarned) {
-                  List<Comment> commentsWithoutWarning =
-                      existingComments.stream()
-                          .filter(
-                              comment ->
-                                  !(comment instanceof TextComment textComment
-                                      && textComment
-                                          .getText()
-                                          .contains(DELEGATE_BODY_COPY_WARNING_SENTINEL)))
-                          .toList();
-                  classDeclaration = classDeclaration.withComments(commentsWithoutWarning);
+                  classDeclaration =
+                      classDeclaration.withComments(withoutDelegateBodyCopyWarning(existingComments));
                 }
                 return super.visitClassDeclaration(classDeclaration, ctx);
-              }
-
-              if (alreadyWarned) {
-                return super.visitClassDeclaration(
-                    preserveJavaDelegateContract(classDeclaration), ctx);
               }
 
               String warning = null;
@@ -188,10 +176,15 @@ public class MigrateExecutionRecipe extends Recipe {
                     }
                   }
 
-                  return super.visitClassDeclaration(
+                  J.ClassDeclaration migratedClass =
                       classDeclaration.withBody(
-                          classDeclaration.getBody().withStatements(updatedStatements)),
-                      ctx);
+                          classDeclaration.getBody().withStatements(updatedStatements));
+                  if (alreadyWarned) {
+                    migratedClass =
+                        migratedClass.withComments(
+                            withoutDelegateBodyCopyWarning(existingComments));
+                  }
+                  return super.visitClassDeclaration(migratedClass, ctx);
                 }
 
                 warning =
@@ -199,6 +192,11 @@ public class MigrateExecutionRecipe extends Recipe {
                         + " is not in the expected shape. "
                         + DELEGATE_BODY_COPY_WARNING_SENTINEL
                         + "; migrate the logic manually.";
+              }
+
+              if (alreadyWarned) {
+                return super.visitClassDeclaration(
+                    preserveJavaDelegateContractIfNeeded(classDeclaration, delegateMethod), ctx);
               }
 
               if (warning == null) {
@@ -225,14 +223,40 @@ public class MigrateExecutionRecipe extends Recipe {
               updatedComments.add(
                   new TextComment(true, " " + warning, "\n", Markers.EMPTY));
               J.ClassDeclaration classWithDelegateContract =
-                  preserveJavaDelegateContract(classDeclaration);
+                  preserveJavaDelegateContractIfNeeded(classDeclaration, delegateMethod);
               return super.visitClassDeclaration(
                   classWithDelegateContract.withComments(updatedComments), ctx);
+            }
+
+            private boolean isDelegateExecuteMethod(J.MethodDeclaration method) {
+              return method.getParameters().size() == 1
+                  && method.getParameters().get(0) instanceof J.VariableDeclarations parameter
+                  && TypeUtils.isOfClassType(
+                      parameter.getType(),
+                      "org.camunda.bpm.engine.delegate.DelegateExecution");
             }
 
             private boolean isAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
               return classDeclaration.getModifiers().stream()
                   .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract);
+            }
+
+            private List<Comment> withoutDelegateBodyCopyWarning(List<Comment> comments) {
+              return comments.stream()
+                  .filter(
+                      comment ->
+                          !(comment instanceof TextComment textComment
+                              && textComment
+                                  .getText()
+                                  .contains(DELEGATE_BODY_COPY_WARNING_SENTINEL)))
+                  .toList();
+            }
+
+            private J.ClassDeclaration preserveJavaDelegateContractIfNeeded(
+                J.ClassDeclaration classDeclaration, J.MethodDeclaration delegateMethod) {
+              return delegateMethod == null
+                  ? classDeclaration
+                  : preserveJavaDelegateContract(classDeclaration);
             }
 
             private J.ClassDeclaration preserveJavaDelegateContract(
