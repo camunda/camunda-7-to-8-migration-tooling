@@ -16,12 +16,6 @@ webapp:
   cors:
     allowed-origins: []
 
-notification:
-  slack:
-    enabled: false
-    token: ""
-    channel-name: ""
-
 # Spring Boot Actuator Configuration
 management:
   endpoints:

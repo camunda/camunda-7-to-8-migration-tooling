@@ -93,24 +93,3 @@ The optional `preserveOriginalFilename` form field has the same behavior as for
 `POST /convert`: when enabled, ZIP entries use each uploaded filename without its
 directory path or the `converted-c8-` prefix. Duplicate entry names are
 disambiguated by appending ` (1)`, ` (2)`, and so on before the extension.
-
-## Slack Notifications
-
-The app can be configured to notify people in the background via Slack.
-
-To use this feature, you need to configure the following:
-
-```yaml
-notification:
-  slack:
-    enabled: true
-    token: <YOUR_BOT_TOKEN>
-    channel-name: <NAME_OR_ID_OF_THE_CHANNEL>
-```
-
-In order to function, the slack app this notification service will be connected
-to needs these scopes: `channels:read`, `chat:write`, `chat:write.public` and
-`files:write`.
-
-Also, the Bot needs to be added to the channel it should send the notifications
-to. Otherwise, no stacktrace files will arrive.
