@@ -11,7 +11,6 @@ import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
-import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import org.openrewrite.*;
 import org.openrewrite.java.*;
 import org.openrewrite.java.search.UsesType;
