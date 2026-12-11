@@ -17,11 +17,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -155,25 +153,78 @@ public class ExpressionTransformer {
         return (dmnMode ? "" : "=") + spinTransformation;
       }
     }
-    // split into expressions and non-expressions
-    List<String> nonExpressions =
-        Arrays.stream(juelExpression.split("(#|\\$)\\{.*}"))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .toList();
-    if (nonExpressions.size() == 1
-        && juelExpression.trim().length() == nonExpressions.get(0).length()) {
+    List<ExpressionSegment> segments = splitInterpolatedExpression(juelExpression);
+    if (segments == null) {
+      return juelExpression;
+    }
+    if (segments.size() == 1
+        && !segments.get(0).expression()
+        && !segments.get(0).value().trim().isEmpty()) {
       // Static value. Not adding '=' prefix because the value may be a literal reference (e.g.
       // assignee name, error code).
       return juelExpression;
     }
-    List<String> expressions =
-        Arrays.stream(juelExpression.split("(#|\\$)\\{|}"))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .map(s -> nonExpressions.contains(s) ? "\"" + s + "\"" : handleExpression(s))
-            .collect(Collectors.toList());
+    List<String> expressions = new ArrayList<>();
+    for (ExpressionSegment segment : segments) {
+      String value = segment.value().trim();
+      if (!value.isEmpty()) {
+        expressions.add(segment.expression() ? handleExpression(value) : "\"" + value + "\"");
+      }
+    }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
+  }
+
+  private List<ExpressionSegment> splitInterpolatedExpression(String expression) {
+    List<ExpressionSegment> segments = new ArrayList<>();
+    int textStart = 0;
+    int index = 0;
+    while (index < expression.length()) {
+      char character = expression.charAt(index);
+      if ((character != '$' && character != '#')
+          || index + 1 == expression.length()
+          || expression.charAt(index + 1) != '{') {
+        index++;
+        continue;
+      }
+
+      int expressionEnd = findExpressionEnd(expression, index + 2);
+      if (expressionEnd < 0) {
+        LOG.debug("Unable to split JUEL expression with an unclosed expression boundary");
+        return null;
+      }
+      if (textStart < index) {
+        segments.add(new ExpressionSegment(expression.substring(textStart, index), false));
+      }
+      segments.add(new ExpressionSegment(expression.substring(index + 2, expressionEnd), true));
+      index = expressionEnd + 1;
+      textStart = index;
+    }
+    if (textStart < expression.length()) {
+      segments.add(new ExpressionSegment(expression.substring(textStart), false));
+    }
+    return segments;
+  }
+
+  private int findExpressionEnd(String expression, int start) {
+    char quote = 0;
+    boolean escaped = false;
+    for (int index = start; index < expression.length(); index++) {
+      char character = expression.charAt(index);
+      if (quote != 0) {
+        if (escaped) {
+          escaped = false;
+        } else if (character == '\\') {
+          escaped = true;
+        } else if (character == quote) {
+          quote = 0;
+        }
+      } else if (character == '\'' || character == '"') {
+        quote = character;
+      } else if (character == '}') {
+        return index;
+      }
+    }
+    return -1;
   }
 
   private String handleExpression(String expression) {
@@ -425,6 +476,8 @@ public class ExpressionTransformer {
     }
     return expressionWithoutStringLiterals.toString();
   }
+
+  private record ExpressionSegment(String value, boolean expression) {}
 
   private record JuelStringLiteral(
       String placeholder, char quote, String rawValue, String feelValue, String value) {}

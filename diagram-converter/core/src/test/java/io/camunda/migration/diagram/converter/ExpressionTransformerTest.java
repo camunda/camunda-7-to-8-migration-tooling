@@ -96,8 +96,14 @@ public class ExpressionTransformerTest {
             expressionToFeel("${\"O'Brien\"}")
                 .isMappedTo("=\"O'Brien\"")
                 .hasMethodInvocation(false),
+            expressionToFeel("${'a}b'}").isMappedTo("=\"a}b\""),
+            expressionToFeel("#{\"a}b\"}").isMappedTo("=\"a}b\""),
+            expressionToFeel("${'a\\'}b'}").isMappedTo("=\"a'}b\""),
             expressionToFeel("${'O\"Brien'}")
                 .isMappedTo("=\"O\\\"Brien\"")
+                .hasMethodInvocation(false),
+            expressionToFeel("prefix ${S('{\"n\":1}')}")
+                .isMappedTo("=\"prefix\" + {\"n\":1}")
                 .hasMethodInvocation(false),
             expressionToFeel("${\"O'Brien\" + order.getPriority()}")
                 .isMappedTo("${\"O'Brien\" + order.getPriority()}")
@@ -208,6 +214,8 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${execution.getProcessInstanceId()}")
                 .isMappedTo("${execution.getProcessInstanceId()}")
                 .hasUsedExecution(true),
+            expressionToFeelDmn("${'a}b'}").isMappedTo("\"a}b\""),
+            expressionToFeelDmn("prefix ${S('{\"n\":1}')}").isMappedTo("\"prefix\" + {\"n\":1}"),
             expressionToFeelDmn("${\"O'Brien\" + order.getPriority()}")
                 .isMappedTo("${\"O'Brien\" + order.getPriority()}")
                 .hasMethodInvocation(true),
