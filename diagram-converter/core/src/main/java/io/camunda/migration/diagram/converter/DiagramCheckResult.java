@@ -7,16 +7,21 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import io.camunda.migration.diagram.converter.exception.VisitorException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.lang.ref.WeakReference;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.WeakHashMap;
 
 public class DiagramCheckResult {
   private List<ElementCheckResult> results = new ArrayList<>();
+  private List<VisitorErrorGroup> errors = new ArrayList<>();
   private String filename;
   private String converterVersion;
 
@@ -51,6 +56,41 @@ public class DiagramCheckResult {
 
   public void setConverterVersion(String converterVersion) {
     this.converterVersion = converterVersion;
+  }
+
+  /**
+   * Errors raised while visiting the diagram, grouped by the BPMN element, its element tree, and
+   * the visitor.
+   */
+  public List<VisitorErrorGroup> getErrors() {
+    return errors;
+  }
+
+  public void setErrors(List<VisitorErrorGroup> errors) {
+    this.errors = new ArrayList<>(errors);
+  }
+
+  void addVisitorError(VisitorException visitorException) {
+    String bpmnElement = visitorException.getBpmnElement();
+    String elementTree = visitorException.getElementTree();
+    String visitorName = visitorException.getVisitorName();
+    VisitorErrorGroup errorGroup =
+        errors.stream()
+            .filter(group -> group.matches(bpmnElement, elementTree, visitorName))
+            .findFirst()
+            .orElseGet(() -> {
+              VisitorErrorGroup group =
+                  new VisitorErrorGroup(bpmnElement, elementTree, visitorName);
+              errors.add(group);
+              return group;
+            });
+
+    Throwable cause = visitorException.getCause();
+    StringWriter stacktrace = new StringWriter();
+    try (PrintWriter writer = new PrintWriter(stacktrace)) {
+      cause.printStackTrace(writer);
+    }
+    errorGroup.getDetails().add(new VisitorErrorDetail(cause.getMessage(), stacktrace.toString()));
   }
 
   /**
@@ -162,7 +202,15 @@ public class DiagramCheckResult {
 
   @Override
   public String toString() {
-    return "DiagramCheckResult{" + "results=" + results + ", filename='" + filename + '\'' + '}';
+    return "DiagramCheckResult{"
+        + "results="
+        + results
+        + ", errors="
+        + errors
+        + ", filename='"
+        + filename
+        + '\''
+        + '}';
   }
 
   public enum Severity {
@@ -341,6 +389,89 @@ public class DiagramCheckResult {
           + id
           + '\''
           + '}';
+    }
+  }
+
+  /** Errors grouped by the BPMN element, element tree, and visitor that reported them. */
+  public static class VisitorErrorGroup {
+    private String bpmnElement;
+    private String elementTree;
+    private String visitorName;
+    private List<VisitorErrorDetail> details = new ArrayList<>();
+
+    public VisitorErrorGroup() {}
+
+    private VisitorErrorGroup(String bpmnElement, String elementTree, String visitorName) {
+      this.bpmnElement = bpmnElement;
+      this.elementTree = elementTree;
+      this.visitorName = visitorName;
+    }
+
+    private boolean matches(String bpmnElement, String elementTree, String visitorName) {
+      return Objects.equals(this.bpmnElement, bpmnElement)
+          && Objects.equals(this.elementTree, elementTree)
+          && Objects.equals(this.visitorName, visitorName);
+    }
+
+    public String getBpmnElement() {
+      return bpmnElement;
+    }
+
+    public void setBpmnElement(String bpmnElement) {
+      this.bpmnElement = bpmnElement;
+    }
+
+    public String getElementTree() {
+      return elementTree;
+    }
+
+    public void setElementTree(String elementTree) {
+      this.elementTree = elementTree;
+    }
+
+    public String getVisitorName() {
+      return visitorName;
+    }
+
+    public void setVisitorName(String visitorName) {
+      this.visitorName = visitorName;
+    }
+
+    public List<VisitorErrorDetail> getDetails() {
+      return details;
+    }
+
+    public void setDetails(List<VisitorErrorDetail> details) {
+      this.details = new ArrayList<>(details);
+    }
+  }
+
+  /** Atomic message and stack trace for one visitor failure. */
+  public static class VisitorErrorDetail {
+    private String message;
+    private String stacktrace;
+
+    public VisitorErrorDetail() {}
+
+    private VisitorErrorDetail(String message, String stacktrace) {
+      this.message = message;
+      this.stacktrace = stacktrace;
+    }
+
+    public String getMessage() {
+      return message;
+    }
+
+    public void setMessage(String message) {
+      this.message = message;
+    }
+
+    public String getStacktrace() {
+      return stacktrace;
+    }
+
+    public void setStacktrace(String stacktrace) {
+      this.stacktrace = stacktrace;
     }
   }
 }

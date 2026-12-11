@@ -22,7 +22,9 @@ import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.M
 import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.MustacheResultContext.MustacheElementResultContext.MustacheSeverityContext.MustacheMessageContext;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext.DefaultDomElementVisitorContext;
 import io.camunda.migration.diagram.converter.conversion.Conversion;
+import io.camunda.migration.diagram.converter.exception.VisitorException;
 import io.camunda.migration.diagram.converter.visitor.AbstractDecisionElementVisitor;
+import io.camunda.migration.diagram.converter.visitor.AbstractFilteringVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractProcessElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.DomElementVisitor;
 import java.io.IOException;
@@ -311,8 +313,24 @@ public class DiagramConverter {
             element, context, result, notificationService, properties);
     visitors.stream()
         .sorted(Comparator.comparingInt(this::sortVisitor))
-        .forEach(visitor -> visitor.visit(elementContext));
+        .forEach(visitor -> visit(visitor, element, elementContext));
     element.getChildElements().forEach(child -> traverse(child, result, context, properties));
+  }
+
+  private void visit(
+      DomElementVisitor visitor, DomElement element, DomElementVisitorContext context) {
+    if (visitor instanceof AbstractFilteringVisitor) {
+      visitor.visit(context);
+      return;
+    }
+
+    try {
+      visitor.visit(context);
+    } catch (Exception e) {
+      VisitorException visitorException = new VisitorException(visitor.getClass(), element, e);
+      context.notify(visitorException);
+      LOG.error("Exception while visiting an element", visitorException);
+    }
   }
 
   private int sortVisitor(DomElementVisitor visitor) {
