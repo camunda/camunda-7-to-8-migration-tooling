@@ -29,11 +29,23 @@
 	<properties>
 		<java.version>17</java.version>
 		<version.spring-boot>4.1.3</version.spring-boot>
+		<logback.version>1.6.8</logback.version>
 		<version.jackson-bom>2.22.4</version.jackson-bom>
 		<version.jackson-3-bom>3.2.4</version.jackson-3-bom>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
+			<!-- CVE-2026-104721: this example has a separate Spring Boot parent, so pin Logback here too. -->
+			<dependency>
+				<groupId>ch.qos.logback</groupId>
+				<artifactId>logback-classic</artifactId>
+				<version>${logback.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>ch.qos.logback</groupId>
+				<artifactId>logback-core</artifactId>
+				<version>${logback.version}</version>
+			</dependency>
 			<dependency>
 				<groupId>com.fasterxml.jackson</groupId>
 				<artifactId>jackson-bom</artifactId>
