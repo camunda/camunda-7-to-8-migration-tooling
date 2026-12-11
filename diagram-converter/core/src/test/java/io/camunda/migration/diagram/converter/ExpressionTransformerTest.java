@@ -81,6 +81,32 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${S('not json')}")
                 .hasMethodInvocation(true),
             expressionToFeel("${'S()'}").isMappedTo("=\"S()\"").hasMethodInvocation(false),
+            expressionToFeel("${'obj.call()'}")
+                .isMappedTo("=\"obj.call()\"")
+                .hasMethodInvocation(false),
+            expressionToFeel("${'execution.id'}")
+                .isMappedTo("=\"execution.id\"")
+                .hasUsedExecution(false),
+            expressionToFeel("${'execution.getVariable' + order.getPriority()}")
+                .isMappedTo("${'execution.getVariable' + order.getPriority()}")
+                .hasMethodInvocation(true)
+                .hasUsedExecution(false),
+            expressionToFeel(
+                    "${S('{\"value\":\"obj.call() and execution.id and \\\"quoted\\\" and C:\\\\tmp\"}')}")
+                .isMappedTo(
+                    "={\"value\":\"obj.call() and execution.id and \\\"quoted\\\" and C:\\\\tmp\"}")
+                .hasMethodInvocation(false)
+                .hasUsedExecution(false),
+            expressionToFeel(
+                    "${S('{\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}')}")
+                .isMappedTo(
+                    "={\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}"),
+            expressionToFeel("${S('{\"nested\":{\"large\":1e1001}}')}")
+                .isMappedTo("${S('{\"nested\":{\"large\":1e1001}}')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${S('{\"nested\":{\"small\":1e-1001}}')}")
+                .isMappedTo("${S('{\"nested\":{\"small\":1e-1001}}')}")
+                .hasMethodInvocation(true),
             expressionToFeel("${not empty x}").isMappedTo("=not(x=null)"),
             expressionToFeel("${empty donut}").isMappedTo("=donut=null"),
             expressionToFeel("${!empty donut}").isMappedTo("=not(donut=null)"),

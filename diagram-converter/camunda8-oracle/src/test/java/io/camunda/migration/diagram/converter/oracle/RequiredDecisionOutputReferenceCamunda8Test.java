@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.DiagramCheckResult;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.Severity;
 import io.camunda.migration.diagram.converter.DiagramConverter;
 import io.camunda.migration.diagram.converter.DiagramConverterFactory;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +29,7 @@ import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
 import org.camunda.dmn.DmnEngine;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
@@ -99,6 +101,32 @@ class RequiredDecisionOutputReferenceCamunda8Test {
     assertThat(conversion.reviewFindings()).isEmpty();
     assertThat(conversion.taskFindings()).isEmpty();
     assertThat(evaluate(conversion.convertedXml(), decisionId)).isEqualTo(camunda7Result);
+  }
+
+  @Test
+  void shouldParseConvertedSpinJsonNumericLiteralsWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn(
+                "numbers",
+                "${S('{\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}')}")
+            .result();
+    String dmn =
+        """
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="test" name="test" namespace="test">
+          <decision id="numbers" name="numbers">
+            <literalExpression id="numbersExpression"><text>%s</text></literalExpression>
+          </decision>
+        </definitions>
+        """
+            .formatted(feelExpression);
+
+    var evaluation =
+        camunda8.eval(
+            new ByteArrayInputStream(dmn.getBytes(StandardCharsets.UTF_8)), "numbers", Map.of());
+
+    assertThat(evaluation.isLeft())
+        .as("Camunda 8 must parse the converted FEEL numeric literals")
+        .isFalse();
   }
 
   private record Conversion(

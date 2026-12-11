@@ -9,10 +9,13 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamWriteFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -25,13 +28,18 @@ import org.slf4j.LoggerFactory;
 public class ExpressionTransformer {
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
-  private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
+  private static final ObjectMapper JSON_MAPPER =
+      new ObjectMapper(
+              JsonFactory.builder().enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN).build())
+          .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+  // Keep exponent expansion bounded; larger literals stay on the manual-review path.
+  private static final int MAX_PLAIN_DECIMAL_LENGTH = 1_000;
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern SPIN_METHOD_INVOCATION_PATTERN = Pattern.compile("\\bS\\s*\\(");
   private static final Pattern SPIN_JSON_CONSTRUCTOR_PATTERN =
-      Pattern.compile("^S\\s*\\(\\s*'([^'\\\\]*)'\\s*\\)$");
+      Pattern.compile("^S\\s*\\(\\s*'((?:[^'\\\\]|\\\\.)*)'\\s*\\)$");
   private static final Pattern SPIN_JUEL_EXPRESSION_PATTERN =
-      Pattern.compile("^[#$]\\{(S\\s*\\(\\s*'[^'\\\\]*'\\s*\\))\\}$");
+      Pattern.compile("^[#$]\\{(S\\s*\\(\\s*'(?:[^'\\\\]|\\\\.)*'\\s*\\))\\}$");
   private static final Pattern SPIN_PROPERTY_ACCESS_PATTERN =
       Pattern.compile(
           "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(?:\\.stringValue\\(\\))?$");
@@ -101,23 +109,25 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasMethodInvocation(String juelExpression) {
-    if (hasSpinInvocation(juelExpression)) {
+    String expressionWithoutStringLiterals = removeStringLiterals(juelExpression);
+    if (hasSpinInvocation(expressionWithoutStringLiterals)) {
       return true;
     }
-    if (hasExecutionGetVariable(juelExpression)) {
+    if (hasExecutionGetVariable(expressionWithoutStringLiterals)) {
       return false;
     }
-    Matcher m = methodInvocationPattern.matcher(juelExpression);
+    Matcher m = methodInvocationPattern.matcher(expressionWithoutStringLiterals);
     boolean methodMatch = m.find();
     LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
     return methodMatch;
   }
 
   private Boolean hasExecutionOnly(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
+    String expressionWithoutStringLiterals = removeStringLiterals(juelExpression);
+    if (hasExecutionGetVariable(expressionWithoutStringLiterals)) {
       return false;
     }
-    Matcher m = executionPattern.matcher(juelExpression);
+    Matcher m = executionPattern.matcher(expressionWithoutStringLiterals);
     boolean executionOnlyMatch = m.find();
     LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
     return executionOnlyMatch;
@@ -226,39 +236,70 @@ public class ExpressionTransformer {
               .readerFor(JsonNode.class)
               .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
               .readValue(jsonConstructor.group(1));
+      if (jsonValue != null && containsOversizedDecimal(jsonValue)) {
+        LOG.debug(
+            "Unable to convert Spin JSON expression to FEEL: decimal exceeds {} characters",
+            MAX_PLAIN_DECIMAL_LENGTH);
+        return null;
+      }
       // JSON literals are also valid FEEL literals for primitives, contexts, and lists.
-      return jsonValue == null ? null : jsonValue.toString();
+      return jsonValue == null ? null : JSON_MAPPER.writeValueAsString(jsonValue);
     } catch (JsonProcessingException exception) {
       LOG.debug("Unable to convert Spin JSON expression to FEEL: {}", expression, exception);
       return null;
     }
   }
 
-  private boolean hasSpinInvocation(String expression) {
-    Matcher matcher = SPIN_METHOD_INVOCATION_PATTERN.matcher(expression);
-    while (matcher.find()) {
-      if (!isInsideStringLiteral(expression, matcher.start())) {
+  private boolean containsOversizedDecimal(JsonNode jsonValue) {
+    if (jsonValue.isFloatingPointNumber()
+        && plainDecimalLength(jsonValue.decimalValue()) > MAX_PLAIN_DECIMAL_LENGTH) {
+      return true;
+    }
+    for (JsonNode child : jsonValue) {
+      if (containsOversizedDecimal(child)) {
         return true;
       }
     }
     return false;
   }
 
-  private boolean isInsideStringLiteral(String expression, int position) {
+  private long plainDecimalLength(BigDecimal value) {
+    long signLength = value.signum() < 0 ? 1 : 0;
+    long precision = value.precision();
+    long scale = value.scale();
+    if (scale <= 0) {
+      return signLength + precision - scale;
+    }
+    if (precision > scale) {
+      return signLength + precision + 1;
+    }
+    return signLength + scale + 2;
+  }
+
+  private boolean hasSpinInvocation(String expressionWithoutStringLiterals) {
+    return SPIN_METHOD_INVOCATION_PATTERN.matcher(expressionWithoutStringLiterals).find();
+  }
+
+  private String removeStringLiterals(String expression) {
+    StringBuilder expressionWithoutStringLiterals = new StringBuilder(expression);
     char quote = 0;
     boolean escaped = false;
-    for (int i = 0; i < position; i++) {
+    for (int i = 0; i < expression.length(); i++) {
       char character = expression.charAt(i);
-      if (escaped) {
-        escaped = false;
-      } else if (character == '\\') {
-        escaped = true;
-      } else if (quote == 0 && (character == '\'' || character == '"')) {
+      if (quote != 0) {
+        expressionWithoutStringLiterals.setCharAt(i, ' ');
+        if (escaped) {
+          escaped = false;
+        } else if (character == '\\') {
+          escaped = true;
+        } else if (character == quote) {
+          quote = 0;
+        }
+      } else if (character == '\'' || character == '"') {
         quote = character;
-      } else if (character == quote) {
-        quote = 0;
+        expressionWithoutStringLiterals.setCharAt(i, ' ');
       }
     }
-    return quote != 0;
+    return expressionWithoutStringLiterals.toString();
   }
 }
