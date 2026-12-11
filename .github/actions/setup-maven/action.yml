@@ -613,7 +613,7 @@ runs:
       fi
   - name: Setup Maven
     if: steps.check-maven.outputs.matches != 'true'
-    uses: stCarolas/setup-maven@v5
+    uses: stCarolas/setup-maven@d6af6abeda15e98926a57b5aa970a96bb37f97d1 # v5
     with:
       maven-version: ${{ inputs.maven-version }}
  # Camunda Nexus and extra mirrors/servers must be merged on ids (extra values have precedence).
@@ -671,7 +671,7 @@ runs:
       echo servers=$servers >> $GITHUB_OUTPUT
     shell: bash
   - name: Update Maven settings.xml
-    uses: s4u/maven-settings-action@v4.1.0
+    uses: s4u/maven-settings-action@4cfd36368400327fd45dcb28f190ae7b85533deb # v4.1.0
     with:
       githubServer: false
       servers: ${{ steps.maven.outputs.servers }}
