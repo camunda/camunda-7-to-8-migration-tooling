@@ -30,8 +30,8 @@
 		<java.version>17</java.version>
 		<version.spring-boot>4.1.3</version.spring-boot>
 		<logback.version>1.6.8</logback.version>
-		<version.jackson-bom>2.22.4</version.jackson-bom>
-		<version.jackson-3-bom>3.2.4</version.jackson-3-bom>
+		<version.jackson-bom>2.23.0</version.jackson-bom>
+		<version.jackson-3-bom>3.3.0</version.jackson-3-bom>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
