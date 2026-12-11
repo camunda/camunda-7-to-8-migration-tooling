@@ -9,6 +9,10 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -21,7 +25,16 @@ import org.slf4j.LoggerFactory;
 public class ExpressionTransformer {
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
+  private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
+  private static final Pattern SPIN_METHOD_INVOCATION_PATTERN = Pattern.compile("\\bS\\s*\\(");
+  private static final Pattern SPIN_JSON_CONSTRUCTOR_PATTERN =
+      Pattern.compile("^S\\s*\\(\\s*'([^'\\\\]*)'\\s*\\)$");
+  private static final Pattern SPIN_JUEL_EXPRESSION_PATTERN =
+      Pattern.compile("^[#$]\\{(S\\s*\\(\\s*'[^'\\\\]*'\\s*\\))\\}$");
+  private static final Pattern SPIN_PROPERTY_ACCESS_PATTERN =
+      Pattern.compile(
+          "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(?:\\.stringValue\\(\\))?$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
   private static final Pattern executionGetVariablePattern =
       Pattern.compile("execution.getVariable");
@@ -88,6 +101,9 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasMethodInvocation(String juelExpression) {
+    if (hasSpinInvocation(juelExpression)) {
+      return true;
+    }
     if (hasExecutionGetVariable(juelExpression)) {
       return false;
     }
@@ -121,6 +137,13 @@ public class ExpressionTransformer {
     if (juelExpression.isEmpty()) {
       return dmnMode ? null : "=null";
     }
+    Matcher spinJuelExpression = SPIN_JUEL_EXPRESSION_PATTERN.matcher(juelExpression.trim());
+    if (spinJuelExpression.matches()) {
+      String spinTransformation = transformSpinExpression(spinJuelExpression.group(1));
+      if (spinTransformation != null) {
+        return (dmnMode ? "" : "=") + spinTransformation;
+      }
+    }
     // split into expressions and non-expressions
     List<String> nonExpressions =
         Arrays.stream(juelExpression.split("(#|\\$)\\{.*}"))
@@ -143,6 +166,10 @@ public class ExpressionTransformer {
   }
 
   private String handleExpression(String expression) {
+    String spinTransformation = transformSpinExpression(expression);
+    if (spinTransformation != null) {
+      return spinTransformation;
+    }
     // replace operators globally
     String replaced =
         expression
@@ -177,5 +204,61 @@ public class ExpressionTransformer {
       }
     }
     return replaced;
+  }
+
+  private String transformSpinExpression(String expression) {
+    Matcher propertyAccess = SPIN_PROPERTY_ACCESS_PATTERN.matcher(expression);
+    if (propertyAccess.matches()) {
+      String property = propertyAccess.group(3);
+      if (!FeelReservedWords.isReservedWord(property)) {
+        return propertyAccess.group(1) + "." + property;
+      }
+    }
+
+    Matcher jsonConstructor = SPIN_JSON_CONSTRUCTOR_PATTERN.matcher(expression);
+    if (!jsonConstructor.matches()) {
+      return null;
+    }
+
+    try {
+      JsonNode jsonValue =
+          JSON_MAPPER
+              .readerFor(JsonNode.class)
+              .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+              .readValue(jsonConstructor.group(1));
+      // JSON literals are also valid FEEL literals for primitives, contexts, and lists.
+      return jsonValue == null ? null : jsonValue.toString();
+    } catch (JsonProcessingException exception) {
+      LOG.debug("Unable to convert Spin JSON expression to FEEL: {}", expression, exception);
+      return null;
+    }
+  }
+
+  private boolean hasSpinInvocation(String expression) {
+    Matcher matcher = SPIN_METHOD_INVOCATION_PATTERN.matcher(expression);
+    while (matcher.find()) {
+      if (!isInsideStringLiteral(expression, matcher.start())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private boolean isInsideStringLiteral(String expression, int position) {
+    char quote = 0;
+    boolean escaped = false;
+    for (int i = 0; i < position; i++) {
+      char character = expression.charAt(i);
+      if (escaped) {
+        escaped = false;
+      } else if (character == '\\') {
+        escaped = true;
+      } else if (quote == 0 && (character == '\'' || character == '"')) {
+        quote = character;
+      } else if (character == quote) {
+        quote = 0;
+      }
+    }
+    return quote != 0;
   }
 }

@@ -9,6 +9,8 @@ A tool for analyzing and converting Camunda 7 models (BPMN & DMN) to Camunda 8 f
 For Camunda 8.10 targets, the converter also maps C7 call-activity business-key
 propagation to `zeebe:calledElement businessId`, static execution-listener fields
 to listener task headers, and dynamic DMN decision version-tag expressions to FEEL.
+It also converts JUEL-wrapped static Spin JSON literals such as `${S('...')}` and simple
+`.prop("key").stringValue()` accessors to FEEL; unsupported Spin calls remain review tasks.
 
 ## Online Availability
 

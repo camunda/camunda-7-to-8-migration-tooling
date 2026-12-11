@@ -69,6 +69,18 @@ public class ExpressionTransformerTest {
             expressionToFeel("#{customer.address[\"street\"]}")
                 .isMappedTo("=customer.address.street"),
             expressionToFeel("#{customer.orders[1]}").isMappedTo("=customer.orders[2]"),
+            expressionToFeel("${trackingItem.prop(\"trackingItemId\").stringValue()}")
+                .isMappedTo("=trackingItem.trackingItemId")
+                .hasMethodInvocation(false),
+            expressionToFeel(
+                    "${S('[{ \"partnerDocType\": \"some Value\", \"internalDocType\": \"123\" }]')}")
+                .isMappedTo("=[{\"partnerDocType\":\"some Value\",\"internalDocType\":\"123\"}]")
+                .hasMethodInvocation(false),
+            expressionToFeel("${S(json)}").isMappedTo("${S(json)}").hasMethodInvocation(true),
+            expressionToFeel("${S('not json')}")
+                .isMappedTo("${S('not json')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${'S()'}").isMappedTo("=\"S()\"").hasMethodInvocation(false),
             expressionToFeel("${not empty x}").isMappedTo("=not(x=null)"),
             expressionToFeel("${empty donut}").isMappedTo("=donut=null"),
             expressionToFeel("${!empty donut}").isMappedTo("=not(donut=null)"),

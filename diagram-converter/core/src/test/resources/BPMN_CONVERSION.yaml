@@ -479,6 +479,28 @@ categories:
               </zeebe:ioMapping>
             </bpmn:extensionElements>
           </bpmn:serviceTask>
+      - name: Spin JSON expressions are converted to FEEL
+        givenBpmn: |
+          <bpmn:serviceTask id="SpinJsonParameters">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="trackingItemId">${trackingItem.prop("trackingItemId").stringValue()}</camunda:inputParameter>
+                <camunda:inputParameter name="thirdPartyDocumentsMapping">${S('[{ "partnerDocType": "some Value", "internalDocType": "123" }]')}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'trackingItemId': Please review transformed expression: '${trackingItem.prop("trackingItemId").stringValue()}' -&gt; '=trackingItem.trackingItemId'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'thirdPartyDocumentsMapping': Please review transformed expression: '${S('[{ "partnerDocType": "some Value", "internalDocType": "123" }]')}' -&gt; '=[{"partnerDocType":"some Value","internalDocType":"123"}]'.</conversion:message>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="SpinJsonParameters" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=trackingItem.trackingItemId" target="trackingItemId"/>
+                <zeebe:input source="=[{&quot;partnerDocType&quot;:&quot;some Value&quot;,&quot;internalDocType&quot;:&quot;123&quot;}]" target="thirdPartyDocumentsMapping"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
   - category: Listener
     cases:
       - name: Execution Listener on start event
