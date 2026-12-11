@@ -511,6 +511,26 @@ hr {
   cursor: grabbing;
 }
 
+.bpmn-finding-details-link {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--primary-border-subtle);
+  border-radius: var(--radius);
+  background: var(--neutral-background-subtle);
+  color: var(--primary-action-default);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.bpmn-finding-details-link:hover,
+.bpmn-finding-details-link:focus-visible {
+  color: var(--primary-action-hover, var(--primary-action-default));
+}
+
 .form-preview-container {
   width: 100%;
   min-height: 320px;
