@@ -72,6 +72,7 @@ export default function FindingsSection({
   rows,
   onSelectElement,
   selectedElementId,
+  scrollRequest = 0,
   hiddenSeverities: controlledHiddenSeverities,
   onHiddenSeveritiesChange,
 }) {
@@ -157,7 +158,7 @@ export default function FindingsSection({
       ...(tableWrapperRef.current?.querySelectorAll("tr[data-finding-element-id]") ?? []),
     ].filter((row) => row.dataset.findingElementId === selectedElementId);
     selectedRows.forEach((row) => row.scrollIntoView?.({ block: "nearest" }));
-  }, [rows, selectedElementId]);
+  }, [rows, selectedElementId, scrollRequest]);
 
   if (rows.length === 0) {
     return (

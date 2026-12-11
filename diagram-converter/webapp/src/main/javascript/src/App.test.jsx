@@ -41,16 +41,40 @@ const bpmnMocks = vi.hoisted(() => {
           this.selectionChangedListener?.({ newSelection }),
         fireElementHovered: (element) =>
           this.eventListeners.get("element.hover")?.({ element }),
+        fireElementClicked: (element) =>
+          this.eventListeners.get("element.click")?.({ element }),
         fireElementOut: (element) =>
           this.eventListeners.get("element.out")?.({ element }),
       };
       // Any element id resolves to a stub element unless explicitly seeded
       // as missing, so tests can assert both "found" and "not found" paths.
       this.missingElementIds = new Set(missingElementIds);
+      this.graphics = new Map();
       this.elementRegistry = {
         get: vi.fn((id) =>
           this.missingElementIds.has(id) ? undefined : { id, businessObject: {} }
         ),
+        getGraphics: vi.fn((element) => {
+          const id = typeof element === "string" ? element : element?.id;
+          if (!id || this.missingElementIds.has(id)) return null;
+
+          let graphics = this.graphics.get(id);
+          if (!graphics) {
+            graphics = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "g"
+            );
+            graphics.classList.add("djs-element");
+            const svg = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "svg"
+            );
+            svg.appendChild(graphics);
+            this.options.container.appendChild(svg);
+            this.graphics.set(id, graphics);
+          }
+          return graphics;
+        }),
       };
       this.zoomLevel = 1;
       this.canvas = {
@@ -2217,13 +2241,15 @@ describe("linking a finding row to its diagram element", () => {
     expect(viewer.overlays.add).toHaveBeenCalledWith(
       expect.objectContaining({ id: "task_1" }),
       expect.objectContaining({
-        position: { top: -8, right: -8 },
+        position: { top: -8, right: 0 },
         html: detailsLink,
         scale: false,
       })
     );
 
     act(() => viewer.eventBus.fireElementOut({ id: "task_1" }));
+    expect(detailsLink.isConnected).toBe(true);
+    fireEvent.pointerOver(detailsLink);
     expect(detailsLink.isConnected).toBe(true);
     fireEvent.click(detailsLink);
 
@@ -2242,6 +2268,75 @@ describe("linking a finding row to its diagram element", () => {
       "true",
     ]);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("scrolls matching findings on every repeated link activation", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for Ship order",
+    });
+    const matchingRow = screen
+      .getByRole("button", { name: "task_1" })
+      .closest("tr");
+    const scrollsToMatchingRow = () =>
+      scrollIntoView.mock.contexts.filter((context) => context === matchingRow);
+
+    fireEvent.click(detailsLink);
+    expect(scrollsToMatchingRow()).toHaveLength(1);
+    fireEvent.click(detailsLink);
+    expect(scrollsToMatchingRow()).toHaveLength(2);
+  });
+
+  it("opens findings when a focused BPMN element is activated from the keyboard", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+    const graphics = viewer.elementRegistry.getGraphics("task_1");
+
+    expect(graphics.getAttribute("tabindex")).toBe("0");
+    expect(graphics.getAttribute("role")).toBe("button");
+    expect(graphics.getAttribute("aria-label")).toBe(
+      "Show 1 check result for Ship order"
+    );
+    graphics.focus();
+    expect(document.activeElement).toBe(graphics);
+
+    fireEvent.keyDown(graphics, { key: "Enter" });
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(
+      screen.getByRole("button", { name: "task_1" }).closest("tr")
+        .getAttribute("aria-selected")
+    ).toBe("true");
+
+    fireEvent.keyDown(graphics, { key: " " });
+    expect(viewer.canvas.scrollToElement).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens findings when a BPMN element is clicked or tapped", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() => viewer.eventBus.fireElementClicked({ id: "task_1" }));
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(viewer.canvas.scrollToElement).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(
+      screen.getByRole("button", { name: "task_1" }).closest("tr")
+        .getAttribute("aria-selected")
+    ).toBe("true");
   });
 
   it("removes the hover link for unrelated elements and when leaving the diagram", async () => {

@@ -531,6 +531,10 @@ hr {
   color: var(--primary-action-hover, var(--primary-action-default));
 }
 
+.bpmn-preview-canvas .djs-element[data-finding-element-id]:focus-visible .djs-visual {
+  filter: drop-shadow(0 0 2px var(--primary-action-default));
+}
+
 .form-preview-container {
   width: 100%;
   min-height: 320px;

@@ -177,6 +177,7 @@ function App() {
   const [previewCheckJson, setPreviewCheckJson] = useState([]);
   const [previewFileName, setPreviewFileName] = useState("");
   const [selectedFindingElementId, setSelectedFindingElementId] = useState(null);
+  const [findingScrollRequest, setFindingScrollRequest] = useState(0);
 
   const [previewTableHeader, setPreviewTableHeader] = useState([]);
   const [previewTableRows, setPreviewTableRows] = useState([]);
@@ -329,6 +330,7 @@ function App() {
       viewer.get('selection').select(element);
       selectedFindingElementIdRef.current = elementId;
       setSelectedFindingElementId(elementId);
+      setFindingScrollRequest((request) => request + 1);
     } catch (error) {
       console.error("Unable to locate finding element in the diagram:", error);
     }
@@ -351,6 +353,8 @@ function App() {
     let viewer;
     let eventBus;
     let handleSelectionChanged;
+    let handleElementClick;
+    let handleFindingElementKeyDown;
     let overlays;
     let handleElementHover;
     let handlePointerLeave;
@@ -472,6 +476,55 @@ function App() {
             findings.push(row);
             findingsByElementId.set(row.elementId, findings);
           });
+          findingsByElementId.forEach((findings, elementId) => {
+            const element = elementRegistry.get(elementId);
+            const graphics = element && elementRegistry.getGraphics(element);
+            if (!graphics) return;
+
+            const resultLabel =
+              findings.length === 1 ? "check result" : "check results";
+            const elementName =
+              element.businessObject?.name ||
+              element.name ||
+              findings[0]?.elementName ||
+              elementId;
+            graphics.setAttribute("tabindex", "0");
+            graphics.setAttribute("role", "button");
+            graphics.setAttribute(
+              "aria-label",
+              `Show ${findings.length} ${resultLabel} for ${elementName}`
+            );
+            graphics.setAttribute("data-finding-element-id", elementId);
+          });
+
+          const navigateToFindings = (elementId) => {
+            selectFindingElement(elementId);
+            document
+              .getElementById("findings-table")
+              ?.scrollIntoView?.({ block: "start" });
+          };
+          handleElementClick = ({ element }) => {
+            if (findingsByElementId.has(element?.id)) {
+              navigateToFindings(element.id);
+            }
+          };
+          eventBus.on("element.click", handleElementClick);
+
+          handleFindingElementKeyDown = (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            const elementId = event.target
+              ?.closest?.("[data-finding-element-id]")
+              ?.getAttribute("data-finding-element-id");
+            if (!elementId) return;
+
+            event.preventDefault();
+            navigateToFindings(elementId);
+          };
+          previewContainer.addEventListener(
+            "keydown",
+            handleFindingElementKeyDown
+          );
+
           handleElementHover = ({ element }) => {
             if (activeFindingOverlayId) {
               overlays.remove(activeFindingOverlayId);
@@ -498,14 +551,11 @@ function App() {
             );
             link.addEventListener("click", (event) => {
               event.preventDefault();
-              selectFindingElement(elementId);
-              document
-                .getElementById("findings-table")
-                ?.scrollIntoView?.({ block: "start" });
+              navigateToFindings(elementId);
             });
 
             activeFindingOverlayId = overlays.add(element, {
-              position: { top: -8, right: -8 },
+              position: { top: -8, right: 0 },
               html: link,
               scale: false,
             });
@@ -534,8 +584,17 @@ function App() {
       if (eventBus && handleSelectionChanged) {
         eventBus.off("selection.changed", handleSelectionChanged);
       }
+      if (eventBus && handleElementClick) {
+        eventBus.off("element.click", handleElementClick);
+      }
       if (eventBus && handleElementHover) {
         eventBus.off("element.hover", handleElementHover);
+      }
+      if (handleFindingElementKeyDown) {
+        previewContainer.removeEventListener(
+          "keydown",
+          handleFindingElementKeyDown
+        );
       }
       if (handlePointerLeave) {
         previewContainer.removeEventListener(
@@ -1715,8 +1774,10 @@ function App() {
                       className="bpmn-preview-hint"
                       id="bpmn-preview-instructions"
                     >
-                      Drag the diagram to pan or scroll within it to move. Hold
-                      Ctrl or Command while scrolling to zoom.
+                      Focus an element with findings and press Enter or Space,
+                      or click or tap it to view its results. Drag the diagram
+                      to pan or scroll within it to move. Hold Ctrl or Command
+                      while scrolling to zoom.
                     </p>
                   </div>
                   <div
@@ -1785,6 +1846,7 @@ function App() {
                       : undefined
                   }
                   selectedElementId={selectedFindingElementId}
+                  scrollRequest={findingScrollRequest}
                   hiddenSeverities={hiddenSeverities}
                   onHiddenSeveritiesChange={setHiddenSeverities}
                 />
