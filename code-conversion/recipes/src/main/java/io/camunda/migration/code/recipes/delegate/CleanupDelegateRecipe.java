@@ -63,6 +63,14 @@ public class CleanupDelegateRecipe extends Recipe {
               return super.visitClassDeclaration(classDecl, ctx);
             }
 
+            // Keep the contract while surviving code still calls execute(DelegateExecution).
+            if (RecipeUtils.hasMethodInvocationWithArgumentType(
+                classDecl,
+                "execute",
+                "org.camunda.bpm.engine.delegate.DelegateExecution")) {
+              return super.visitClassDeclaration(classDecl, ctx);
+            }
+
             List<TypeTree> updatedImplements =
                 classDecl.getImplements() == null
                     ? Collections.emptyList()

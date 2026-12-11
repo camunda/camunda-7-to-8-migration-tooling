@@ -102,9 +102,13 @@ public class MigrateExecutionRecipe extends Recipe {
                   if (methDecl.getSimpleName().equals("execute")
                       && isDelegateExecuteMethod(methDecl)) {
                     delegateMethod = methDecl;
-                  } else if (methDecl.getSimpleName().equals("executeJob")) {
+                  } else if (methDecl.getSimpleName().equals("executeJob")
+                      && RecipeUtils.hasParametersOfTypes(
+                          methDecl, "io.camunda.client.api.response.ActivatedJob")) {
                     jobWorkerMethod = methDecl;
-                  } else if (methDecl.getSimpleName().equals("executeJobMigrated")) {
+                  } else if (methDecl.getSimpleName().equals("executeJobMigrated")
+                      && RecipeUtils.hasParametersOfTypes(
+                          methDecl, "io.camunda.client.api.response.ActivatedJob")) {
                     alreadyMigratedMethod = methDecl;
                   }
                 }
@@ -229,11 +233,8 @@ public class MigrateExecutionRecipe extends Recipe {
             }
 
             private boolean isDelegateExecuteMethod(J.MethodDeclaration method) {
-              return method.getParameters().size() == 1
-                  && method.getParameters().get(0) instanceof J.VariableDeclarations parameter
-                  && TypeUtils.isOfClassType(
-                      parameter.getType(),
-                      "org.camunda.bpm.engine.delegate.DelegateExecution");
+              return RecipeUtils.hasParametersOfTypes(
+                  method, "org.camunda.bpm.engine.delegate.DelegateExecution");
             }
 
             private boolean isAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
@@ -334,7 +335,9 @@ public class MigrateExecutionRecipe extends Recipe {
               J.Block notifyBody = null;
               for (Statement stmt : current) {
                 if (stmt instanceof J.MethodDeclaration m
-                    && "notify".equals(m.getSimpleName())) {
+                    && "notify".equals(m.getSimpleName())
+                    && RecipeUtils.hasParametersOfTypes(
+                        m, "org.camunda.bpm.engine.delegate.DelegateExecution")) {
                   notifyBody = m.getBody();
                 }
               }
@@ -342,7 +345,9 @@ public class MigrateExecutionRecipe extends Recipe {
               if (notifyBody != null) {
                 for (Statement stmt : current) {
                   if (stmt instanceof J.MethodDeclaration m
-                      && "executeJob".equals(m.getSimpleName())) {
+                      && "executeJob".equals(m.getSimpleName())
+                      && RecipeUtils.hasParametersOfTypes(
+                          m, "io.camunda.client.api.response.ActivatedJob")) {
 
                     J.Block jobBody = m.getBody();
                     List<Statement> jobStmts = jobBody.getStatements();

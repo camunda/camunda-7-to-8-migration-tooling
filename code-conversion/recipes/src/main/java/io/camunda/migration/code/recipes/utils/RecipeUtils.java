@@ -8,9 +8,11 @@
 package io.camunda.migration.code.recipes.utils;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.openrewrite.Cursor;
 import org.openrewrite.Tree;
+import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.JavaParser;
 import org.openrewrite.java.JavaTemplate;
 import org.openrewrite.java.tree.*;
@@ -45,6 +47,55 @@ public class RecipeUtils {
         + " businessKey=\"...\" /> on a BPMN call activity, migrate that propagation to businessId in"
         + " the diagram as well (diagram converter). Camunda 8.10+ can override the inherited"
         + " businessId with a literal or FEEL expression when the child needs a different ID.";
+  }
+
+  public static boolean hasParametersOfTypes(
+      J.MethodDeclaration method, String... parameterTypes) {
+    List<Statement> parameters = method.getParameters();
+    if (parameters.size() != parameterTypes.length) {
+      return false;
+    }
+
+    for (int i = 0; i < parameters.size(); i++) {
+      if (!(parameters.get(i) instanceof J.VariableDeclarations parameter)
+          || !TypeUtils.isOfClassType(parameter.getType(), parameterTypes[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public static boolean hasMethodInvocationWithArgumentType(
+      J.ClassDeclaration classDeclaration, String methodName, String argumentType) {
+    AtomicBoolean found = new AtomicBoolean();
+    new JavaIsoVisitor<AtomicBoolean>() {
+
+      @Override
+      public J.ClassDeclaration visitClassDeclaration(
+          J.ClassDeclaration declaration, AtomicBoolean found) {
+        if (declaration != classDeclaration) {
+          return declaration;
+        }
+        return super.visitClassDeclaration(declaration, found);
+      }
+
+      @Override
+      public J.MethodInvocation visitMethodInvocation(
+          J.MethodInvocation invocation, AtomicBoolean found) {
+        if (methodName.equals(invocation.getSimpleName())
+            && invocation.getArguments().size() == 1
+            && (isAssignableTo(invocation.getArguments().get(0).getType(), argumentType)
+                || (invocation.getMethodType() != null
+                    && invocation.getMethodType().getParameterTypes().size() == 1
+                    && isAssignableTo(
+                        invocation.getMethodType().getParameterTypes().get(0), argumentType)))) {
+          found.set(true);
+          return invocation;
+        }
+        return super.visitMethodInvocation(invocation, found);
+      }
+    }.visit(classDeclaration, found);
+    return found.get();
   }
 
   public static J.Identifier createSimpleIdentifier(String simpleName, String javaType) {

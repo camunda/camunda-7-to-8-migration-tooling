@@ -47,10 +47,18 @@ public class MyExecutionListener implements ExecutionListener {
         String someVar = (String) execution.getVariable("foo");
     }
 
+    public void notify(String value) {
+    }
+
     @JobWorker(type = "myExecutionListener", autoComplete = true)
     public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
         Map<String, Object> resultMap = new HashMap<>();
         return resultMap;
+    }
+
+    public Map<String, Object> executeJob(String value) {
+        Map<String, Object> helperResult = new HashMap<>();
+        return helperResult;
     }
 }
             """,
@@ -74,11 +82,19 @@ public class MyExecutionListener implements ExecutionListener {
         String someVar = (String) execution.getVariable("foo");
     }
 
+    public void notify(String value) {
+    }
+
     @JobWorker(type = "myExecutionListener", autoComplete = true)
     public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
         Map<String, Object> resultMap = new HashMap<>();
         String someVar = (String) job.getVariablesAsMap().get("foo");
         return resultMap;
+    }
+
+    public Map<String, Object> executeJob(String value) {
+        Map<String, Object> helperResult = new HashMap<>();
+        return helperResult;
     }
 }
             """));

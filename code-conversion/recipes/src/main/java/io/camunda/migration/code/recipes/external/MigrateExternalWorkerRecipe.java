@@ -86,7 +86,11 @@ public class MigrateExternalWorkerRecipe extends Recipe {
               J.Block delegateBody = null;
               for (Statement stmt : currentStatements) {
                 if (stmt instanceof J.MethodDeclaration methDecl
-                    && methDecl.getSimpleName().equals("execute")) {
+                    && methDecl.getSimpleName().equals("execute")
+                    && RecipeUtils.hasParametersOfTypes(
+                        methDecl,
+                        "org.camunda.bpm.client.task.ExternalTask",
+                        "org.camunda.bpm.client.task.ExternalTaskService")) {
                   delegateBody = methDecl.getBody();
                 }
               }
@@ -95,7 +99,9 @@ public class MigrateExternalWorkerRecipe extends Recipe {
               if (delegateBody != null) {
                 for (Statement stmt : currentStatements) {
                   if (stmt instanceof J.MethodDeclaration methDecl
-                      && methDecl.getSimpleName().equals("executeJob")) {
+                      && methDecl.getSimpleName().equals("executeJob")
+                      && RecipeUtils.hasParametersOfTypes(
+                          methDecl, "io.camunda.client.api.response.ActivatedJob")) {
                     // all current statments (result map and return): ignored
 
                     // external worker body

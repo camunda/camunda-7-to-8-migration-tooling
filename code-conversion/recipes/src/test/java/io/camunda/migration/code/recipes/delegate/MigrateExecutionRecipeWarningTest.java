@@ -419,4 +419,237 @@ public class MigrateExecutionRecipeWarningTest implements RewriteTest {
             }
             """));
   }
+
+  @Test
+  void selectsActivatedJobOverloadWhenExecuteJobHasHelperOverload() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            class OverloadedExecuteJobDelegate implements JavaDelegate {
+
+            @JobWorker(type = "overloadedExecuteJobDelegate", autoComplete = true)
+            public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+                Map<String, Object> resultMap = new HashMap<>();
+                return resultMap;
+            }
+
+            public Map<String, Object> executeJob(String value) {
+                Map<String, Object> helperResult = new HashMap<>();
+                return helperResult;
+            }
+
+            @Override
+            public void execute(DelegateExecution execution) throws Exception {
+                execution.setVariable("done", true);
+            }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            class OverloadedExecuteJobDelegate {
+
+            @JobWorker(type = "overloadedExecuteJobDelegate", autoComplete = true)
+            public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                Map<String, Object> resultMap = new HashMap<>();
+                resultMap.put("done", true);
+                return resultMap;
+            }
+
+            public Map<String, Object> executeJob(String value) {
+                Map<String, Object> helperResult = new HashMap<>();
+                return helperResult;
+            }
+            }
+            """));
+  }
+
+  @Test
+  void ignoresExecuteJobMigratedOverloadWhenDetectingAlreadyMigratedMethod() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            class OverloadedMigratedMethodDelegate implements JavaDelegate {
+
+            @JobWorker(type = "overloadedMigratedMethodDelegate", autoComplete = true)
+            public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+                Map<String, Object> resultMap = new HashMap<>();
+                return resultMap;
+            }
+
+            public Map<String, Object> executeJobMigrated(String value) {
+                Map<String, Object> helperResult = new HashMap<>();
+                return helperResult;
+            }
+
+            @Override
+            public void execute(DelegateExecution execution) throws Exception {
+                execution.setVariable("done", true);
+            }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            class OverloadedMigratedMethodDelegate {
+
+            @JobWorker(type = "overloadedMigratedMethodDelegate", autoComplete = true)
+            public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                Map<String, Object> resultMap = new HashMap<>();
+                resultMap.put("done", true);
+                return resultMap;
+            }
+
+            public Map<String, Object> executeJobMigrated(String value) {
+                Map<String, Object> helperResult = new HashMap<>();
+                return helperResult;
+            }
+            }
+            """));
+  }
+
+  @Test
+  void preservesDelegateContractOnBaseReferencedByUnmigratedChild() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            import java.util.Map;
+
+            abstract class Base implements JavaDelegate {
+
+            void retry(DelegateExecution execution) throws Exception {
+                execute(execution);
+            }
+            }
+
+            class UnmigratableChild extends Base {
+
+            @JobWorker(type = "unmigratableChild")
+            public Map<String, Object> executeJob(ActivatedJob job) {
+                return null;
+            }
+
+            @Override
+            public void execute(DelegateExecution execution) throws Exception {
+                execution.setVariable("done", true);
+            }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            import java.util.Map;
+
+            abstract class Base implements JavaDelegate {
+
+            void retry(DelegateExecution execution) throws Exception {
+                execute(execution);
+            }
+            }
+
+            /* Could not copy delegate body: execute(DelegateExecution) or executeJob(ActivatedJob) is not in the expected shape. The delegate body could not be copied automatically; migrate the logic manually.*/
+            class UnmigratableChild extends Base implements JavaDelegate {
+
+            @JobWorker(type = "unmigratableChild")
+            public Map<String, Object> executeJob(ActivatedJob job) {
+                return null;
+            }
+
+            @Override
+            public void execute(DelegateExecution execution) throws Exception {
+                execution.setVariable("done", true);
+            }
+            }
+            """));
+  }
+
+  @Test
+  void preservesExecutionListenerContractWhenBaseCallsNotify() {
+    rewriteRun(
+        spec ->
+            spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes")
+                .expectedCyclesThatMakeChanges(0),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+            import org.camunda.bpm.engine.delegate.ExecutionListener;
+
+            abstract class BaseListener implements ExecutionListener {
+
+            void retry(DelegateExecution execution) throws Exception {
+                notify(execution);
+            }
+            }
+            """));
+  }
+
+  @Test
+  void preservesDelegateContractWhenBaseCallsExecuteWithNull() {
+    rewriteRun(
+        spec ->
+            spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes")
+                .expectedCyclesThatMakeChanges(0),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class Base implements JavaDelegate {
+
+                void retry() throws Exception {
+                    execute(null);
+                }
+            }
+            """));
+  }
 }

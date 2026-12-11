@@ -10,6 +10,7 @@ package io.camunda.migration.code.recipes.delegate;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
+import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import org.openrewrite.*;
 import org.openrewrite.java.*;
 import org.openrewrite.java.search.UsesType;
@@ -50,6 +51,16 @@ public class CleanupExecutionListenerRecipe extends Recipe {
             // Skip interfaces
             if (classDecl.getKind() != J.ClassDeclaration.Kind.Type.Class) {
               return classDecl;
+            }
+
+            // Keep the contract while surviving code still calls notify(DelegateExecution).
+            if (RecipeUtils.isAssignableTo(
+                    classDecl.getType(), "org.camunda.bpm.engine.delegate.ExecutionListener")
+                && RecipeUtils.hasMethodInvocationWithArgumentType(
+                    classDecl,
+                    "notify",
+                    "org.camunda.bpm.engine.delegate.DelegateExecution")) {
+              return super.visitClassDeclaration(classDecl, ctx);
             }
 
             // Filter out the ExecutionListener interface
