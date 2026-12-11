@@ -150,7 +150,7 @@
             <goals>
               <goal>exec</goal>
             </goals>
-            <phase>prepare-package</phase>
+            <phase>process-classes</phase>
           </execution>
         </executions>
       </plugin>
