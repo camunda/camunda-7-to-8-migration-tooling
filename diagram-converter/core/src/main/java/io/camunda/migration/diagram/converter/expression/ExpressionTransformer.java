@@ -9,11 +9,17 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
-import java.util.Arrays;
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamWriteFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +27,21 @@ import org.slf4j.LoggerFactory;
 public class ExpressionTransformer {
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
+  private static final ObjectMapper JSON_MAPPER =
+      new ObjectMapper(
+              JsonFactory.builder().enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN).build())
+          .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+  // Keep exponent expansion bounded; larger literals stay on the manual-review path.
+  private static final int MAX_PLAIN_DECIMAL_LENGTH = 1_000;
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
+  private static final Pattern SPIN_METHOD_INVOCATION_PATTERN = Pattern.compile("\\bS\\s*\\(");
+  private static final Pattern SPIN_JSON_CONSTRUCTOR_PATTERN =
+      Pattern.compile("^S\\s*\\(\\s*'((?:[^'\\\\]|\\\\.)*+)'\\s*\\)$");
+  private static final Pattern SPIN_JUEL_EXPRESSION_PATTERN =
+      Pattern.compile("^[#$]\\{(S\\s*\\(\\s*'(?:[^'\\\\]|\\\\.)*+'\\s*\\))\\}$");
+  private static final Pattern SPIN_PROPERTY_ACCESS_PATTERN =
+      Pattern.compile(
+          "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(?:\\.stringValue\\(\\))?$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
   private static final Pattern executionGetVariablePattern =
       Pattern.compile("execution.getVariable");
@@ -88,20 +108,25 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasMethodInvocation(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
+    String expressionWithoutStringLiterals = removeStringLiterals(juelExpression);
+    if (hasSpinInvocation(expressionWithoutStringLiterals)) {
+      return true;
+    }
+    if (hasExecutionGetVariable(expressionWithoutStringLiterals)) {
       return false;
     }
-    Matcher m = methodInvocationPattern.matcher(juelExpression);
+    Matcher m = methodInvocationPattern.matcher(expressionWithoutStringLiterals);
     boolean methodMatch = m.find();
     LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
     return methodMatch;
   }
 
   private Boolean hasExecutionOnly(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
+    String expressionWithoutStringLiterals = removeStringLiterals(juelExpression);
+    if (hasExecutionGetVariable(expressionWithoutStringLiterals)) {
       return false;
     }
-    Matcher m = executionPattern.matcher(juelExpression);
+    Matcher m = executionPattern.matcher(expressionWithoutStringLiterals);
     boolean executionOnlyMatch = m.find();
     LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
     return executionOnlyMatch;
@@ -121,31 +146,98 @@ public class ExpressionTransformer {
     if (juelExpression.isEmpty()) {
       return dmnMode ? null : "=null";
     }
-    // split into expressions and non-expressions
-    List<String> nonExpressions =
-        Arrays.stream(juelExpression.split("(#|\\$)\\{.*}"))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .toList();
-    if (nonExpressions.size() == 1
-        && juelExpression.trim().length() == nonExpressions.get(0).length()) {
+    Matcher spinJuelExpression = SPIN_JUEL_EXPRESSION_PATTERN.matcher(juelExpression.trim());
+    if (spinJuelExpression.matches()) {
+      String spinTransformation = transformSpinExpression(spinJuelExpression.group(1));
+      if (spinTransformation != null) {
+        return (dmnMode ? "" : "=") + spinTransformation;
+      }
+    }
+    List<ExpressionSegment> segments = splitInterpolatedExpression(juelExpression);
+    if (segments == null) {
+      return juelExpression;
+    }
+    if (segments.size() == 1
+        && !segments.get(0).expression()
+        && !segments.get(0).value().trim().isEmpty()) {
       // Static value. Not adding '=' prefix because the value may be a literal reference (e.g.
       // assignee name, error code).
       return juelExpression;
     }
-    List<String> expressions =
-        Arrays.stream(juelExpression.split("(#|\\$)\\{|}"))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .map(s -> nonExpressions.contains(s) ? "\"" + s + "\"" : handleExpression(s))
-            .collect(Collectors.toList());
+    List<String> expressions = new ArrayList<>();
+    for (ExpressionSegment segment : segments) {
+      String value = segment.value().trim();
+      if (!value.isEmpty()) {
+        expressions.add(segment.expression() ? handleExpression(value) : "\"" + value + "\"");
+      }
+    }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
   }
 
+  private List<ExpressionSegment> splitInterpolatedExpression(String expression) {
+    List<ExpressionSegment> segments = new ArrayList<>();
+    int textStart = 0;
+    int index = 0;
+    while (index < expression.length()) {
+      char character = expression.charAt(index);
+      if ((character != '$' && character != '#')
+          || index + 1 == expression.length()
+          || expression.charAt(index + 1) != '{') {
+        index++;
+        continue;
+      }
+
+      int expressionEnd = findExpressionEnd(expression, index + 2);
+      if (expressionEnd < 0) {
+        LOG.debug("Unable to split JUEL expression with an unclosed expression boundary");
+        return null;
+      }
+      if (textStart < index) {
+        segments.add(new ExpressionSegment(expression.substring(textStart, index), false));
+      }
+      segments.add(new ExpressionSegment(expression.substring(index + 2, expressionEnd), true));
+      index = expressionEnd + 1;
+      textStart = index;
+    }
+    if (textStart < expression.length()) {
+      segments.add(new ExpressionSegment(expression.substring(textStart), false));
+    }
+    return segments;
+  }
+
+  private int findExpressionEnd(String expression, int start) {
+    char quote = 0;
+    boolean escaped = false;
+    for (int index = start; index < expression.length(); index++) {
+      char character = expression.charAt(index);
+      if (quote != 0) {
+        if (escaped) {
+          escaped = false;
+        } else if (character == '\\') {
+          escaped = true;
+        } else if (character == quote) {
+          quote = 0;
+        }
+      } else if (character == '\'' || character == '"') {
+        quote = character;
+      } else if (character == '}') {
+        return index;
+      }
+    }
+    return -1;
+  }
+
   private String handleExpression(String expression) {
+    String spinTransformation = transformSpinExpression(expression);
+    if (spinTransformation != null) {
+      return spinTransformation;
+    }
+    List<JuelStringLiteral> stringLiterals = new ArrayList<>();
+    String protectedExpression = maskStringLiterals(expression, stringLiterals);
+    protectedExpression = replaceQuotedPropertyAccesses(protectedExpression, stringLiterals);
     // replace operators globally
     String replaced =
-        expression
+        protectedExpression
             .replaceAll("empty (\\S*)", "$1=null")
             // replace all !x with not(x)
             .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
@@ -161,9 +253,8 @@ public class ExpressionTransformer {
             // replace all !(x and y) with not(x and y)
             .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
-            .replaceAll(" \\|\\| ", " or ")
-            .replaceAll("'", "\"")
-            .replaceAll("execution\\.getVariable\\(\"(.*)\"\\)", "$1");
+            .replaceAll(" \\|\\| ", " or ");
+    replaced = replaceExecutionGetVariableCalls(replaced, stringLiterals);
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
@@ -176,6 +267,218 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
-    return replaced;
+    return restoreStringLiterals(replaced, stringLiterals);
   }
+
+  private String transformSpinExpression(String expression) {
+    Matcher propertyAccess = SPIN_PROPERTY_ACCESS_PATTERN.matcher(expression);
+    if (propertyAccess.matches()) {
+      String property = propertyAccess.group(3);
+      if (!FeelReservedWords.isReservedWord(property)) {
+        return propertyAccess.group(1) + "." + property;
+      }
+    }
+
+    Matcher jsonConstructor = SPIN_JSON_CONSTRUCTOR_PATTERN.matcher(expression);
+    if (!jsonConstructor.matches()) {
+      return null;
+    }
+
+    String json = decodeJuelStringLiteral(jsonConstructor.group(1), '\'');
+    if (json == null) {
+      LOG.debug("Unable to convert Spin JSON expression to FEEL: invalid JUEL string escape");
+      return null;
+    }
+
+    try {
+      JsonNode jsonValue =
+          JSON_MAPPER
+              .readerFor(JsonNode.class)
+              .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+              .readValue(json);
+      if (jsonValue != null && containsOversizedDecimal(jsonValue)) {
+        LOG.debug(
+            "Unable to convert Spin JSON expression to FEEL: decimal exceeds {} characters",
+            MAX_PLAIN_DECIMAL_LENGTH);
+        return null;
+      }
+      // JSON literals are also valid FEEL literals for primitives, contexts, and lists.
+      return jsonValue == null ? null : JSON_MAPPER.writeValueAsString(jsonValue);
+    } catch (JsonProcessingException exception) {
+      LOG.debug("Unable to convert Spin JSON expression to FEEL: {}", expression, exception);
+      return null;
+    }
+  }
+
+  private String maskStringLiterals(String expression, List<JuelStringLiteral> stringLiterals) {
+    StringBuilder protectedExpression = new StringBuilder(expression.length());
+    int index = 0;
+    while (index < expression.length()) {
+      char quote = expression.charAt(index);
+      if (quote != '\'' && quote != '"') {
+        protectedExpression.append(quote);
+        index++;
+        continue;
+      }
+
+      int literalStart = index;
+      int contentStart = ++index;
+      boolean closed = false;
+      while (index < expression.length()) {
+        char character = expression.charAt(index);
+        if (character == '\\') {
+          index += index + 1 < expression.length() ? 2 : 1;
+        } else if (character == quote) {
+          closed = true;
+          break;
+        } else {
+          index++;
+        }
+      }
+      int contentEnd = index;
+      if (closed) {
+        index++;
+      }
+
+      String literal = expression.substring(literalStart, index);
+      String rawValue = expression.substring(contentStart, contentEnd);
+      String value = closed ? decodeJuelStringLiteral(rawValue, quote) : null;
+      String feelValue = value == null ? literal : quoteFeelString(value);
+      String placeholder = stringLiteralPlaceholder(stringLiterals.size());
+      stringLiterals.add(new JuelStringLiteral(placeholder, quote, rawValue, feelValue, value));
+      protectedExpression.append(placeholder);
+    }
+    return protectedExpression.toString();
+  }
+
+  private String replaceQuotedPropertyAccesses(
+      String expression, List<JuelStringLiteral> stringLiterals) {
+    for (JuelStringLiteral stringLiteral : stringLiterals) {
+      String key = stringLiteral.rawValue();
+      if (stringLiteral.value() != null && isPropertyAccessKey(key)) {
+        expression =
+            expression.replace(
+                "[" + stringLiteral.placeholder() + "]", "." + stringLiteral.rawValue());
+      }
+    }
+    return expression;
+  }
+
+  private boolean isPropertyAccessKey(String key) {
+    return !key.isEmpty()
+        && (key.charAt(0) < '0' || key.charAt(0) > '9')
+        && key.indexOf('[') < 0
+        && key.indexOf(']') < 0;
+  }
+
+  private String replaceExecutionGetVariableCalls(
+      String expression, List<JuelStringLiteral> stringLiterals) {
+    for (JuelStringLiteral stringLiteral : stringLiterals) {
+      if (stringLiteral.value() != null) {
+        expression =
+            expression.replace(
+                "execution.getVariable(" + stringLiteral.placeholder() + ")",
+                stringLiteral.value());
+      }
+    }
+    return expression;
+  }
+
+  private String restoreStringLiterals(String expression, List<JuelStringLiteral> stringLiterals) {
+    for (JuelStringLiteral stringLiteral : stringLiterals) {
+      expression = expression.replace(stringLiteral.placeholder(), stringLiteral.feelValue());
+    }
+    return expression;
+  }
+
+  private String decodeJuelStringLiteral(String juelString, char quote) {
+    StringBuilder decoded = new StringBuilder(juelString.length());
+    for (int index = 0; index < juelString.length(); index++) {
+      char character = juelString.charAt(index);
+      if (character != '\\') {
+        decoded.append(character);
+        continue;
+      }
+      if (index + 1 == juelString.length()) {
+        return null;
+      }
+      char escaped = juelString.charAt(++index);
+      if (escaped != '\\' && escaped != quote) {
+        return null;
+      }
+      decoded.append(escaped);
+    }
+    return decoded.toString();
+  }
+
+  private String quoteFeelString(String value) {
+    try {
+      return JSON_MAPPER.writeValueAsString(value);
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException(
+          "Unable to serialize JUEL string literal for FEEL", exception);
+    }
+  }
+
+  private String stringLiteralPlaceholder(int index) {
+    return "\u0000" + index + "\u0000";
+  }
+
+  private boolean containsOversizedDecimal(JsonNode jsonValue) {
+    if (jsonValue.isFloatingPointNumber()
+        && plainDecimalLength(jsonValue.decimalValue()) > MAX_PLAIN_DECIMAL_LENGTH) {
+      return true;
+    }
+    for (JsonNode child : jsonValue) {
+      if (containsOversizedDecimal(child)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private long plainDecimalLength(BigDecimal value) {
+    long signLength = value.signum() < 0 ? 1 : 0;
+    long precision = value.precision();
+    long scale = value.scale();
+    if (scale <= 0) {
+      return signLength + precision - scale;
+    }
+    if (precision > scale) {
+      return signLength + precision + 1;
+    }
+    return signLength + scale + 2;
+  }
+
+  private boolean hasSpinInvocation(String expressionWithoutStringLiterals) {
+    return SPIN_METHOD_INVOCATION_PATTERN.matcher(expressionWithoutStringLiterals).find();
+  }
+
+  private String removeStringLiterals(String expression) {
+    StringBuilder expressionWithoutStringLiterals = new StringBuilder(expression);
+    char quote = 0;
+    boolean escaped = false;
+    for (int i = 0; i < expression.length(); i++) {
+      char character = expression.charAt(i);
+      if (quote != 0) {
+        expressionWithoutStringLiterals.setCharAt(i, ' ');
+        if (escaped) {
+          escaped = false;
+        } else if (character == '\\') {
+          escaped = true;
+        } else if (character == quote) {
+          quote = 0;
+        }
+      } else if (character == '\'' || character == '"') {
+        quote = character;
+        expressionWithoutStringLiterals.setCharAt(i, ' ');
+      }
+    }
+    return expressionWithoutStringLiterals.toString();
+  }
+
+  private record ExpressionSegment(String value, boolean expression) {}
+
+  private record JuelStringLiteral(
+      String placeholder, char quote, String rawValue, String feelValue, String value) {}
 }

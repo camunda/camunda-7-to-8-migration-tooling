@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.DiagramCheckResult;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.Severity;
 import io.camunda.migration.diagram.converter.DiagramConverter;
 import io.camunda.migration.diagram.converter.DiagramConverterFactory;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +29,7 @@ import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
 import org.camunda.dmn.DmnEngine;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
@@ -101,6 +103,48 @@ class RequiredDecisionOutputReferenceCamunda8Test {
     assertThat(evaluate(conversion.convertedXml(), decisionId)).isEqualTo(camunda7Result);
   }
 
+  @Test
+  void shouldParseConvertedSpinJsonNumericLiteralsWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn(
+                "numbers",
+                "${S('{\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}')}")
+            .result();
+    String dmn =
+        """
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="test" name="test" namespace="test">
+          <decision id="numbers" name="numbers">
+            <literalExpression id="numbersExpression"><text>%s</text></literalExpression>
+          </decision>
+        </definitions>
+        """
+            .formatted(feelExpression);
+
+    var evaluation =
+        camunda8.eval(
+            new ByteArrayInputStream(dmn.getBytes(StandardCharsets.UTF_8)), "numbers", Map.of());
+
+    assertThat(evaluation.isLeft())
+        .as("Camunda 8 must parse the converted FEEL numeric literals")
+        .isFalse();
+  }
+
+  @Test
+  void shouldPreserveJuelEscapedStringValuesWithCamunda8() {
+    String spinExpression =
+        "${S('{\"newline\":\"\\\\n\",\"slash\":\"\\\\\\\\\",\"quote\":\"it\\'s\"}')}";
+    String feelContext = ExpressionTransformer.transformToFeelDmn("value", spinExpression).result();
+
+    assertThat(evaluateFeelExpression("get value(" + feelContext + ", \"newline\")"))
+        .isEqualTo("\n");
+    assertThat(evaluateFeelExpression("get value(" + feelContext + ", \"slash\")")).isEqualTo("\\");
+    assertThat(evaluateFeelExpression("get value(" + feelContext + ", \"quote\")"))
+        .isEqualTo("it's");
+
+    String feelString = ExpressionTransformer.transformToFeelDmn("value", "${'O\"Brien'}").result();
+    assertThat(evaluateFeelExpression(feelString)).isEqualTo("O\"Brien");
+  }
+
   private record Conversion(
       String convertedXml,
       Map<String, List<String>> findingsByElement,
@@ -140,6 +184,30 @@ class RequiredDecisionOutputReferenceCamunda8Test {
                       .add(m.getMessage());
                 }));
     return new Conversion(converted.toString(), findingsByElement, reviewFindings, taskFindings);
+  }
+
+  private static Object evaluateFeelExpression(String expression) {
+    String dmn =
+        """
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="test" name="test" namespace="test">
+          <decision id="testDecision" name="testDecision">
+            <literalExpression id="testDecisionExpression"><text>%s</text></literalExpression>
+          </decision>
+        </definitions>
+        """
+            .formatted(expression);
+    var evaluation =
+        camunda8.eval(
+            new ByteArrayInputStream(dmn.getBytes(StandardCharsets.UTF_8)),
+            "testDecision",
+            Map.of());
+
+    assertThat(evaluation.isLeft())
+        .as("Camunda 8 must parse the converted FEEL expression")
+        .isFalse();
+    DmnEngine.EvalResult result = evaluation.toOption().get();
+    assertThat(result).isInstanceOf(DmnEngine.Result.class);
+    return ((DmnEngine.Result) result).value();
   }
 
   private static String evaluate(String xml, String decisionId) {

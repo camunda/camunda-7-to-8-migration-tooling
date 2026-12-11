@@ -9,6 +9,8 @@ package io.camunda.migration.diagram.converter;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import java.util.ArrayList;
@@ -16,9 +18,11 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicContainer;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 public class ExpressionTransformerTest {
+  private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
   private static ExpressionTestBuilder expressionToFeel(String expression) {
     return new ExpressionTestBuilder(expression, TransformationType.feel);
@@ -68,7 +72,66 @@ public class ExpressionTransformerTest {
             expressionToFeel("#{customer.name}").isMappedTo("=customer.name"),
             expressionToFeel("#{customer.address[\"street\"]}")
                 .isMappedTo("=customer.address.street"),
+            expressionToFeel("#{customer.address['street']}")
+                .isMappedTo("=customer.address.street"),
             expressionToFeel("#{customer.orders[1]}").isMappedTo("=customer.orders[2]"),
+            expressionToFeel("${trackingItem.prop(\"trackingItemId\").stringValue()}")
+                .isMappedTo("=trackingItem.trackingItemId")
+                .hasMethodInvocation(false),
+            expressionToFeel(
+                    "${S('[{ \"partnerDocType\": \"some Value\", \"internalDocType\": \"123\" }]')}")
+                .isMappedTo("=[{\"partnerDocType\":\"some Value\",\"internalDocType\":\"123\"}]")
+                .hasMethodInvocation(false),
+            expressionToFeel("${S(json)}").isMappedTo("${S(json)}").hasMethodInvocation(true),
+            expressionToFeel("${S('not json')}")
+                .isMappedTo("${S('not json')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${S('{\"value\":\"\\n\"}')}")
+                .isMappedTo("${S('{\"value\":\"\\n\"}')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${'S()'}").isMappedTo("=\"S()\"").hasMethodInvocation(false),
+            expressionToFeel("${'obj.call()'}")
+                .isMappedTo("=\"obj.call()\"")
+                .hasMethodInvocation(false),
+            expressionToFeel("${\"O'Brien\"}")
+                .isMappedTo("=\"O'Brien\"")
+                .hasMethodInvocation(false),
+            expressionToFeel("${'a}b'}").isMappedTo("=\"a}b\""),
+            expressionToFeel("#{\"a}b\"}").isMappedTo("=\"a}b\""),
+            expressionToFeel("${'a\\'}b'}").isMappedTo("=\"a'}b\""),
+            expressionToFeel("${'O\"Brien'}")
+                .isMappedTo("=\"O\\\"Brien\"")
+                .hasMethodInvocation(false),
+            expressionToFeel("prefix ${S('{\"n\":1}')}")
+                .isMappedTo("=\"prefix\" + {\"n\":1}")
+                .hasMethodInvocation(false),
+            expressionToFeel("${\"O'Brien\" + order.getPriority()}")
+                .isMappedTo("${\"O'Brien\" + order.getPriority()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${'execution.id'}")
+                .isMappedTo("=\"execution.id\"")
+                .hasUsedExecution(false),
+            expressionToFeel("${'execution.getVariable' + order.getPriority()}")
+                .isMappedTo("${'execution.getVariable' + order.getPriority()}")
+                .hasMethodInvocation(true)
+                .hasUsedExecution(false),
+            expressionToFeel(
+                    spinJuelExpression(
+                        "{\"value\":\"obj.call() and execution.id and \\\"quoted\\\" and C:\\\\tmp\"}"))
+                .isMappedTo(
+                    "={\"value\":\"obj.call() and execution.id and \\\"quoted\\\" and C:\\\\tmp\"}")
+                .hasMethodInvocation(false)
+                .hasUsedExecution(false),
+            expressionToFeel(
+                    "${S('{\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}')}")
+                .isMappedTo(
+                    "={\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}"),
+            expressionToFeel("${S('{\"nested\":{\"large\":1e1001}}')}")
+                .isMappedTo("${S('{\"nested\":{\"large\":1e1001}}')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${S('{\"nested\":{\"small\":1e-1001}}')}")
+                .isMappedTo("${S('{\"nested\":{\"small\":1e-1001}}')}")
+                .hasMethodInvocation(true),
             expressionToFeel("${not empty x}").isMappedTo("=not(x=null)"),
             expressionToFeel("${empty donut}").isMappedTo("=donut=null"),
             expressionToFeel("${!empty donut}").isMappedTo("=not(donut=null)"),
@@ -151,6 +214,11 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${execution.getProcessInstanceId()}")
                 .isMappedTo("${execution.getProcessInstanceId()}")
                 .hasUsedExecution(true),
+            expressionToFeelDmn("${'a}b'}").isMappedTo("\"a}b\""),
+            expressionToFeelDmn("prefix ${S('{\"n\":1}')}").isMappedTo("\"prefix\" + {\"n\":1}"),
+            expressionToFeelDmn("${\"O'Brien\" + order.getPriority()}")
+                .isMappedTo("${\"O'Brien\" + order.getPriority()}")
+                .hasMethodInvocation(true),
             expressionToFeelDmn("#{order.getPriority()}")
                 .isMappedTo("#{order.getPriority()}")
                 .hasMethodInvocation(true))
@@ -161,6 +229,53 @@ public class ExpressionTransformerTest {
                     + ": "
                     + data.getResult().juelExpression(),
                 data.getTests()));
+  }
+
+  @Test
+  void shouldDecodeJuelEscapesInSpinJsonBeforeParsing() throws JsonProcessingException {
+    String expression =
+        "${S('{\"newline\":\"\\\\n\",\"slash\":\"\\\\\\\\\",\"quote\":\"it\\'s\"}')}";
+    String expectedJson = "{\"newline\":\"\\n\",\"slash\":\"\\\\\",\"quote\":\"it's\"}";
+
+    String feelExpression = ExpressionTransformer.transformToFeelDmn("Test", expression).result();
+
+    assertThat(JSON_MAPPER.readTree(feelExpression)).isEqualTo(JSON_MAPPER.readTree(expectedJson));
+  }
+
+  @Test
+  void shouldConvertMultiKilobyteTopLevelSpinJsonLiteral() {
+    String json = largeSpinJsonLiteral();
+    String expression = "${S('" + json + "')}";
+
+    assertThat(ExpressionTransformer.transformToFeel("Test", expression).result())
+        .isEqualTo("=" + json);
+  }
+
+  @Test
+  void shouldConvertMultiKilobyteEmbeddedSpinJsonLiteral() {
+    String json = largeSpinJsonLiteral();
+
+    assertThat(
+            ExpressionTransformer.transformToFeel("Test", "prefix ${S('" + json + "')}").result())
+        .isEqualTo("=\"prefix\" + " + json);
+  }
+
+  @Test
+  void shouldLeaveMultiKilobyteSpinLiteralWithUnsupportedCallsUnchanged() {
+    String expression = "${S('" + largeSpinJsonLiteral() + "') + order.getPriority()}";
+    ExpressionTransformationResult result =
+        ExpressionTransformer.transformToFeel("Test", expression);
+
+    assertThat(result.result()).isEqualTo(expression);
+    assertThat(result.hasMethodInvocation()).isTrue();
+  }
+
+  private static String largeSpinJsonLiteral() {
+    return "\"" + "x".repeat(4_096) + "\"";
+  }
+
+  private static String spinJuelExpression(String json) {
+    return "${S('" + json.replace("\\", "\\\\").replace("'", "\\'") + "')}";
   }
 
   private enum TransformationType {
