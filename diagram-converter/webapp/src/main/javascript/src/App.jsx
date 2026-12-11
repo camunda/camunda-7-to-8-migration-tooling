@@ -177,6 +177,8 @@ function App() {
   const [previewCheckJson, setPreviewCheckJson] = useState([]);
   const [previewFileName, setPreviewFileName] = useState("");
   const [selectedFindingElementId, setSelectedFindingElementId] = useState(null);
+  const [findingScrollRequest, setFindingScrollRequest] = useState(0);
+  const [findingFocusRequest, setFindingFocusRequest] = useState(0);
 
   const [previewTableHeader, setPreviewTableHeader] = useState([]);
   const [previewTableRows, setPreviewTableRows] = useState([]);
@@ -303,6 +305,38 @@ function App() {
   // the local converter) before a combined download fails outright.
   const batchFileWarningThreshold = Math.round(batchFileLimit * 0.9);
 
+  // Locates a finding's element in the rendered BPMN diagram: scrolls it
+  // into view, applies bpmn-js's own selection outline, and layers an
+  // extra `finding-selected` marker so the row ↔ element relationship is
+  // visible even once the built-in selection outline fades. No-ops when
+  // the diagram isn't ready or the element can't be found (e.g. a stale
+  // reference), preserving the existing graceful fallback behavior.
+  const selectFindingElement = useCallback((elementId) => {
+    if (!elementId || elementId === '-') return;
+    const viewer = bpmnViewerRef.current;
+    if (!viewer) return;
+
+    try {
+      const elementRegistry = viewer.get('elementRegistry');
+      const element = elementRegistry.get(elementId);
+      if (!element) return;
+
+      const canvas = viewer.get('canvas');
+      if (selectedMarkerElementIdRef.current && selectedMarkerElementIdRef.current !== elementId) {
+        canvas.removeMarker(selectedMarkerElementIdRef.current, 'finding-selected');
+      }
+      canvas.addMarker(elementId, 'finding-selected');
+      selectedMarkerElementIdRef.current = elementId;
+      canvas.scrollToElement(element);
+      viewer.get('selection').select(element);
+      selectedFindingElementIdRef.current = elementId;
+      setSelectedFindingElementId(elementId);
+      setFindingScrollRequest((request) => request + 1);
+    } catch (error) {
+      console.error("Unable to locate finding element in the diagram:", error);
+    }
+  }, []);
+
   useEffect(() => {
     if (
       !isPreviewOpen ||
@@ -313,16 +347,27 @@ function App() {
       return;
     }
 
+    const previewContainer = bpmnPreviewRef.current;
+    if (!previewContainer) return;
+
     let isActive = true;
     let viewer;
     let eventBus;
     let handleSelectionChanged;
+    let handleElementClick;
+    let handleFindingElementKeyDown;
+    let handleViewboxChanged;
+    let overlays;
+    let handleElementHover;
+    let handlePointerLeave;
+    let activeFindingOverlayId;
+    let activeFindingOverlayLink;
 
     import("bpmn-js/lib/NavigatedViewer")
       .then(({ default: BpmnJS }) => {
         if (!isActive) return;
 
-        viewer = new BpmnJS({ container: bpmnPreviewRef.current });
+        viewer = new BpmnJS({ container: previewContainer });
         return viewer.importXML(previewModelXml).then(() => {
           if (!isActive) return;
 
@@ -372,6 +417,40 @@ function App() {
 
           bpmnViewerRef.current = viewer;
           eventBus = viewer.get("eventBus");
+          overlays = viewer.get("overlays");
+          const updateFindingOverlayPosition = (link) => {
+            if (!link?.isConnected) return;
+
+            const previewBounds = previewContainer.getBoundingClientRect();
+            link.style.maxWidth = `${Math.max(0, previewBounds.width)}px`;
+            link.style.transform = "";
+            const linkBounds = link.getBoundingClientRect();
+            const maxLeft = Math.max(
+              previewBounds.left,
+              previewBounds.right - linkBounds.width
+            );
+            const maxTop = Math.max(
+              previewBounds.top,
+              previewBounds.bottom - linkBounds.height
+            );
+            const left = Math.min(
+              Math.max(linkBounds.left, previewBounds.left),
+              maxLeft
+            );
+            const top = Math.min(
+              Math.max(linkBounds.top, previewBounds.top),
+              maxTop
+            );
+            const offsetX = left - linkBounds.left;
+            const offsetY = top - linkBounds.top;
+
+            if (offsetX || offsetY) {
+              link.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+            }
+          };
+          handleViewboxChanged = () =>
+            updateFindingOverlayPosition(activeFindingOverlayLink);
+          eventBus.on("canvas.viewbox.changed", 100, handleViewboxChanged);
           handleSelectionChanged = ({ newSelection }) => {
             const selectedElement =
               Array.isArray(newSelection) && newSelection.length === 1
@@ -424,6 +503,115 @@ function App() {
             }
           };
           eventBus.on("selection.changed", handleSelectionChanged);
+
+          const findingsByElementId = new Map();
+          previewTableRows.forEach((row) => {
+            if (!row.elementId || row.elementId === "-") return;
+
+            const findings = findingsByElementId.get(row.elementId) || [];
+            findings.push(row);
+            findingsByElementId.set(row.elementId, findings);
+          });
+          findingsByElementId.forEach((findings, elementId) => {
+            const element = elementRegistry.get(elementId);
+            const graphics = element && elementRegistry.getGraphics(element);
+            if (!graphics) return;
+
+            const resultLabel =
+              findings.length === 1 ? "check result" : "check results";
+            const elementName =
+              element.businessObject?.name ||
+              element.name ||
+              findings[0]?.elementName ||
+              elementId;
+            graphics.setAttribute("tabindex", "0");
+            graphics.setAttribute("role", "button");
+            graphics.setAttribute(
+              "aria-label",
+              `Show ${findings.length} ${resultLabel} for ${elementName}`
+            );
+            graphics.setAttribute("data-finding-element-id", elementId);
+          });
+
+          const navigateToFindings = (elementId, focusFindings = false) => {
+            selectFindingElement(elementId);
+            if (focusFindings) {
+              setFindingFocusRequest((request) => request + 1);
+            }
+            document
+              .getElementById("findings-table")
+              ?.scrollIntoView?.({ block: "start" });
+          };
+          handleElementClick = ({ element }) => {
+            if (findingsByElementId.has(element?.id)) {
+              navigateToFindings(element.id);
+            }
+          };
+          eventBus.on("element.click", handleElementClick);
+
+          handleFindingElementKeyDown = (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            const elementId = event.target
+              ?.closest?.("[data-finding-element-id]")
+              ?.getAttribute("data-finding-element-id");
+            if (!elementId) return;
+
+            event.preventDefault();
+            navigateToFindings(elementId, true);
+          };
+          previewContainer.addEventListener(
+            "keydown",
+            handleFindingElementKeyDown
+          );
+
+          handleElementHover = ({ element }) => {
+            if (activeFindingOverlayId) {
+              overlays.remove(activeFindingOverlayId);
+              activeFindingOverlayId = null;
+              activeFindingOverlayLink = null;
+            }
+
+            const elementId = element?.id;
+            const findings = elementId
+              ? findingsByElementId.get(elementId)
+              : null;
+            if (!findings?.length) return;
+
+            const link = document.createElement("a");
+            const elementName =
+              element.businessObject?.name || element.name || elementId;
+            const resultLabel =
+              findings.length === 1 ? "check result" : "check results";
+            link.href = "#findings-table";
+            link.className = "bpmn-finding-details-link";
+            link.textContent = `View details (${findings.length})`;
+            link.setAttribute(
+              "aria-label",
+              `View ${findings.length} ${resultLabel} for ${elementName}`
+            );
+            link.addEventListener("click", (event) => {
+              event.preventDefault();
+              navigateToFindings(elementId, event.detail === 0);
+            });
+
+            activeFindingOverlayLink = link;
+            activeFindingOverlayId = overlays.add(element, {
+              position: { top: -8, right: 0 },
+              html: link,
+              scale: false,
+            });
+            updateFindingOverlayPosition(link);
+          };
+          eventBus.on("element.hover", handleElementHover);
+
+          // Keep the link visible when moving from the shape onto its overlay.
+          handlePointerLeave = () => {
+            if (!activeFindingOverlayId) return;
+            overlays.remove(activeFindingOverlayId);
+            activeFindingOverlayId = null;
+            activeFindingOverlayLink = null;
+          };
+          previewContainer.addEventListener("pointerleave", handlePointerLeave);
           setBpmnPreviewReady(true);
         });
       })
@@ -439,6 +627,30 @@ function App() {
       if (eventBus && handleSelectionChanged) {
         eventBus.off("selection.changed", handleSelectionChanged);
       }
+      if (eventBus && handleElementClick) {
+        eventBus.off("element.click", handleElementClick);
+      }
+      if (eventBus && handleElementHover) {
+        eventBus.off("element.hover", handleElementHover);
+      }
+      if (eventBus && handleViewboxChanged) {
+        eventBus.off("canvas.viewbox.changed", handleViewboxChanged);
+      }
+      if (handleFindingElementKeyDown) {
+        previewContainer.removeEventListener(
+          "keydown",
+          handleFindingElementKeyDown
+        );
+      }
+      if (handlePointerLeave) {
+        previewContainer.removeEventListener(
+          "pointerleave",
+          handlePointerLeave
+        );
+      }
+      if (activeFindingOverlayId && overlays) {
+        overlays.remove(activeFindingOverlayId);
+      }
       bpmnViewerRef.current = null;
       selectedMarkerElementIdRef.current = null;
       viewer?.destroy();
@@ -450,38 +662,8 @@ function App() {
     previewModelXml,
     previewCheckJson,
     previewTableRows,
+    selectFindingElement,
   ]);
-
-  // Locates a finding's element in the rendered BPMN diagram: scrolls it
-  // into view, applies bpmn-js's own selection outline, and layers an
-  // extra `finding-selected` marker so the row ↔ element relationship is
-  // visible even once the built-in selection outline fades. No-ops when
-  // the diagram isn't ready or the element can't be found (e.g. a stale
-  // reference), preserving the existing graceful fallback behavior.
-  function selectFindingElement(elementId) {
-    if (!elementId || elementId === '-') return;
-    const viewer = bpmnViewerRef.current;
-    if (!viewer) return;
-
-    try {
-      const elementRegistry = viewer.get('elementRegistry');
-      const element = elementRegistry.get(elementId);
-      if (!element) return;
-
-      const canvas = viewer.get('canvas');
-      if (selectedMarkerElementIdRef.current && selectedMarkerElementIdRef.current !== elementId) {
-        canvas.removeMarker(selectedMarkerElementIdRef.current, 'finding-selected');
-      }
-      canvas.addMarker(elementId, 'finding-selected');
-      selectedMarkerElementIdRef.current = elementId;
-      canvas.scrollToElement(element);
-      viewer.get('selection').select(element);
-      selectedFindingElementIdRef.current = elementId;
-      setSelectedFindingElementId(elementId);
-    } catch (error) {
-      console.error("Unable to locate finding element in the diagram:", error);
-    }
-  }
 
   function zoomBpmnPreview(direction) {
     const viewer = bpmnViewerRef.current;
@@ -1638,8 +1820,10 @@ function App() {
                       className="bpmn-preview-hint"
                       id="bpmn-preview-instructions"
                     >
-                      Drag the diagram to pan or scroll within it to move. Hold
-                      Ctrl or Command while scrolling to zoom.
+                      Focus an element with findings and press Enter or Space,
+                      or click or tap it to view its results. Drag the diagram
+                      to pan or scroll within it to move. Hold Ctrl or Command
+                      while scrolling to zoom.
                     </p>
                   </div>
                   <div
@@ -1708,6 +1892,8 @@ function App() {
                       : undefined
                   }
                   selectedElementId={selectedFindingElementId}
+                  scrollRequest={findingScrollRequest}
+                  focusRequest={findingFocusRequest}
                   hiddenSeverities={hiddenSeverities}
                   onHiddenSeveritiesChange={setHiddenSeverities}
                 />
