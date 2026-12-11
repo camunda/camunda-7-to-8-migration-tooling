@@ -22,6 +22,25 @@ Use `--documentation` to append all findings to BPMN element documentation, or
 
 > **Security note:** passing `--password` on the command line can expose the secret in shell history and OS process listings. Use a trusted environment and consider temporary or dedicated credentials.
 
+## Shell Completion
+
+Packaging the CLI embeds a Bash/Zsh completion script in the self-contained
+JAR as `camunda-7-to-8-diagram-converter-cli_completion.sh`. Extract the script
+and define a shell function with the command name it targets:
+
+```shell
+CLI_JAR="/path/to/camunda-7-to-8-diagram-converter-cli-<version>.jar"
+unzip -p "$CLI_JAR" camunda-7-to-8-diagram-converter-cli_completion.sh > "$HOME/camunda-7-to-8-diagram-converter-cli_completion.sh"
+camunda-7-to-8-diagram-converter-cli() {
+  java -Dfile.encoding=UTF-8 -jar "$CLI_JAR" "$@"
+}
+source "$HOME/camunda-7-to-8-diagram-converter-cli_completion.sh"
+```
+
+For permanent completion, add both the function and the `source` command to
+your shell startup file, or install the generated script in your shell's
+completion directory.
+
 ## Developer Notes
 
 ### File Encoding on Windows

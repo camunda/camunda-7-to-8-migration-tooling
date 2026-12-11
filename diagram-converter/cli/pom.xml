@@ -127,6 +127,33 @@
           </execution>
         </executions>
       </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>${plugin.version.exec-maven-plugin}</version>
+        <configuration>
+          <executable>java</executable>
+          <arguments>
+            <argument>-Dpicocli.autocomplete.systemExitOnError</argument>
+            <argument>-cp</argument>
+            <classpath />
+            <argument>picocli.AutoComplete</argument>
+            <argument>--force</argument>
+            <argument>--completionScript</argument>
+            <argument>${project.build.outputDirectory}/camunda-7-to-8-diagram-converter-cli_completion.sh</argument>
+            <argument>io.camunda.migration.diagram.converter.cli.ConvertCommand</argument>
+          </arguments>
+        </configuration>
+        <executions>
+          <execution>
+            <id>generate-autocompletion-script</id>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <phase>prepare-package</phase>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>
