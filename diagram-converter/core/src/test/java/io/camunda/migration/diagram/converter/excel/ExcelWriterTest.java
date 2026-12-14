@@ -177,7 +177,8 @@ class ExcelWriterTest {
               cacheFieldList.getElementsByTagNameNS(SPREADSHEET_NS, "cacheField");
           assertThat(
                   IntStream.range(0, cacheFieldNames.getLength())
-                      .mapToObj(index -> ((Element) cacheFieldNames.item(index)).getAttribute("name"))
+                      .mapToObj(
+                          index -> ((Element) cacheFieldNames.item(index)).getAttribute("name"))
                       .toList())
               .as(name)
               .contains("plannedTargetVersion");
