@@ -10,6 +10,7 @@ package io.camunda.migration.diagram.converter;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMessage;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
+import io.camunda.migration.diagram.converter.exception.VisitorException;
 import io.camunda.migration.diagram.converter.message.EmptyMessage;
 import io.camunda.migration.diagram.converter.message.Message;
 import java.util.ArrayList;
@@ -60,7 +61,8 @@ public interface DomElementVisitorContext {
   <T extends Convertible> void addConversion(Class<T> convertibleType, Consumer<T> operation);
 
   /**
-   * Notifies external units of something that happened. This will not appear in the result.
+   * Notifies external units of something that happened. Visitor exceptions are also recorded in the
+   * current check result.
    *
    * @param object the object to notify about
    */
@@ -133,6 +135,9 @@ public interface DomElementVisitorContext {
 
     @Override
     public void notify(Object object) {
+      if (object instanceof VisitorException visitorException) {
+        result.addVisitorError(visitorException);
+      }
       notificationService.notify(object);
     }
 
