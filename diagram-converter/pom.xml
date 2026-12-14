@@ -475,6 +475,7 @@
       <modules>
         <module>extension-example</module>
         <module>camunda8-oracle</module>
+        <module>qa</module>
       </modules>
       <properties>
         <migration-tooling.module-set>distro</migration-tooling.module-set>
