@@ -160,8 +160,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    needs: [detect-changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RESOLVE_MAVEN: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -169,12 +172,13 @@ jobs:
       - name: Reject SNAPSHOT version properties on maintenance branches
         if: startsWith(github.base_ref || github.ref_name, 'maintenance/')
         run: |
-          if git grep -nE '<version\.[^>]+>[^<]*-SNAPSHOT</version\.' -- '*pom.xml'; then
-            echo "::error::Maintenance branches must not use SNAPSHOT dependency versions."
-            exit 1
-          fi
+          # shellcheck disable=SC2016 # Perl variables, not shell expansions
+          git ls-files -z '*pom.xml' | xargs -0 perl -0ne '
+            while (/<(version\.[^>]+)>\s*([^<]*?-SNAPSHOT)\s*<\//g) { print "::error file=${ARGV}::$1 is $2\n"; $found = 1 }
+            END { if ($found) { print "::error::Maintenance branches must not use SNAPSHOT dependency versions.\n"; exit 1 } }'
 
       - name: Setup Maven
+        if: env.RESOLVE_MAVEN == 'true'
         uses: ./.github/actions/setup-maven
         with:
           vault-address: ${{ secrets.VAULT_ADDR }}
@@ -184,6 +188,7 @@ jobs:
           cache: ""
 
       - name: Resolve dependencies
+        if: env.RESOLVE_MAVEN == 'true'
         run: mvn validate --batch-mode -Pdistro,integration,e2e
 
   npm-audit:
@@ -1000,6 +1005,7 @@ jobs:
   # Cross-vendor history integration tests: Camunda 7 on MS SQL Server, Camunda 8 on PostgreSQL.
   # Not part of the single-vendor DB matrix; label-gated on PRs, runs on schedule and manual dispatch.
   it-history-cross-vendor:
+    needs: [dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions:
@@ -1342,7 +1348,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
@@ -1410,7 +1416,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
@@ -1466,7 +1472,7 @@ jobs:
 
   # Nightly: run E2E tests against previous Camunda 8 version
   e2e-previous-version:
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -1553,7 +1559,7 @@ jobs:
 
   # Database and Camunda version compatibility matrix testing - runs daily on main branch
   it-database-camunda-matrix:
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
