@@ -145,7 +145,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       return;
     }
     List<String> directRequirements = requiredDecisionIds(decision);
-    String code = blankMatches(STRING_LITERAL, expression);
+    String code = blankCommentsAndStringLiterals(expression);
     String bareCode = blankMatches(BACKTICK_NAME, code);
     // Look up only the names the expression uses, so the cost doesn't grow with the number of
     // visible outputs.
@@ -240,7 +240,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       if (expression == null || expression.isBlank()) {
         continue;
       }
-      String code = blankMatches(STRING_LITERAL, expression);
+      String code = blankCommentsAndStringLiterals(expression);
       String bareCode = blankMatches(BACKTICK_NAME, code);
       for (String name : referencedNamesIn(code, bareCode, decisionId, resolution)) {
         Map<String, Set<String>> providers = resolution.visibleOutputs(decisionId).get(name);
@@ -389,14 +389,17 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       }
     }
     // a context key can be a string literal: {"x": 1}; literals are blank in code
-    return Pattern.compile(Pattern.quote("\"" + name + "\"") + "\\s*:").matcher(expression).find();
+    return Pattern.compile(Pattern.quote("\"" + name + "\"") + "\\s*:")
+        .matcher(blankComments(expression))
+        .find();
   }
 
   /** FEEL filters bind the implicit variable {@code item} inside a list-filter expression. */
-  private static boolean isFilterLocallyBound(String code, String name) {
+  private static boolean isFilterLocallyBound(String expression, String name) {
     if (!"item".equals(name)) {
       return false;
     }
+    String code = blankCommentsAndStringLiterals(expression);
     Matcher matcher = FILTER_START.matcher(code);
     while (matcher.find()) {
       int openBracket = matcher.end() - 1;
@@ -414,7 +417,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   private static int matchingCloseBracket(String expression, int openBracket) {
-    String code = blankMatches(BACKTICK_NAME, expression);
+    String code = blankMatches(BACKTICK_NAME, blankCommentsAndStringLiterals(expression));
     int depth = 0;
     for (int i = openBracket; i < code.length(); i++) {
       if (code.charAt(i) == '[') {
@@ -430,7 +433,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   private static boolean containsTopLevelRange(String expression) {
-    String code = blankMatches(BACKTICK_NAME, expression);
+    String code = blankMatches(BACKTICK_NAME, blankCommentsAndStringLiterals(expression));
     int square = 0;
     int round = 0;
     int curly = 0;
@@ -456,11 +459,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
 
   /**
    * Replaces every reference to the given names: bare occurrences and backtick-quoted ones, which
-   * lose their quotes. Occurrences in string literals, path segments, function calls and context
-   * keys stay untouched, as do the replacements themselves.
+   * lose their quotes. Occurrences in comments, string literals, path segments, function calls and
+   * context keys stay untouched, as do the replacements themselves.
    */
   static String rewriteReferences(String expression, Map<String, String> rewrites) {
-    String code = blankMatches(STRING_LITERAL, expression);
+    String code = blankCommentsAndStringLiterals(expression);
     String bareCode = blankMatches(BACKTICK_NAME, code);
     List<String> longestFirst =
         rewrites.keySet().stream().sorted((a, b) -> b.length() - a.length()).toList();
@@ -887,9 +890,46 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     return result.toString();
   }
 
+  private static String blankCommentsAndStringLiterals(String expression) {
+    return blankMatches(STRING_LITERAL, blankComments(expression));
+  }
+
+  /** Blanks block comments without treating comment markers inside strings or names as comments. */
+  private static String blankComments(String expression) {
+    char[] result = expression.toCharArray();
+    boolean inString = false;
+    boolean inBacktickName = false;
+    for (int i = 0; i < expression.length(); i++) {
+      char current = expression.charAt(i);
+      if (inString) {
+        if (current == '\\') {
+          i++;
+        } else if (current == '"') {
+          inString = false;
+        }
+      } else if (inBacktickName) {
+        if (current == '`') {
+          inBacktickName = false;
+        }
+      } else if (current == '"') {
+        inString = true;
+      } else if (current == '`') {
+        inBacktickName = true;
+      } else if (current == '/' && i + 1 < expression.length() && expression.charAt(i + 1) == '*') {
+        int commentEnd = expression.indexOf("*/", i + 2);
+        int end = commentEnd < 0 ? expression.length() : commentEnd + 2;
+        for (int commentIndex = i; commentIndex < end; commentIndex++) {
+          result[commentIndex] = ' ';
+        }
+        i = end - 1;
+      }
+    }
+    return new String(result);
+  }
+
   /**
    * All names the expression references as variables, bare or backtick-quoted, found in one pass
-   * over the expression with string literals already blanked.
+   * over the expression with comments and string literals already blanked.
    */
   private static Set<String> referencesIn(String code) {
     Set<String> names = new LinkedHashSet<>();

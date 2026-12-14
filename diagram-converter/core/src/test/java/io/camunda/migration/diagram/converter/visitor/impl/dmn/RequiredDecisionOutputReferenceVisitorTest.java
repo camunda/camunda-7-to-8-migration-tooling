@@ -754,6 +754,71 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("items[item > 0]");
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "items /* note */ [item > 0]",
+        "items[item > 0 /* .. */]",
+        "items[item > 0 and \"/* .. */\" = \"/* .. */\"]"
+      })
+  void shouldKeepTaskWhenCommentsOrLiteralsContainFilterSyntax(String expression) {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @Test
+  void shouldNotRewriteReferenceInsideBlockComment() {
+    String expression = "1 /* item */";
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"/*\" + item + \"*/\"", "`region/*` + item + `code*/`"})
+  void shouldRewriteReferenceWhenCommentMarkersAreQuoted(String expression) {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression.replace("item", "Base"));
+  }
+
   @Test
   void shouldKeepTaskWhenFilterBoundaryIsAmbiguousForHalfOpenRange() {
     String drd =
