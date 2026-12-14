@@ -510,7 +510,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
         .singleElement()
         .asString()
         .contains("references 'my rate'")
-        .contains("Use 'Base' instead.");
+        .contains("update the reference manually if needed.");
     assertThat(textOf(conversion.model(), "le")).isEqualTo("my rate + 1");
   }
 
@@ -736,6 +736,42 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
   }
 
+  @Test
+  void shouldKeepTaskWhenFilterUsesImplicitItem() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[item > 0]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("items[item > 0]");
+  }
+
+  @Test
+  void shouldRewriteItemUsedAsRangeBound() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[0..item]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("items[0..Base]");
+  }
+
   /** A decision called like a FEEL keyword, such as 'true', can't be referenced by that name. */
   @Test
   void shouldKeepTaskWhenProviderNameIsFeelKeyword() {
@@ -799,7 +835,8 @@ class RequiredDecisionOutputReferenceVisitorTest {
       strings = {
         "for Base in [1, 2] return limit",
         // further iterators of the same expression bind too
-        "for x in [1, 2], Base in [3] return limit"
+        "for x in [1, 2], Base in [3] return limit",
+        "for x in [1],Base in [3] return limit"
       })
   void shouldKeepTaskWhenReplacementIsBoundLocally(String expression) {
     String drd =
@@ -817,6 +854,30 @@ class RequiredDecisionOutputReferenceVisitorTest {
 
     assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @Test
+  void shouldKeepTaskWhenProviderBindingContainsDot() {
+    String drd =
+        """
+        <decision id="Base" name="Base">
+          <variable id="vBase" name="result.value"/>
+          <decisionTable id="tBase">
+            <input id="iBase"><inputExpression id="eBase"><text>in</text></inputExpression></input>
+            <output id="oBase" name="limit" typeRef="number"/>
+          </decisionTable>
+        </decision>
+        <decision id="Top" name="Top">
+          <variable id="vTop" name="top"/>
+          <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+          <literalExpression id="le"><text>limit + 1</text></literalExpression>
+        </decision>
+        """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("limit + 1");
   }
 
   /**
@@ -876,6 +937,46 @@ class RequiredDecisionOutputReferenceVisitorTest {
 
     assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
     assertThat(textOf(conversion.model(), "le")).isEqualTo("limit");
+  }
+
+  @Test
+  void shouldKeepTasksForIndirectRequirementsWithCollidingBindingsAcrossExpressions() {
+    String drd =
+        providerWithVariable("A", "first", "shared")
+            + providerWithVariable("B", "second", "shared")
+            + """
+            <decision id="Middle" name="Middle">
+              <variable id="vMiddle" name="middle"/>
+              <informationRequirement id="qA"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="qB"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="leMiddle"><text>0</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vTop" name="top"/>
+              <informationRequirement id="qMiddle"><requiredDecision href="#Middle"/></informationRequirement>
+              <decisionTable id="tTop">
+                <input id="iTop"><inputExpression id="eTop"><text>customerId</text></inputExpression></input>
+                <output id="oFirst" name="firstResult" typeRef="string"/>
+                <output id="oSecond" name="secondResult" typeRef="string"/>
+                <rule id="rTop">
+                  <inputEntry id="ieTop"><text>-</text></inputEntry>
+                  <outputEntry id="oeFirst"><text>first</text></outputEntry>
+                  <outputEntry id="oeSecond"><text>second</text></outputEntry>
+                </rule>
+              </decisionTable>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("oeFirst", "oeSecond");
+    assertThat(taskMessages(conversion.result()).get("oeFirst"))
+        .singleElement()
+        .asString()
+        .contains("make any needed requirement or reference changes manually.");
+    assertThat(textOf(conversion.model(), "oeFirst")).isEqualTo("first");
+    assertThat(textOf(conversion.model(), "oeSecond")).isEqualTo("second");
+    assertThat(requirementsOf(conversion.model(), "Top")).containsExactly("#Middle");
   }
 
   /** A context key can be a string literal; it binds the name locally just the same. */
@@ -1052,6 +1153,19 @@ class RequiredDecisionOutputReferenceVisitorTest {
     </decision>
     """
         .formatted(id, outputName);
+  }
+
+  private static String providerWithVariable(String id, String outputName, String variableName) {
+    return """
+    <decision id="%1$s" name="%1$s">
+      <variable id="v_%1$s" name="%3$s"/>
+      <decisionTable id="t_%1$s">
+        <input id="i_%1$s"><inputExpression id="e_%1$s"><text>in</text></inputExpression></input>
+        <output id="o_%1$s" name="%2$s" typeRef="string"/>
+      </decisionTable>
+    </decision>
+    """
+        .formatted(id, outputName, variableName);
   }
 
   private static DiagramCheckResult check(String decisions) {

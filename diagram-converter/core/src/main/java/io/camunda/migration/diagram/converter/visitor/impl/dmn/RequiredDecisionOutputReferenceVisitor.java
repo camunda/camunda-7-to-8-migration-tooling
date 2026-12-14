@@ -59,6 +59,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static final Pattern STRING_LITERAL = Pattern.compile("\"(?:[^\"\\\\]++|\\\\.)*+\"");
   private static final Pattern BACKTICK_NAME = Pattern.compile("`[^`]++`");
   private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z_]\\w*");
+  private static final Pattern FILTER_START =
+      Pattern.compile("(?:(?<![\\w?])(?:[A-Za-z_]\\w*|`[^`]+`)|\\)|\\])\\s*\\[");
 
   /** FEEL keywords: a decision whose Camunda 8 name is one of them can't be referenced. */
   private static final Set<String> FEEL_RESERVED_WORDS =
@@ -147,14 +149,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     String bareCode = blankMatches(BACKTICK_NAME, code);
     // Look up only the names the expression uses, so the cost doesn't grow with the number of
     // visible outputs.
-    Set<String> referencedNames = referencesIn(code);
-    // A name with spaces can also occur unquoted; neither engine parses that, but it can't be
-    // rewritten, so it is reported as a task. Such names are rare and matched one by one.
-    for (String name : resolution.nonSimpleNames(decisionId)) {
-      if (!referencedNames.contains(name) && isReferenced(bareCode, name)) {
-        referencedNames.add(name);
-      }
-    }
+    Set<String> referencedNames = referencedNamesIn(code, bareCode, decisionId, resolution);
     Map<String, String> rewrites = new LinkedHashMap<>();
     Set<String> requirementsToAdd = new LinkedHashSet<>();
     String trimmedExpression = expression.trim();
@@ -170,6 +165,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         continue;
       }
       String providerId = providers.keySet().iterator().next();
+      String providerBinding = resolution.bindingOf(providerId);
       String replacement = resolution.camunda8Reference(providerId, name);
       boolean indirect = !directRequirements.contains(providerId);
       if (!indirect && name.equals(replacement)) {
@@ -185,6 +181,10 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
           (indirect
                   && !binding.equals(name)
                   && resolution.mentionedNames(decisionId).contains(binding))
+              || (indirect
+                  && !resolution
+                      .plannedIndirectRequirements(decisionId, decision)
+                      .contains(providerId))
               || collides(resolution, directRequirements, requirementsToAdd, providerId, binding);
       if (shadows
           || !isRewritable(
@@ -193,6 +193,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               expression,
               name,
               replacement,
+              providerBinding,
               providers,
               resolution.evaluatedIn(decisionId))) {
         context.addMessage(
@@ -226,6 +227,60 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   /**
+   * Plan indirect requirements for the whole decision before rewriting any one text expression. Two
+   * providers with the same Camunda 8 binding cannot both be added safely.
+   */
+  private static Set<String> planIndirectRequirements(
+      String decisionId, DomElement decision, Resolution resolution) {
+    List<String> directRequirements = requiredDecisionIds(decision);
+    Set<String> mentionedNames = resolution.mentionedNames(decisionId);
+    Map<String, Set<String>> candidatesByBinding = new LinkedHashMap<>();
+    for (String rawExpression : decisionExpressions(decision)) {
+      String expression = toFeel(rawExpression);
+      if (expression == null || expression.isBlank()) {
+        continue;
+      }
+      String code = blankMatches(STRING_LITERAL, expression);
+      String bareCode = blankMatches(BACKTICK_NAME, code);
+      for (String name : referencedNamesIn(code, bareCode, decisionId, resolution)) {
+        Map<String, Set<String>> providers = resolution.visibleOutputs(decisionId).get(name);
+        if (providers == null || providers.size() != 1) {
+          continue;
+        }
+        String providerId = providers.keySet().iterator().next();
+        if (directRequirements.contains(providerId)) {
+          continue;
+        }
+        String providerBinding = resolution.bindingOf(providerId);
+        String replacement = resolution.camunda8Reference(providerId, name);
+        String binding = rootSegment(replacement);
+        boolean shadows = !binding.equals(name) && mentionedNames.contains(binding);
+        if (shadows
+            || collides(resolution, directRequirements, Set.of(), providerId, providerBinding)
+            || !isRewritable(
+                bareCode,
+                code,
+                expression,
+                name,
+                replacement,
+                providerBinding,
+                providers,
+                resolution.evaluatedIn(decisionId))) {
+          continue;
+        }
+        candidatesByBinding
+            .computeIfAbsent(providerBinding, ignored -> new LinkedHashSet<>())
+            .add(providerId);
+      }
+    }
+    Set<String> planned = new LinkedHashSet<>();
+    candidatesByBinding.values().stream()
+        .filter(candidates -> candidates.size() == 1)
+        .forEach(planned::addAll);
+    return Set.copyOf(planned);
+  }
+
+  /**
    * Whether every occurrence of the name can be replaced without changing what it resolves to:
    *
    * <ul>
@@ -234,8 +289,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    *   <li>the name must occur as an identifier: a name with spaces or a FEEL keyword (an output can
    *       be called {@code true}) is only a reference when backtick-quoted
    *   <li>neither the name nor the Camunda 8 reference may be bound locally in the expression (an
-   *       iteration variable, a function parameter, or a context key): such occurrences resolve to
-   *       the local value
+   *       iteration variable, an implicit filter item, a function parameter, or a context key):
+   *       such occurrences resolve to the local value
    *   <li>the provider must cover every top-level decision whose evaluation reaches this decision;
    *       where Camunda 7 didn't see the output, it read a variable with that name, which a rewrite
    *       would change
@@ -247,10 +302,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       String expression,
       String name,
       String replacement,
+      String providerBinding,
       Map<String, Set<String>> providers,
       Set<String> evaluatedIn) {
     String binding = rootSegment(replacement);
-    if (!isUsableName(binding)) {
+    if (!isUsableName(providerBinding) || !isUsableName(binding)) {
       // a FEEL keyword (a decision can be called 'true') can't be referenced
       return false;
     }
@@ -305,11 +361,14 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
 
   /**
    * Whether the expression binds the name locally, so occurrences resolve to that value: an
-   * iteration variable, a function parameter or a context key, which can be a bare, backticked or
-   * string-literal name.
+   * iteration variable, the implicit filter item, a function parameter or a context key, which can
+   * be a bare, backticked or string-literal name.
    */
   private static boolean isLocallyBound(
       String code, String expression, String name, boolean simple) {
+    if (isFilterLocallyBound(code, name)) {
+      return true;
+    }
     List<String> forms = new ArrayList<>();
     if (simple) {
       forms.add(Pattern.quote(name));
@@ -318,8 +377,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     for (String form : forms) {
       String token = "(?<![\\w?`])" + form + "(?![\\w?`])";
       if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...,
-      // including further iterators: for a in ..., x in ...
-      Pattern.compile("(?:(?<![\\w?])(?:for|some|every)|,)\\s+" + token + "\\s+in(?![\\w?])")
+      // including further iterators: for a in ..., x in ...; FEEL allows no space after the comma
+      Pattern.compile("(?:(?<![\\w?])(?:for|some|every)\\s+|,)\\s*" + token + "\\s+in(?![\\w?])")
               .matcher(code)
               .find()
           // function(..., x, ...)
@@ -331,6 +390,69 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     }
     // a context key can be a string literal: {"x": 1}; literals are blank in code
     return Pattern.compile(Pattern.quote("\"" + name + "\"") + "\\s*:").matcher(expression).find();
+  }
+
+  /** FEEL filters bind the implicit variable {@code item} inside a list-filter expression. */
+  private static boolean isFilterLocallyBound(String code, String name) {
+    if (!"item".equals(name)) {
+      return false;
+    }
+    Matcher matcher = FILTER_START.matcher(code);
+    while (matcher.find()) {
+      int openBracket = matcher.end() - 1;
+      int closeBracket = matchingCloseBracket(code, openBracket);
+      if (closeBracket < 0) {
+        continue;
+      }
+      String filter = code.substring(openBracket + 1, closeBracket);
+      if (!containsTopLevelRange(filter) && isReferenced(filter, name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static int matchingCloseBracket(String expression, int openBracket) {
+    int depth = 0;
+    for (int i = openBracket; i < expression.length(); i++) {
+      if (expression.charAt(i) == '[') {
+        depth++;
+      } else if (expression.charAt(i) == ']') {
+        depth--;
+        if (depth == 0) {
+          return i;
+        }
+      }
+    }
+    return -1;
+  }
+
+  private static boolean containsTopLevelRange(String expression) {
+    int square = 0;
+    int round = 0;
+    int curly = 0;
+    for (int i = 0; i + 1 < expression.length(); i++) {
+      char current = expression.charAt(i);
+      if (current == '.'
+          && expression.charAt(i + 1) == '.'
+          && square == 0
+          && round == 0
+          && curly == 0) {
+        return true;
+      }
+      switch (current) {
+        case '[' -> square++;
+        case ']' -> square--;
+        case '(' -> round++;
+        case ')' -> round--;
+        case '{' -> curly++;
+        case '}' -> curly--;
+        default -> {
+          // Other characters do not affect expression nesting.
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -446,6 +568,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     /** decision id -> top-level decisions whose evaluation reaches it */
     private final Map<String, Set<String>> evaluatedIn = new HashMap<>();
 
+    private final Map<String, Set<String>> plannedIndirectRequirementsByDecision = new HashMap<>();
+
     static Resolution of(DomElement definitions) {
       Resolution resolution = new Resolution();
       if (definitions != null) {
@@ -476,6 +600,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         return decisionId;
       }
       return decision.variableName();
+    }
+
+    Set<String> plannedIndirectRequirements(String decisionId, DomElement decision) {
+      return plannedIndirectRequirementsByDecision.computeIfAbsent(
+          decisionId, ignored -> planIndirectRequirements(decisionId, decision, this));
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */
@@ -634,6 +763,25 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     return text.toString();
   }
 
+  private static List<String> decisionExpressions(DomElement decision) {
+    List<String> expressions = new ArrayList<>();
+    appendDecisionExpressions(decision, expressions);
+    return expressions;
+  }
+
+  private static void appendDecisionExpressions(DomElement element, List<String> expressions) {
+    for (DomElement child : element.getChildElements()) {
+      if ("textAnnotation".equals(child.getLocalName())) {
+        continue;
+      }
+      if ("text".equals(child.getLocalName())) {
+        expressions.add(child.getTextContent());
+      } else {
+        appendDecisionExpressions(child, expressions);
+      }
+    }
+  }
+
   private static void appendExpressionText(DomElement element, StringBuilder text) {
     for (DomElement child : element.getChildElements()) {
       if ("text".equals(child.getLocalName())) {
@@ -754,6 +902,19 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       }
     }
     return names;
+  }
+
+  private static Set<String> referencedNamesIn(
+      String code, String bareCode, String decisionId, Resolution resolution) {
+    Set<String> referencedNames = referencesIn(code);
+    // A name with spaces can also occur unquoted; neither engine parses that, but it can't be
+    // rewritten, so it is reported as a task. Such names are rare and matched one by one.
+    for (String name : resolution.nonSimpleNames(decisionId)) {
+      if (!referencedNames.contains(name) && isReferenced(bareCode, name)) {
+        referencedNames.add(name);
+      }
+    }
+    return referencedNames;
   }
 
   /**

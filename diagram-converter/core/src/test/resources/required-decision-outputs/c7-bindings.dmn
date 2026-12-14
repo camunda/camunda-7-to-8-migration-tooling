@@ -125,4 +125,21 @@
       </rule>
     </decisionTable>
   </decision>
+
+  <!-- FEEL's implicit filter variable "item" must stay local even when an output has that name -->
+  <decision id="Filter_Source" name="Filter source">
+    <decisionTable id="Filter_Source_Table" hitPolicy="FIRST">
+      <input id="Filter_Source_In"><inputExpression id="Filter_Source_In_Expr" typeRef="string"><text>customerId</text></inputExpression></input>
+      <output id="Filter_Source_Item" name="item" typeRef="integer"/>
+      <rule id="Filter_Source_R1">
+        <inputEntry id="Filter_Source_R1_In"><text>-</text></inputEntry>
+        <outputEntry id="Filter_Source_R1_Item"><text>1</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="Filter_Report" name="Filter report">
+    <variable id="Filter_Report_Var" name="Filter_Report" typeRef="number"/>
+    <informationRequirement id="Filter_Report_Req"><requiredDecision href="#Filter_Source"/></informationRequirement>
+    <literalExpression id="Filter_Report_Expr"><text>count(items[item > 0])</text></literalExpression>
+  </decision>
 </definitions>
