@@ -197,10 +197,15 @@ describe("build output is usable", () => {
 					`mapping tab for ${name} not rendered`,
 				);
 			}
-			const sections = stdout.match(/<h2[^>]*>/g) ?? [];
-			const tables = stdout.match(/<table[^>]*>/g) ?? [];
-			assert.ok(sections.length > 1, `expected endpoint sections, found ${sections.length}`);
-			assert.ok(tables.length > 1, `expected mapping tables, found ${tables.length}`);
+			// Count only MappingTable output: the mapping introductions contain their own
+			// example tables, and section headings render even when a table is empty.
+			const endpointTables = stdout.match(/<th[^>]*>C7 Endpoint Information<\/th>/gi) ?? [];
+			const endpointRows = stdout.match(/<td rowspan="3"[^>]*>/gi) ?? [];
+			assert.ok(endpointTables.length > 1, `expected endpoint mapping tables, found ${endpointTables.length}`);
+			assert.ok(
+				endpointRows.length >= endpointTables.length,
+				`expected endpoint rows in every mapping table, found ${endpointRows.length} for ${endpointTables.length} tables`,
+			);
 		} finally {
 			fs.rmSync(userDataDir, { recursive: true, force: true });
 		}
