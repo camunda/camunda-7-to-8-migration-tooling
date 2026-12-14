@@ -123,6 +123,11 @@ configs:
               username: camunda
               password: camunda
               auto-ddl: true
+      zeebe:
+        broker:
+          exporters:
+            rdbms:
+              classname: io.camunda.exporter.rdbms.RdbmsExporter
 
 volumes:
   postgres-data:
