@@ -86,6 +86,57 @@ class RequiredDecisionOutputReferenceScalingTest {
         .isLessThan(8.0);
   }
 
+  @Test
+  void checkTimeShouldGrowRoughlyLinearlyWithNumericRangeBounds() {
+    checkNumericBound(500);
+    checkNumericBound(500);
+
+    long small = bestOfNumericBound(3, 500);
+    long large = bestOfNumericBound(3, 4_000);
+
+    assertThat((double) large / small)
+        .as(
+            "time for a 4000-digit bound (%d ms) vs a 500-digit bound (%d ms)",
+            large / 1_000_000, small / 1_000_000)
+        .isLessThan(12.0);
+  }
+
+  private static long bestOfNumericBound(int runs, int digits) {
+    long best = Long.MAX_VALUE;
+    for (int i = 0; i < runs; i++) {
+      best = Math.min(best, checkNumericBound(digits));
+    }
+    return best;
+  }
+
+  private static long checkNumericBound(int digits) {
+    String drd =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            + "<definitions xmlns=\"https://www.omg.org/spec/DMN/20191111/MODEL/\" id=\"drd\""
+            + " name=\"DRD\" namespace=\"http://camunda.org/schema/1.0/dmn\">"
+            + "<decision id=\"Base\" name=\"Base\"><decisionTable id=\"t\">"
+            + "<input id=\"i\"><inputExpression id=\"ie\" typeRef=\"string\"><text>in</text>"
+            + "</inputExpression></input><output id=\"o\" name=\"limit\" typeRef=\"number\"/>"
+            + "</decisionTable></decision>"
+            + "<decision id=\"Top\" name=\"Top\"><variable id=\"v\" name=\"Top\"/>"
+            + "<informationRequirement id=\"q\"><requiredDecision href=\"#Base\"/>"
+            + "</informationRequirement><literalExpression id=\"le\"><text>xs["
+            + "1".repeat(digits)
+            + "..limit]</text></literalExpression></decision></definitions>";
+    DmnModelInstance model =
+        Dmn.readModelFromStream(new ByteArrayInputStream(drd.getBytes(StandardCharsets.UTF_8)));
+    long start = System.nanoTime();
+    DiagramCheckResult result =
+        DiagramConverterFactory.getInstance()
+            .get()
+            .check("numeric-bound.dmn", model, ConverterPropertiesFactory.getInstance().get());
+    long elapsed = System.nanoTime() - start;
+    assertThat(result.getResults())
+        .flatExtracting(DiagramCheckResult.ElementCheckResult::getMessages)
+        .anySatisfy(message -> assertThat(message.getMessage()).contains("references 'limit'"));
+    return elapsed;
+  }
+
   private static long checkFilters(int filters) {
     String expression = "count(xs[a > 1]) + ".repeat(filters) + "o";
     String drd =
