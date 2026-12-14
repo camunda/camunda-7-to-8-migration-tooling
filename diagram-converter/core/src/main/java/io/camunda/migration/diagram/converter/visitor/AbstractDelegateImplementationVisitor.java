@@ -48,7 +48,14 @@ public abstract class AbstractDelegateImplementationVisitor
 
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
-    if (attribute != null && !attribute.trim().isEmpty()) {
+    if (attribute != null
+        && !attribute.trim().isEmpty()
+        && ExistingZeebeTaskHeaders.hasConflictingHeader(
+            context.getElement(), attributeLocalName(), attribute)) {
+      context.addMessage(
+          MessageFactory.taskHeaderConflict(
+              context.getElement().getLocalName(), attributeLocalName()));
+    } else if (attribute != null && !attribute.trim().isEmpty()) {
       context.addConversion(
           ServiceTaskConvertible.class,
           serviceTaskConversion ->

@@ -832,6 +832,27 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+      - name: Service Task with class and conflicting task header
+        givenBpmn: |
+          <bpmn:serviceTask id="serviceTask" name="Service Task" camunda:class="com.camunda.consulting.MyDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="class" value="com.camunda.consulting.OtherDelegate"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="serviceTask" implementation="##WebService" isForCompensation="false" name="Service Task" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.camunda.consulting.OtherDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="myDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Element 'serviceTask' already defines task header 'class' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
       - name: Service Task with class and alwaysUseDefaultJobType property
         properties:
           alwaysUseDefaultJobType: true
@@ -1007,6 +1028,57 @@ categories:
           <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+      - name: Convert Groovy external script with conflicting task headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="org/camunda/bpm/task.groovy">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="language" value="javascript"/>
+                <zeebe:header key="resource" value="org/camunda/bpm/task.js"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="language" value="javascript"/>
+                <zeebe:header key="resource" value="org/camunda/bpm/task.js"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'language' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resource' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+      - name: Convert JUEL with result variable and conflicting task headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="script" value="#{other}"/>
+                <zeebe:header key="resultVariable" value="otherResult"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+            <bpmn:script>#{echo}</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="JUEL" scriptFormat="juel" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="script" value="#{other}"/>
+                <zeebe:header key="resultVariable" value="otherResult"/>
+                <zeebe:header key="language" value="juel"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'juel' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'script' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resultVariable' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
   - category: business rules task
     cases:
       - name: Business Rule Task

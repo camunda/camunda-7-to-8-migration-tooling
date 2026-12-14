@@ -269,6 +269,15 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message taskHeaderConflict(String elementLocalName, String headerName) {
+    return INSTANCE.composeMessage(
+        "task-header-conflict",
+        ContextBuilder.builder()
+            .entry("elementLocalName", elementLocalName)
+            .entry("headerName", headerName)
+            .build());
+  }
+
   public static Message resultVariableBusinessRule(
       String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(

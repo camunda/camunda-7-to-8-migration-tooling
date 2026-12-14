@@ -15,6 +15,7 @@ import io.camunda.migration.diagram.converter.message.Message;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractCamundaElementVisitor;
+import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import java.util.List;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
@@ -85,18 +86,10 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     if (extensionElements == null) {
       return false;
     }
-    String name = field.getAttribute("name");
-    String value = getStaticListenerFieldValue(field);
-    for (DomElement taskHeaders :
-        extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, "taskHeaders")) {
-      for (DomElement header : taskHeaders.getChildElementsByNameNs(NamespaceUri.ZEEBE, "header")) {
-        if (name.equals(header.getAttribute("key"))
-            && !value.equals(header.getAttribute("value"))) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return ExistingZeebeTaskHeaders.hasConflictingHeader(
+        extensionElements.getParentElement(),
+        field.getAttribute("name"),
+        getStaticListenerFieldValue(field));
   }
 
   /**
