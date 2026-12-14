@@ -416,6 +416,32 @@ class RequiredDecisionOutputReferenceVisitorTest {
 
   @ParameterizedTest
   @ValueSource(
+      ints = {
+        0x0009, 0x000A, 0x000D, 0x0020, 0x0085, 0x00A0, 0x1680, 0x180E, 0x2000, 0x2001,
+        0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B,
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF
+      })
+  void shouldNotReportPathSegmentSeparatedByFeelWhitespace(int codePoint) {
+    String whitespace = new String(Character.toChars(codePoint));
+    String xmlWhitespace = codePoint == 0x000D ? "&#xD;" : whitespace;
+    String expression = "x" + whitespace + "." + whitespace + "limit";
+    String xmlExpression = "x" + xmlWhitespace + "." + xmlWhitespace + "limit";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(xmlExpression);
+
+    assertThat(findings(drd)).doesNotContainKey("le");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
       strings = {
         "[0..limit]",
         "[limit..10]",
@@ -794,6 +820,35 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """
                 .formatted(xmlWhitespace);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      ints = {
+        0x0009, 0x000A, 0x000D, 0x0020, 0x0085, 0x00A0, 0x1680, 0x180E, 0x2000, 0x2001,
+        0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B,
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF
+      })
+  void shouldKeepTaskWhenOpenLeftRangeUsesFeelWhitespaceBeforeDelimiter(int codePoint) {
+    String whitespace = new String(Character.toChars(codePoint));
+    String xmlWhitespace = codePoint == 0x000D ? "&#xD;" : whitespace;
+    String expression = "count(contextItems[0 in" + whitespace + "]limit..10[])";
+    String xmlExpression = "count(contextItems[0 in" + xmlWhitespace + "]limit..10[])";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(xmlExpression);
 
     Conversion conversion = convert(drd);
 

@@ -63,6 +63,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static final String FEEL_WHITESPACE_CLASS =
       "[\\x{9}-\\x{D}\\x{20}\\x{85}\\x{A0}\\x{1680}\\x{180E}\\x{2000}-\\x{200B}"
           + "\\x{2028}-\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]";
+  private static final Pattern FEEL_WHITESPACE = Pattern.compile(FEEL_WHITESPACE_CLASS);
   private static final Pattern RANGE_FILTER_PREDICATE_OPERATOR =
       Pattern.compile(
           "(?<![\\p{javaJavaIdentifierPart}?])(?:and|or|in|between|instance|of|not|if|then|else|"
@@ -496,7 +497,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
 
   private static boolean expectsOperandBefore(String expression, int position) {
     int end = position;
-    while (end > 0 && Character.isWhitespace(expression.charAt(end - 1))) {
+    while (end > 0 && isFeelWhitespace(expression.charAt(end - 1))) {
       end--;
     }
     if (end == 0) {
@@ -515,6 +516,10 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
           true;
       default -> false;
     };
+  }
+
+  private static boolean isFeelWhitespace(char character) {
+    return FEEL_WHITESPACE.matcher(Character.toString(character)).matches();
   }
 
   private static boolean containsTopLevelRange(String expression) {
@@ -1070,7 +1075,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    */
   private static boolean isPathSegment(String expression, int start) {
     int i = start - 1;
-    while (i >= 0 && Character.isWhitespace(expression.charAt(i))) {
+    while (i >= 0 && isFeelWhitespace(expression.charAt(i))) {
       i--;
     }
     return i >= 0 && expression.charAt(i) == '.' && (i == 0 || expression.charAt(i - 1) != '.');
