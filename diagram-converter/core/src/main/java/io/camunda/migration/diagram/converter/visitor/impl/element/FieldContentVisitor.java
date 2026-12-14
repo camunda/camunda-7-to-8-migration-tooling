@@ -99,7 +99,8 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     String name = field.getAttribute("name");
     return name != null
         && !name.isBlank()
-        && (field.hasAttribute("stringValue") || hasNestedStringValue(field));
+        && ((field.hasAttribute("stringValue") && !field.getAttribute("stringValue").isEmpty())
+            || hasNestedStringValue(field));
   }
 
   static String getStaticListenerFieldValue(DomElement field) {
@@ -113,7 +114,8 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     List<DomElement> children = field.getChildElements();
     return children.size() == 1
         && "string".equals(children.get(0).getLocalName())
-        && NamespaceUri.CAMUNDA.equals(children.get(0).getNamespaceURI());
+        && NamespaceUri.CAMUNDA.equals(children.get(0).getNamespaceURI())
+        && !children.get(0).getTextContent().isEmpty();
   }
 
   private static DomElement findField(DomElement element) {
