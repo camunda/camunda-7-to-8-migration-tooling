@@ -185,6 +185,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     if (decision == null) {
       return;
     }
+    // A user-provided expression mapping replaces the whole expression; its references are taken
+    // as written
+    if (ExpressionTransformer.mappedExpression(context, element.getTextContent()) != null) {
+      return;
+    }
     Resolution resolution = resolution(decision.getParentElement());
     String decisionId = decision.getAttribute("id");
     Map<String, Map<String, Set<String>>> visible = resolution.visibleOutputs(decisionId);

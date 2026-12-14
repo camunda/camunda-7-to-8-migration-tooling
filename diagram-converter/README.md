@@ -29,7 +29,9 @@ diagram:
 1. **Export the expressions.** Download them with **Download expressions** in the web
    application, request `application/vnd.camunda.expressions+json` from `POST /check`, or run the
    CLI with `--expressions --check`. The `expressions.json` file lists every expression found in
-   the diagrams once, even if several elements or diagrams use it:
+   the diagrams once, even if several elements or diagrams use it. BPMN expressions are values
+   with a `${...}` or `#{...}` wrapper. In DMN, the export also includes the text of input
+   expressions and literal expressions, which need no wrapper:
 
    ```json
    [
@@ -51,7 +53,6 @@ diagram:
      }
    ]
    ```
-
 2. **Translate the expressions.** Fill in each `camunda8Expression` that is `null`, and correct
    any automatic transformation you want to change. You can translate manually or with AI, for
    example with the [FEEL Copilot](https://feel-copilot.camunda.com/).
@@ -68,14 +69,18 @@ Mapping rules:
 
 - The mapped value is used verbatim. Start FEEL expressions for BPMN attributes with `=`, as in
   the exported file. In DMN, a leading `=` is removed, so an expression used in both BPMN and DMN
-  needs only one mapping.
+  needs only one mapping. The exported `camunda8Expression` of a DMN expression has this leading
+  `=` as well.
+- A mapped DMN expression is used as written. The converter does not rewrite its references to
+  the outputs of required decisions and does not add decision requirements for it.
 - Entries without a `camunda8Expression` are ignored, so you can feed back a partially translated
   file.
 - Only `camunda7Expression` and `camunda8Expression` are read. `status` and `locations` are
   informational. Instead of the exported list, you can also provide a JSON object that maps each
   Camunda 7 expression to its Camunda 8 expression, for example
   `{"${groupService.groupsOf(owner)}": "=groupsByOwner[owner]"}`.
-- Mapping the same Camunda 7 expression to different Camunda 8 expressions is rejected.
+- Mapping the same Camunda 7 expression to different Camunda 8 expressions is rejected,
+  including duplicate keys in the JSON object form.
 - Job types derived from delegate expressions are not part of the export and are not replaced.
 
 ## Documentation

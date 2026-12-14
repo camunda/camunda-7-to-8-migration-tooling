@@ -7,6 +7,7 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import java.util.Map;
 
 public class DefaultConverterProperties implements ConverterProperties {
@@ -156,7 +157,15 @@ public class DefaultConverterProperties implements ConverterProperties {
     return expressionMappings == null ? Map.of() : expressionMappings;
   }
 
+  /**
+   * Sets the mappings from Camunda 7 expressions to Camunda 8 expressions. Keys are matched
+   * ignoring surrounding whitespace.
+   *
+   * @throws IllegalArgumentException if two keys differ only in surrounding whitespace but map to
+   *     different Camunda 8 expressions
+   */
   public void setExpressionMappings(Map<String, String> expressionMappings) {
-    this.expressionMappings = expressionMappings;
+    this.expressionMappings =
+        expressionMappings == null ? null : ExpressionMappings.normalizeKeys(expressionMappings);
   }
 }

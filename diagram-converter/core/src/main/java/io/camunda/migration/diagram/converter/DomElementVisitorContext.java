@@ -89,8 +89,10 @@ public interface DomElementVisitorContext {
    * of the expression list.
    *
    * @param transformation the transformation that was applied to the expression
+   * @param camunda8Expression the Camunda 8 expression to export, in its BPMN form
    */
-  default void addExpression(ExpressionTransformationResult transformation) {}
+  default void addExpression(
+      ExpressionTransformationResult transformation, String camunda8Expression) {}
 
   class DefaultDomElementVisitorContext implements DomElementVisitorContext {
     private final DomElement element;
@@ -162,9 +164,13 @@ public interface DomElementVisitorContext {
     }
 
     @Override
-    public void addExpression(ExpressionTransformationResult transformation) {
+    public void addExpression(
+        ExpressionTransformationResult transformation, String camunda8Expression) {
       result.addExpression(
-          new ExpressionUsage(findBpmnElementCheckResult(element).getElementId(), transformation));
+          new ExpressionUsage(
+              findBpmnElementCheckResult(element).getElementId(),
+              transformation,
+              camunda8Expression));
     }
 
     private void references(DomElement element, String referencedElementId) {

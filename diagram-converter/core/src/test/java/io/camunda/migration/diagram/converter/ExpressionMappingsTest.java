@@ -10,6 +10,7 @@ package io.camunda.migration.diagram.converter;
 import static org.assertj.core.api.Assertions.*;
 
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMessage;
+import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
 import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.expression.ExpressionMappings.ExpressionLocation;
 import io.camunda.migration.diagram.converter.expression.ExpressionMappings.ExpressionMapping;
@@ -55,6 +56,17 @@ public class ExpressionMappingsTest {
           <bpmn:sequenceFlow id="toFixed" sourceRef="gateway" targetRef="fixed" />
         </bpmn:process>
       </bpmn:definitions>
+      """;
+
+  private static final String OWNER_DRD =
+      """
+      <decision id="Owner" name="Owner">
+        <decisionTable id="table" hitPolicy="FIRST">
+          <input id="input"><inputExpression id="expression" typeRef="string"><text>${owner}</text></inputExpression></input>
+          <output id="output" name="approved" typeRef="boolean"/>
+          <rule id="rule"><inputEntry id="entry"><text>-</text></inputEntry><outputEntry id="out"><text>true</text></outputEntry></rule>
+        </decisionTable>
+      </decision>
       """;
 
   @Test
@@ -174,6 +186,155 @@ public class ExpressionMappingsTest {
     CONVERTER.printXml(dmn.getDocument(), true, writer);
     String xml = writer.toString();
     assertThat(xml).contains("<text>bla.bla &gt; 1</text>").doesNotContain("${blablabla}</text>");
+  }
+
+  @Test
+  void shouldExportBpmnFormForExpressionsSharedWithDmnInAnyOrder() {
+    for (Map<String, String> mappings :
+        List.of(Map.<String, String>of(), Map.of("${owner}", "=x"))) {
+      DiagramCheckResult bpmn = check(mappings);
+      DiagramCheckResult dmn = checkDmn(OWNER_DRD, mappings);
+      String expected = mappings.isEmpty() ? "=owner" : "=x";
+
+      for (List<DiagramCheckResult> results : List.of(List.of(dmn, bpmn), List.of(bpmn, dmn))) {
+        assertThat(ExpressionMappings.collect(results))
+            .filteredOn(mapping -> mapping.camunda7Expression().equals("${owner}"))
+            .singleElement()
+            .satisfies(mapping -> {
+              assertThat(mapping.camunda8Expression()).isEqualTo(expected);
+              assertThat(mapping.locations())
+                  .extracting(ExpressionLocation::filename)
+                  .containsOnly("process.bpmn", "owner.dmn");
+            });
+      }
+    }
+  }
+
+  @Test
+  void shouldKeepBpmnVariableReferenceWhenFeedingBackExportStartedWithDmn() throws IOException {
+    StringWriter writer = new StringWriter();
+    CONVERTER.writeExpressionsFile(List.of(checkDmn(OWNER_DRD, Map.of()), check(Map.of())), writer);
+    Map<String, String> mappings = ExpressionMappings.read(new StringReader(writer.toString()));
+
+    BpmnModelInstance model = model();
+    CONVERTER.check("process.bpmn", model, properties(mappings));
+    DmnModelInstance dmn = dmnModel(OWNER_DRD);
+    CONVERTER.check("owner.dmn", dmn, properties(mappings));
+
+    assertThat(Bpmn.convertToString(model))
+        .contains("assignee=\"=owner\"")
+        .doesNotContain("assignee=\"owner\"");
+    assertThat(dmnXml(dmn)).contains("<text>owner</text>");
+  }
+
+  @Test
+  void shouldExportAndMapDmnExpressionsWithoutWrapper() {
+    DmnModelInstance dmn =
+        Dmn.readModelFromStream(getClass().getClassLoader().getResourceAsStream("first.dmn"));
+
+    assertThat(
+            ExpressionMappings.collect(
+                List.of(CONVERTER.check("first.dmn", dmn, properties(Map.of())))))
+        .filteredOn(mapping -> mapping.camunda7Expression().equals("xyz"))
+        .singleElement()
+        .satisfies(mapping -> {
+          assertThat(mapping.camunda8Expression()).isEqualTo("=xyz");
+          assertThat(mapping.locations())
+              .extracting(ExpressionLocation::elementId)
+              .containsExactly("InputExpression_1");
+        });
+
+    DmnModelInstance mapped =
+        Dmn.readModelFromStream(getClass().getClassLoader().getResourceAsStream("first.dmn"));
+    CONVERTER.convert(mapped, properties(Map.of("xyz", "=upper case(xyz)")));
+    assertThat(dmnXml(mapped)).contains("<text>upper case(xyz)</text>");
+  }
+
+  @Test
+  void shouldNotRewriteRequiredDecisionReferencesInMappedDmnExpressions() {
+    String drd =
+        """
+        <decision id="Base" name="Base">
+          <decisionTable id="t1" hitPolicy="FIRST">
+            <input id="i1"><inputExpression id="e1" typeRef="string"><text>code</text></inputExpression></input>
+            <output id="o1" name="limit" typeRef="double"/>
+            <output id="o2" name="limitId" typeRef="string"/>
+            <rule id="r1"><inputEntry id="a"><text>"A"</text></inputEntry><outputEntry id="b"><text>0.5</text></outputEntry><outputEntry id="c"><text>"L1"</text></outputEntry></rule>
+          </decisionTable>
+        </decision>
+        <decision id="Top" name="Top">
+          <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+          <decisionTable id="t2" hitPolicy="FIRST">
+            <input id="i2"><inputExpression id="e2" typeRef="double"><text>${limit}</text></inputExpression></input>
+            <input id="i3"><inputExpression id="e3" typeRef="double"><text>limit</text></inputExpression></input>
+            <output id="o3" name="result" typeRef="double"/>
+            <rule id="r2"><inputEntry id="d"><text>-</text></inputEntry><inputEntry id="f"><text>-</text></inputEntry><outputEntry id="g"><text>1</text></outputEntry></rule>
+          </decisionTable>
+        </decision>
+        """;
+    DmnModelInstance dmn = dmnModel(drd);
+
+    DiagramCheckResult result =
+        CONVERTER.check(
+            "limits.dmn", dmn, properties(Map.of("${limit}", "=for limit in [1, 2] return limit")));
+
+    String xml = dmnXml(dmn);
+    assertThat(xml)
+        .contains("<text>for limit in [1, 2] return limit</text>")
+        .doesNotContain("Base.limit in")
+        // an expression without a mapping is still rewritten
+        .contains("<text>Base.limit</text>");
+    assertThat(result.getResults())
+        .flatExtracting(ElementCheckResult::getMessages)
+        .extracting(ElementCheckMessage::getMessage)
+        .noneMatch(message -> message.startsWith("Expression '${limit}'"));
+  }
+
+  @Test
+  void shouldNormalizeProgrammaticMappingKeys() {
+    BpmnModelInstance model = model();
+    CONVERTER.check("process.bpmn", model, properties(Map.of(" ${owner} ", "=approver")));
+
+    assertThat(Bpmn.convertToString(model)).contains("assignee=\"=approver\"");
+    assertThatThrownBy(() ->
+            new DefaultConverterProperties()
+                .setExpressionMappings(Map.of("${owner}", "=a", " ${owner}", "=b")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Conflicting");
+  }
+
+  @Test
+  void shouldRejectDuplicateKeysInJsonObject() {
+    assertThatThrownBy(() ->
+            ExpressionMappings.read(
+                new StringReader(
+                    """
+                    {"${owner}": "=first", "${owner}": "=second"}
+                    """)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Duplicate field");
+  }
+
+  private static DiagramCheckResult checkDmn(String decisions, Map<String, String> mappings) {
+    return CONVERTER.check("owner.dmn", dmnModel(decisions), properties(mappings));
+  }
+
+  private static DmnModelInstance dmnModel(String decisions) {
+    String xml =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="drd" name="DRD" namespace="http://camunda.org/schema/1.0/dmn">
+        %s
+        </definitions>
+        """
+            .formatted(decisions);
+    return Dmn.readModelFromStream(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  private static String dmnXml(DmnModelInstance dmn) {
+    StringWriter writer = new StringWriter();
+    CONVERTER.printXml(dmn.getDocument(), true, writer);
+    return writer.toString();
   }
 
   private static DiagramCheckResult check(Map<String, String> mappings) {

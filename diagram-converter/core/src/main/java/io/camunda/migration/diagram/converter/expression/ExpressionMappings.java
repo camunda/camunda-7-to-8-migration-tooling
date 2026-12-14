@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.expression;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -35,7 +36,9 @@ import java.util.Objects;
  */
 public final class ExpressionMappings {
   private static final ObjectMapper OBJECT_MAPPER =
-      new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+      new ObjectMapper()
+          .enable(SerializationFeature.INDENT_OUTPUT)
+          .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
   private ExpressionMappings() {}
 
@@ -47,6 +50,20 @@ public final class ExpressionMappings {
   /** The key under which an expression is exported and looked up in the mappings. */
   public static String normalize(String expression) {
     return expression.strip();
+  }
+
+  /**
+   * Normalizes the keys of the given mappings like {@link #read(Reader)} does.
+   *
+   * @throws IllegalArgumentException if two keys normalize to the same expression but map to
+   *     different Camunda 8 expressions
+   */
+  public static Map<String, String> normalizeKeys(Map<String, String> mappings) {
+    Map<String, String> normalized = new LinkedHashMap<>();
+    if (mappings != null) {
+      mappings.forEach((key, value) -> putNormalized(normalized, key, value));
+    }
+    return normalized;
   }
 
   /**
@@ -64,7 +81,7 @@ public final class ExpressionMappings {
                 expression ->
                     new ExpressionMapping(
                         expression,
-                        camunda8Expression(transformation),
+                        usage.camunda8Expression(),
                         status(transformation),
                         new ArrayList<>()));
         ExpressionLocation location =
@@ -93,7 +110,8 @@ public final class ExpressionMappings {
     try {
       root = OBJECT_MAPPER.readTree(reader);
     } catch (IOException e) {
-      throw new IllegalArgumentException("Expression mappings are not valid JSON", e);
+      throw new IllegalArgumentException(
+          "Expression mappings are not valid JSON: " + e.getMessage(), e);
     }
     Map<String, String> mappings = new LinkedHashMap<>();
     if (root != null && root.isArray()) {
@@ -136,24 +154,42 @@ public final class ExpressionMappings {
     if (camunda8Expression.asText().isBlank()) {
       return;
     }
-    String key = normalize(camunda7Expression.asText());
-    String previous = mappings.putIfAbsent(key, camunda8Expression.asText());
-    if (previous != null && !previous.equals(camunda8Expression.asText())) {
+    putNormalized(mappings, camunda7Expression.asText(), camunda8Expression.asText());
+  }
+
+  private static void putNormalized(
+      Map<String, String> mappings, String camunda7Expression, String camunda8Expression) {
+    if (camunda7Expression == null || camunda7Expression.isBlank()) {
+      throw new IllegalArgumentException(
+          "Each expression mapping requires a non-blank 'camunda7Expression'");
+    }
+    if (camunda8Expression == null || camunda8Expression.isBlank()) {
+      return;
+    }
+    String key = normalize(camunda7Expression);
+    String previous = mappings.putIfAbsent(key, camunda8Expression);
+    if (previous != null && !previous.equals(camunda8Expression)) {
       throw new IllegalArgumentException(
           "Conflicting expression mappings for '"
               + key
               + "': '"
               + previous
               + "' and '"
-              + camunda8Expression.asText()
+              + camunda8Expression
               + "'");
     }
   }
 
-  private static String camunda8Expression(ExpressionTransformationResult transformation) {
-    return status(transformation) == ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED
-        ? null
-        : transformation.result();
+  /**
+   * The value to export for an expression usage. Exported values use the BPMN form with a leading
+   * {@code =}; when the value is applied to DMN, the leading {@code =} is removed again.
+   */
+  static String camunda8Expression(ExpressionTransformationResult transformation, boolean dmn) {
+    if (status(transformation) == ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED
+        || transformation.result() == null) {
+      return null;
+    }
+    return dmn ? "=" + transformation.result() : transformation.result();
   }
 
   private static ExpressionMappingStatus status(ExpressionTransformationResult transformation) {

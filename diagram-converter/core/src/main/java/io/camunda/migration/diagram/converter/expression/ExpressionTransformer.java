@@ -7,6 +7,7 @@
  */
 package io.camunda.migration.diagram.converter.expression;
 
+import static io.camunda.migration.diagram.converter.NamespaceUri.DMN;
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
@@ -18,11 +19,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.camunda.bpm.model.xml.instance.DomElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ExpressionTransformer {
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
+  private static final Set<String> DMN_EXPRESSION_ELEMENTS =
+      Set.of("inputExpression", "literalExpression");
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
@@ -148,34 +152,64 @@ public class ExpressionTransformer {
     return applyMapping(visitorContext, transformToFeelDmn(context, juelExpression), true);
   }
 
+  /**
+   * The Camunda 8 expression that a user-provided expression mapping defines for the expression on
+   * the currently visited element, or {@code null} if no mapping applies.
+   */
+  public static String mappedExpression(
+      final DomElementVisitorContext visitorContext, final String juelExpression) {
+    if (!isMappable(visitorContext, juelExpression)) {
+      return null;
+    }
+    return visitorContext
+        .getProperties()
+        .getExpressionMappings()
+        .get(ExpressionMappings.normalize(juelExpression));
+  }
+
+  /**
+   * BPMN expressions are recognized by their {@code ${...}} or {@code #{...}} wrapper. DMN input
+   * expressions and literal expressions are expressions without a wrapper, so they are recognized
+   * by their element.
+   */
+  private static boolean isMappable(DomElementVisitorContext visitorContext, String expression) {
+    if (expression == null || expression.isBlank()) {
+      return false;
+    }
+    if (ExpressionMappings.isExpression(expression)) {
+      return true;
+    }
+    DomElement element = visitorContext.getElement();
+    DomElement parent = element == null ? null : element.getParentElement();
+    return parent != null
+        && Arrays.asList(DMN).contains(parent.getNamespaceURI())
+        && DMN_EXPRESSION_ELEMENTS.contains(parent.getLocalName());
+  }
+
   private static ExpressionTransformationResult applyMapping(
       DomElementVisitorContext visitorContext,
       ExpressionTransformationResult transformation,
       boolean dmn) {
-    if (transformation == null
-        || !ExpressionMappings.isExpression(transformation.juelExpression())) {
+    if (transformation == null || !isMappable(visitorContext, transformation.juelExpression())) {
       return transformation;
     }
-    String mappedExpression =
-        visitorContext
-            .getProperties()
-            .getExpressionMappings()
-            .get(ExpressionMappings.normalize(transformation.juelExpression()));
-    // DMN FEEL has no leading '=', so an expression shared with BPMN can use the same mapping
-    if (dmn && mappedExpression != null && mappedExpression.startsWith("=")) {
-      mappedExpression = mappedExpression.substring(1);
+    String mapping = mappedExpression(visitorContext, transformation.juelExpression());
+    if (mapping == null) {
+      visitorContext.addExpression(
+          transformation, ExpressionMappings.camunda8Expression(transformation, dmn));
+      return transformation;
     }
+    // DMN FEEL has no leading '=', so an expression shared with BPMN can use the same mapping
+    String mappedExpression = dmn && mapping.startsWith("=") ? mapping.substring(1) : mapping;
     ExpressionTransformationResult result =
-        mappedExpression == null
-            ? transformation
-            : new ExpressionTransformationResult(
-                transformation.context(),
-                transformation.juelExpression(),
-                mappedExpression,
-                false,
-                false,
-                true);
-    visitorContext.addExpression(result);
+        new ExpressionTransformationResult(
+            transformation.context(),
+            transformation.juelExpression(),
+            mappedExpression,
+            false,
+            false,
+            true);
+    visitorContext.addExpression(result, mapping);
     return result;
   }
 
