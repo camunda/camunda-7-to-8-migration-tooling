@@ -1571,6 +1571,59 @@ describe("advanced options", () => {
     });
   });
 
+  it("sends uploaded expression mappings and downloads the expression list", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content:
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Advanced options" }));
+    const mappings = new File(
+      ['{"${owner}": "=owner"}'],
+      "mappings.json",
+      { type: "application/json" }
+    );
+    fireEvent.change(screen.getByLabelText("Expression mappings (JSON)"), {
+      target: { files: [mappings] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    await waitFor(() => {
+      const checkCall = fetchMock.mock.calls.find(([url]) => url.endsWith("/check"));
+      const convertCall = fetchMock.mock.calls.find(([url]) => url.endsWith("/convert"));
+      expect(checkCall[1].body.get("expressionMappings")).toBe(mappings);
+      expect(convertCall[1].body.get("expressionMappings")).toBe(mappings);
+    });
+
+    const expressionsButton = await screen.findByRole("button", {
+      name: "Download expressions",
+    });
+    await waitFor(() => expect(expressionsButton.disabled).toBe(false));
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        json: vi.fn().mockResolvedValue({ errorCode: "UNKNOWN_ERROR" }),
+      })
+    );
+    fireEvent.click(expressionsButton);
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => url.endsWith("/check"));
+      expect(call).toBeTruthy();
+      expect(call[1].headers.Accept).toBe("application/vnd.camunda.expressions+json");
+      expect(call[1].body.get("expressionMappings")).toBe(mappings);
+    });
+  });
+
   it("explains why the execution listener job type field is disabled and how to enable it", () => {
     renderConfigureStep();
 

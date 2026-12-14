@@ -41,7 +41,7 @@ public class ErrorVisitor extends AbstractEventReferenceVisitor {
       return;
     }
     ExpressionTransformationResult expressionTransformationResult =
-        ExpressionTransformer.transformToFeel("Error", errorCode);
+        ExpressionTransformer.transformToFeel(context, "Error", errorCode);
     if (expressionTransformationResult.isExpressionValue()) {
       context.addMessage(MessageFactory.errorCodeNoExpression());
     }

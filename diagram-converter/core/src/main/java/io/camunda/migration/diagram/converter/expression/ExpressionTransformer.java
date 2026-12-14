@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -123,6 +124,59 @@ public class ExpressionTransformer {
     }
     return new ExpressionTransformationResult(
         context, juelExpression, transform, hasMethodInvocation, hasExecutionOnly);
+  }
+
+  /**
+   * Transforms the expression to FEEL like {@link #transformToFeel(String, String)}, but prefers a
+   * matching user-provided expression mapping and registers the expression in the check result.
+   */
+  public static ExpressionTransformationResult transformToFeel(
+      final DomElementVisitorContext visitorContext,
+      final String context,
+      final String juelExpression) {
+    return applyMapping(visitorContext, transformToFeel(context, juelExpression), false);
+  }
+
+  /**
+   * Transforms the expression to FEEL like {@link #transformToFeelDmn(String, String)}, but prefers
+   * a matching user-provided expression mapping and registers the expression in the check result.
+   */
+  public static ExpressionTransformationResult transformToFeelDmn(
+      final DomElementVisitorContext visitorContext,
+      final String context,
+      final String juelExpression) {
+    return applyMapping(visitorContext, transformToFeelDmn(context, juelExpression), true);
+  }
+
+  private static ExpressionTransformationResult applyMapping(
+      DomElementVisitorContext visitorContext,
+      ExpressionTransformationResult transformation,
+      boolean dmn) {
+    if (transformation == null
+        || !ExpressionMappings.isExpression(transformation.juelExpression())) {
+      return transformation;
+    }
+    String mappedExpression =
+        visitorContext
+            .getProperties()
+            .getExpressionMappings()
+            .get(ExpressionMappings.normalize(transformation.juelExpression()));
+    // DMN FEEL has no leading '=', so an expression shared with BPMN can use the same mapping
+    if (dmn && mappedExpression != null && mappedExpression.startsWith("=")) {
+      mappedExpression = mappedExpression.substring(1);
+    }
+    ExpressionTransformationResult result =
+        mappedExpression == null
+            ? transformation
+            : new ExpressionTransformationResult(
+                transformation.context(),
+                transformation.juelExpression(),
+                mappedExpression,
+                false,
+                false,
+                true);
+    visitorContext.addExpression(result);
+    return result;
   }
 
   private static String capitalize(String name) {

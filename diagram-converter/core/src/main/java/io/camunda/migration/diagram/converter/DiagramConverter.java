@@ -24,6 +24,7 @@ import io.camunda.migration.diagram.converter.DomElementVisitorContext.DefaultDo
 import io.camunda.migration.diagram.converter.conversion.Conversion;
 import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.visitor.AbstractDecisionElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractFilteringVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractProcessElementVisitor;
@@ -389,6 +390,18 @@ public class DiagramConverter {
       OBJECT_MAPPER.writeValue(writer, createLineItemDTOList(results));
     } catch (IOException e) {
       throw new RuntimeException("Error while writing json file", e);
+    }
+  }
+
+  /**
+   * Writes all Camunda 7 expressions of the given results, without duplicates, together with their
+   * Camunda 8 counterparts. The file can be edited and passed back as expression mappings.
+   */
+  public void writeExpressionsFile(List<DiagramCheckResult> results, Writer writer) {
+    try {
+      ExpressionMappings.write(ExpressionMappings.collect(results), writer);
+    } catch (IOException e) {
+      throw new RuntimeException("Error while writing expressions file", e);
     }
   }
 

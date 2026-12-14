@@ -25,6 +25,11 @@ The engine mode supports optional Basic authentication with `--username` and `--
 Use `--documentation` to append all findings to BPMN element documentation, or
 `--only-task-and-warning` to append only TASK and WARNING findings.
 
+Use `--expressions` to write all expressions found in the diagrams, without duplicates, to
+`expressions.json` in the target directory. After translating the missing expressions, pass the
+file back with `--expression-mappings <file>` to replace the matching expressions during
+conversion. See [Expression mappings](../README.md#expression-mappings).
+
 > **Security note:** passing `--password` on the command line can expose the secret in shell history and OS process listings. Use a trusted environment and consider temporary or dedicated credentials.
 
 ## Shell Completion

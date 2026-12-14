@@ -39,7 +39,7 @@ public class EscalationVisitor extends AbstractEventReferenceVisitor {
     String escalationCode = context.getElement().getAttribute(BPMN, "escalationCode");
     if (escalationCode != null) {
       ExpressionTransformationResult expressionTransformationResult =
-          ExpressionTransformer.transformToFeel("Escalation", escalationCode);
+          ExpressionTransformer.transformToFeel(context, "Escalation", escalationCode);
       context.addConversion(
           EscalationConvertible.class,
           c -> c.setEscalationCode(expressionTransformationResult.result()));

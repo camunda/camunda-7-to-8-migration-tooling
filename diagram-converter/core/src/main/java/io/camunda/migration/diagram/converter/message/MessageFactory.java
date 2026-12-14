@@ -713,6 +713,16 @@ public class MessageFactory {
         link);
   }
 
+  public static Message expressionMapped(
+      String context, String juelExpression, String feelExpression) {
+    return INSTANCE.composeMessage(
+        "expression-mapped",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build());
+  }
+
   public static Message onlyFeelSupported() {
     return INSTANCE.staticMessage("only-feel-supported");
   }

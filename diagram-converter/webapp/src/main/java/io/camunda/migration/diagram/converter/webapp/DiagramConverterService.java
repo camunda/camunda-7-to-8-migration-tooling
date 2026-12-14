@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.util.List;
+import java.util.Map;
 import org.camunda.bpm.model.xml.ModelInstance;
 import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,8 +40,10 @@ public class DiagramConverterService {
       Boolean keepJobTypeBlank,
       Boolean alwaysUseDefaultJobType,
       Boolean addDataMigrationExecutionListener,
-      String dataMigrationExecutionListenerJobType) {
+      String dataMigrationExecutionListenerJobType,
+      Map<String, String> expressionMappings) {
     DefaultConverterProperties adaptedProperties = new DefaultConverterProperties();
+    adaptedProperties.setExpressionMappings(expressionMappings);
     adaptedProperties.setDefaultJobType(defaultJobType);
     adaptedProperties.setPlatformVersion(platformVersion);
     adaptedProperties.setKeepJobTypeBlank(keepJobTypeBlank);
@@ -64,8 +67,10 @@ public class DiagramConverterService {
       Boolean keepJobTypeBlank,
       Boolean alwaysUseDefaultJobType,
       Boolean addDataMigrationExecutionListener,
-      String dataMigrationExecutionListenerJobType) {
+      String dataMigrationExecutionListenerJobType,
+      Map<String, String> expressionMappings) {
     DefaultConverterProperties adaptedProperties = new DefaultConverterProperties();
+    adaptedProperties.setExpressionMappings(expressionMappings);
     adaptedProperties.setDefaultJobType(defaultJobType);
     adaptedProperties.setPlatformVersion(platformVersion);
     adaptedProperties.setKeepJobTypeBlank(keepJobTypeBlank);
@@ -88,6 +93,10 @@ public class DiagramConverterService {
 
   public void writeCsvFile(List<DiagramCheckResult> results, Writer writer) {
     diagramConverter.writeCsvFile(results, writer);
+  }
+
+  public void writeExpressionsFile(List<DiagramCheckResult> results, Writer writer) {
+    diagramConverter.writeExpressionsFile(results, writer);
   }
 
   public void writeJsonFile(List<DiagramCheckResult> results, Writer writer) {

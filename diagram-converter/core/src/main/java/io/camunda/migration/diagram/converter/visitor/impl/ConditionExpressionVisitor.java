@@ -98,7 +98,7 @@ public class ConditionExpressionVisitor extends AbstractBpmnElementVisitor {
   private void handleJuelExpression(DomElementVisitorContext context) {
     String expression = context.getElement().getTextContent();
     ExpressionTransformationResult transformationResult =
-        ExpressionTransformer.transformToFeel("Condition expression", expression);
+        ExpressionTransformer.transformToFeel(context, "Condition expression", expression);
     context.addConversion(
         SequenceFlowConvertible.class,
         conversion -> conversion.setConditionExpression(transformationResult.result()));

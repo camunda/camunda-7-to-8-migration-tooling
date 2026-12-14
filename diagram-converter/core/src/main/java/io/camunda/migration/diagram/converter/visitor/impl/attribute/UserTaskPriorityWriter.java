@@ -35,7 +35,7 @@ final class UserTaskPriorityWriter {
     }
 
     ExpressionTransformationResult priority =
-        ExpressionTransformer.transformToFeel("User task priority", attribute);
+        ExpressionTransformer.transformToFeel(context, "User task priority", attribute);
     if (isInvalidLiteral(priority)) {
       return MessageFactory.priorityInvalid(context.getElement().getLocalName(), attribute);
     }

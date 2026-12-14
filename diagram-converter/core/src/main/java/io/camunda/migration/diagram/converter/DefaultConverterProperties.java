@@ -7,6 +7,8 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import java.util.Map;
+
 public class DefaultConverterProperties implements ConverterProperties {
   private String scriptHeader;
   private String resultVariableHeader;
@@ -23,6 +25,7 @@ public class DefaultConverterProperties implements ConverterProperties {
   private Boolean appendDocumentation;
   private Boolean appendDocumentationOnlyTaskAndWarning;
   private Boolean appendElements;
+  private Map<String, String> expressionMappings;
 
   @Override
   public Boolean getAppendDocumentation() {
@@ -146,5 +149,14 @@ public class DefaultConverterProperties implements ConverterProperties {
   public void setDataMigrationExecutionListenerJobType(
       String dataMigrationExecutionListenerJobType) {
     this.dataMigrationExecutionListenerJobType = dataMigrationExecutionListenerJobType;
+  }
+
+  @Override
+  public Map<String, String> getExpressionMappings() {
+    return expressionMappings == null ? Map.of() : expressionMappings;
+  }
+
+  public void setExpressionMappings(Map<String, String> expressionMappings) {
+    this.expressionMappings = expressionMappings;
   }
 }

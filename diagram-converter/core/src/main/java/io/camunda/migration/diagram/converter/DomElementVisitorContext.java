@@ -11,6 +11,8 @@ import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMes
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionUsage;
 import io.camunda.migration.diagram.converter.message.EmptyMessage;
 import io.camunda.migration.diagram.converter.message.Message;
 import java.util.ArrayList;
@@ -82,6 +84,14 @@ public interface DomElementVisitorContext {
    */
   void references(String referencedElementId);
 
+  /**
+   * Registers an expression found on the currently handled element, so it can be exported as part
+   * of the expression list.
+   *
+   * @param transformation the transformation that was applied to the expression
+   */
+  default void addExpression(ExpressionTransformationResult transformation) {}
+
   class DefaultDomElementVisitorContext implements DomElementVisitorContext {
     private final DomElement element;
     private final DiagramCheckContext context;
@@ -149,6 +159,12 @@ public interface DomElementVisitorContext {
     @Override
     public void references(String referencedElementId) {
       references(element, referencedElementId);
+    }
+
+    @Override
+    public void addExpression(ExpressionTransformationResult transformation) {
+      result.addExpression(
+          new ExpressionUsage(findBpmnElementCheckResult(element).getElementId(), transformation));
     }
 
     private void references(DomElement element, String referencedElementId) {

@@ -124,8 +124,7 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
       return MessageFactory.inOutBusinessKeyNotSupported(context.getElement().getLocalName());
     } else {
       String target = element.getAttribute("target");
-      ExpressionTransformationResult transformationResult =
-          createResult(context.getElement(), target);
+      ExpressionTransformationResult transformationResult = createResult(context, target);
       context.addConversion(
           AbstractDataMapperConvertible.class,
           conversion ->
@@ -137,7 +136,9 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
     }
   }
 
-  private ExpressionTransformationResult createResult(DomElement element, String target) {
+  private ExpressionTransformationResult createResult(
+      DomElementVisitorContext visitorContext, String target) {
+    DomElement element = visitorContext.getElement();
     String context = localName() + ", Parameter: '" + target + "'";
     String source = element.getAttribute("source");
     String sourceExpression = element.getAttribute("sourceExpression");
@@ -147,7 +148,7 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
       }
       return new ExpressionTransformationResult(context, source, "=" + source, false, false);
     } else if (sourceExpression != null) {
-      return ExpressionTransformer.transformToFeel(context, sourceExpression);
+      return ExpressionTransformer.transformToFeel(visitorContext, context, sourceExpression);
     } else {
       throw new IllegalStateException("Must have one of: 'source', 'sourceExpression'");
     }

@@ -7,12 +7,15 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionUsage;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.ref.WeakReference;
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +25,7 @@ import java.util.WeakHashMap;
 public class DiagramCheckResult {
   private List<ElementCheckResult> results = new ArrayList<>();
   private List<VisitorErrorGroup> errors = new ArrayList<>();
+  private final List<ExpressionUsage> expressions = new ArrayList<>();
   private String filename;
   private String converterVersion;
 
@@ -68,6 +72,18 @@ public class DiagramCheckResult {
 
   public void setErrors(List<VisitorErrorGroup> errors) {
     this.errors = new ArrayList<>(errors);
+  }
+
+  /** Expressions found while visiting the diagram, in visiting order. */
+  @JsonIgnore
+  public List<ExpressionUsage> getExpressions() {
+    return Collections.unmodifiableList(expressions);
+  }
+
+  void addExpression(ExpressionUsage usage) {
+    if (!expressions.contains(usage)) {
+      expressions.add(usage);
+    }
   }
 
   void addVisitorError(VisitorException visitorException) {
