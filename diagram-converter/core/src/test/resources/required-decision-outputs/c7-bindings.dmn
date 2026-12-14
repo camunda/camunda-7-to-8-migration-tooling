@@ -142,4 +142,10 @@
     <informationRequirement id="Filter_Report_Req"><requiredDecision href="#Filter_Source"/></informationRequirement>
     <literalExpression id="Filter_Report_Expr"><text>count(items[item > 0])</text></literalExpression>
   </decision>
+  <!-- A field on the current list element shadows the required-decision output in a filter -->
+  <decision id="Context_Filter_Report" name="Context filter report">
+    <variable id="Context_Filter_Report_Var" name="Context_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Context_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Context_Filter_Report_Expr"><text>count(contextItems[limit > 0])</text></literalExpression>
+  </decision>
 </definitions>

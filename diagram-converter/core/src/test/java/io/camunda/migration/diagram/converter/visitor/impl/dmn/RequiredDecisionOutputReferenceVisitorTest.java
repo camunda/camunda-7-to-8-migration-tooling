@@ -754,6 +754,42 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("items[item > 0]");
   }
 
+  @Test
+  void shouldKeepTaskWhenFilterUsesImplicitItemAfterUnicodeListName() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>数据[item > 0]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("数据[item > 0]");
+  }
+
+  @Test
+  void shouldKeepTaskWhenFilterReferenceMayResolveToItemContextField() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[limit > 0]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("items[limit > 0]");
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -762,6 +798,26 @@ class RequiredDecisionOutputReferenceVisitorTest {
         "items[item > 0 and \"/* .. */\" = \"/* .. */\"]"
       })
   void shouldKeepTaskWhenCommentsOrLiteralsContainFilterSyntax(String expression) {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"items // note\n [item > 0]", "items[item > 0 // ..\n]"})
+  void shouldKeepTaskWhenLineCommentsObscureFilterSyntax(String expression) {
     String drd =
         provider("Base", "item")
             + """
@@ -799,8 +855,34 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
   }
 
+  @Test
+  void shouldRewriteReferenceAfterLineComment() {
+    String expression = "1 // /*\n + limit";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression.replace("limit", "Base"));
+  }
+
   @ParameterizedTest
-  @ValueSource(strings = {"\"/*\" + item + \"*/\"", "`region/*` + item + `code*/`"})
+  @ValueSource(
+      strings = {
+        "\"/*\" + item + \"*/\"",
+        "`region/*` + item + `code*/`",
+        "\"//\" + item + \"//\"",
+        "`region//` + item + `code//`"
+      })
   void shouldRewriteReferenceWhenCommentMarkersAreQuoted(String expression) {
     String drd =
         provider("Base", "item")

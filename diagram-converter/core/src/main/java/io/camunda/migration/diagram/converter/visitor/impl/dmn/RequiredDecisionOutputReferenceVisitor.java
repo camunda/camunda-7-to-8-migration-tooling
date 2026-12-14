@@ -60,7 +60,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static final Pattern BACKTICK_NAME = Pattern.compile("`[^`]++`");
   private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z_]\\w*");
   private static final Pattern FILTER_START =
-      Pattern.compile("(?:(?<![\\w?])(?:[A-Za-z_]\\w*|`[^`]+`)|\\)|\\])\\s*\\[");
+      Pattern.compile(
+          "(?:(?<![\\p{javaJavaIdentifierPart}?])(?:\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*|`[^`]+`)|\\)|\\])\\s*\\[");
 
   /** FEEL keywords: a decision whose Camunda 8 name is one of them can't be referenced. */
   private static final Set<String> FEEL_RESERVED_WORDS =
@@ -288,9 +289,9 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    *       {@code true}) can't be referenced
    *   <li>the name must occur as an identifier: a name with spaces or a FEEL keyword (an output can
    *       be called {@code true}) is only a reference when backtick-quoted
-   *   <li>neither the name nor the Camunda 8 reference may be bound locally in the expression (an
-   *       iteration variable, an implicit filter item, a function parameter, or a context key):
-   *       such occurrences resolve to the local value
+   *   <li>neither the name nor the Camunda 8 reference may be bound locally in the expression: an
+   *       iteration variable, an implicit filter item, a field of the current list element in a
+   *       filter, a function parameter, or a context key resolves to the local value
    *   <li>the provider must cover every top-level decision whose evaluation reaches this decision;
    *       where Camunda 7 didn't see the output, it read a variable with that name, which a rewrite
    *       would change
@@ -361,8 +362,9 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
 
   /**
    * Whether the expression binds the name locally, so occurrences resolve to that value: an
-   * iteration variable, the implicit filter item, a function parameter or a context key, which can
-   * be a bare, backticked or string-literal name.
+   * iteration variable, the implicit filter item or a field of the current list element in a
+   * filter, a function parameter or a context key, which can be a bare, backticked or
+   * string-literal name.
    */
   private static boolean isLocallyBound(
       String code, String expression, String name, boolean simple) {
@@ -394,26 +396,40 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         .find();
   }
 
-  /** FEEL filters bind the implicit variable {@code item} inside a list-filter expression. */
+  /**
+   * FEEL filters bind the implicit variable {@code item} and the current list element's fields
+   * inside a list-filter expression.
+   */
   private static boolean isFilterLocallyBound(String expression, String name) {
-    if (!"item".equals(name)) {
-      return false;
-    }
     String code = blankCommentsAndStringLiterals(expression);
     Matcher matcher = FILTER_START.matcher(code);
     while (matcher.find()) {
       int openBracket = matcher.end() - 1;
       int closeBracket = matchingCloseBracket(code, openBracket);
       if (closeBracket < 0) {
-        // A half-open range can prevent this scan from finding the filter's closing bracket.
+        // A half-open range or quoted delimiter can obscure the filter boundary.
         return true;
       }
       String filter = code.substring(openBracket + 1, closeBracket);
-      if (!containsTopLevelRange(filter)) {
+      if (!containsTopLevelRange(filter)
+          && ("item".equals(name) || containsNameReference(filter, name))) {
         return true;
       }
     }
     return false;
+  }
+
+  private static boolean containsNameReference(String expression, String name) {
+    String bareCode = blankMatches(BACKTICK_NAME, expression);
+    if (SIMPLE_NAME.matcher(name).matches()
+        && Pattern.compile("(?<![\\w?])" + Pattern.quote(name) + "(?![\\w?])")
+            .matcher(bareCode)
+            .find()) {
+      return true;
+    }
+    return Pattern.compile("(?<![\\w?`])`" + Pattern.quote(name) + "`(?![\\w?`])")
+        .matcher(expression)
+        .find();
   }
 
   private static int matchingCloseBracket(String expression, int openBracket) {
@@ -894,7 +910,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     return blankMatches(STRING_LITERAL, blankComments(expression));
   }
 
-  /** Blanks block comments without treating comment markers inside strings or names as comments. */
+  /** Blanks FEEL comments without treating comment markers inside strings or names as comments. */
   private static String blankComments(String expression) {
     char[] result = expression.toCharArray();
     boolean inString = false;
@@ -915,6 +931,13 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         inString = true;
       } else if (current == '`') {
         inBacktickName = true;
+      } else if (current == '/' && i + 1 < expression.length() && expression.charAt(i + 1) == '/') {
+        int end = expression.indexOf('\n', i + 2);
+        end = end < 0 ? expression.length() : end;
+        for (int commentIndex = i; commentIndex < end; commentIndex++) {
+          result[commentIndex] = ' ';
+        }
+        i = end - 1;
       } else if (current == '/' && i + 1 < expression.length() && expression.charAt(i + 1) == '*') {
         int commentEnd = expression.indexOf("*/", i + 2);
         int end = commentEnd < 0 ? expression.length() : commentEnd + 2;

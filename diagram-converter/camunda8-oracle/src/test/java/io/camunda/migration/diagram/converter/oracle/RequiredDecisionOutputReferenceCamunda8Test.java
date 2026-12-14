@@ -52,7 +52,9 @@ class RequiredDecisionOutputReferenceCamunda8Test {
           "points",
           4,
           "items",
-          List.of(-1, 2));
+          List.of(-1, 2),
+          "contextItems",
+          List.of(Map.of("limit", -1), Map.of("limit", 2)));
 
   private static DmnEngine camunda8;
 
@@ -79,10 +81,11 @@ class RequiredDecisionOutputReferenceCamunda8Test {
           .isNotEqualTo(camunda7Result);
       return;
     }
-    if ("task".equals(marker)) {
+    if (marker != null && marker.startsWith("task:")) {
+      String referenceName = marker.substring("task:".length());
       assertThat(conversion.taskFindings())
           .as("the local FEEL reference must be left for manual review")
-          .anyMatch(m -> m.contains("references 'item'"));
+          .anyMatch(m -> m.contains("references '" + referenceName + "'"));
       assertThat(evaluate(conversion.convertedXml(), decisionId))
           .as("converted, the unchanged expression preserves the Camunda 7 result")
           .isEqualTo(camunda7Result);
