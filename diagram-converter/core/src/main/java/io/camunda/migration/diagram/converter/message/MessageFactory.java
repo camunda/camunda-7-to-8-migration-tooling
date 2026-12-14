@@ -166,6 +166,25 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message errorCodeVariable(String elementLocalName, String attributeValue) {
+    return INSTANCE.composeMessage(
+        "error-code-variable",
+        ContextBuilder.builder()
+            .context(
+                attributeNotSupportedPrefix("errorCodeVariable", elementLocalName, attributeValue))
+            .build());
+  }
+
+  public static Message errorMessageVariable(String elementLocalName, String attributeValue) {
+    return INSTANCE.composeMessage(
+        "error-message-variable",
+        ContextBuilder.builder()
+            .context(
+                attributeNotSupportedPrefix(
+                    "errorMessageVariable", elementLocalName, attributeValue))
+            .build());
+  }
+
   public static Message attributeRemoved(String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(
         "attribute-removed",
