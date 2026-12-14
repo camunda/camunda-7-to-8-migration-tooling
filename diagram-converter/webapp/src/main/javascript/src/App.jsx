@@ -985,11 +985,17 @@ function App() {
   async function handleDownloadResponse(filename, response, title) {
     if (!response.ok) {
       let errorMessage = "Download failed. Try again.";
-      try {
-        const errorBody = await response.json();
-        errorMessage = buildErrorMessage(errorBody);
-      } catch {
-        // Response body is not JSON, use default message
+      const contentType = response.headers?.get?.("Content-Type") || "";
+      if (contentType.includes("application/json") || typeof response.text !== "function") {
+        try {
+          const errorBody = await response.json();
+          errorMessage = buildErrorMessage(errorBody);
+        } catch {
+          // Keep the generic message when a JSON error body cannot be read.
+        }
+      } else {
+        const responseMessage = (await response.text()).trim();
+        if (responseMessage) errorMessage = responseMessage;
       }
       setDownloadErrorTitle(title);
       setDownloadError(errorMessage);

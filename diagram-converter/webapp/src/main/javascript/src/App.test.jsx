@@ -1707,6 +1707,43 @@ describe("voice and tone", () => {
     )).toBeTruthy();
   });
 
+  it("surfaces a plain-text parser error in the ZIP download alert", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    const parserError =
+      "The uploaded file is not a valid BPMN or DMN file. Error: URI=null Line=3: "
+      + "dataOutputAssociation is incomplete.";
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: vi.fn().mockResolvedValue(parserError),
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(parserError);
+  });
+
   it("spells out 'for example' instead of 'e.g.' in the JSON download hint", async () => {
     configureUpload({
       fileName: "process.bpmn",
@@ -2916,6 +2953,44 @@ describe("per-file request failures and retry", () => {
     expect(alert.textContent).toMatch(/analysis failed \(http 500\)/i);
     expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
   });
+
+  it.each(["analysis", "conversion"])(
+    "shows parser details in the file alert for %s failures",
+    async (failurePhase) => {
+      const parserError =
+        "The uploaded file is not a valid BPMN or DMN file. Error: URI=null Line=3: "
+        + "dataOutputAssociation is incomplete.";
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(parserError),
+        });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "schema-invalid.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("schema-invalid.bpmn");
+      const alert = await within(row).findByRole("alert");
+      expect(alert.textContent).toContain(parserError);
+    }
+  );
 
   it("surfaces a size-specific error for a non-2xx JSON convert response", async () => {
     fetchMock.mockImplementation((url) => {

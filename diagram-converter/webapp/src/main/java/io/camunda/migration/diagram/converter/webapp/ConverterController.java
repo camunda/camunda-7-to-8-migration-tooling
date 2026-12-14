@@ -164,7 +164,7 @@ public class ConverterController {
         try {
           modelInstance = diagramType.readDiagram(in);
         } catch (ModelException e) {
-          return invalidDiagramResponse();
+          return invalidDiagramResponse(e);
         }
 
         DiagramCheckResult diagramCheckResult =
@@ -400,7 +400,7 @@ public class ConverterController {
       try {
         modelInstance = diagramType.readDiagram(in);
       } catch (ModelException e) {
-        return invalidDiagramResponse();
+        return invalidDiagramResponse(e);
       }
 
       bpmnConverter.convert(
@@ -517,7 +517,7 @@ public class ConverterController {
         try {
           modelInstance = diagramType.readDiagram(in);
         } catch (ModelException e) {
-          return invalidDiagramResponse();
+          return invalidDiagramResponse(e);
         }
 
         bpmnConverter.convert(
@@ -598,6 +598,26 @@ public class ConverterController {
 
   private ResponseEntity<String> invalidDiagramResponse() {
     return ResponseEntity.badRequest().body(INVALID_DIAGRAM_MESSAGE);
+  }
+
+  private ResponseEntity<String> invalidDiagramResponse(ModelException exception) {
+    // The model parser wraps its SAX validation message in nested exceptions.
+    Throwable rootCause = exception;
+    while (rootCause.getCause() != null && rootCause.getCause() != rootCause) {
+      rootCause = rootCause.getCause();
+    }
+
+    String parserMessage = rootCause.getMessage();
+    if (!StringUtils.hasText(parserMessage)) {
+      parserMessage = exception.getMessage();
+    }
+    if (!StringUtils.hasText(parserMessage)) {
+      return invalidDiagramResponse();
+    }
+
+    return ResponseEntity.badRequest()
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(INVALID_DIAGRAM_MESSAGE + " " + parserMessage);
   }
 
   private ConverterProperties converterProperties(String platformVersion) {
