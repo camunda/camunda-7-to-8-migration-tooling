@@ -20,11 +20,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Node;
 
@@ -1216,6 +1220,53 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """
                 .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  // Vertical tab and form feed are FEEL whitespace, but cannot appear in XML 1.0 text.
+  private static final int[] XML_FEEL_WHITESPACE = {
+    0x0009, 0x000A, 0x000D, 0x0020, 0x0085, 0x00A0, 0x1680, 0x180E, 0x2000, 0x2001, 0x2002, 0x2003,
+    0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B, 0x2028, 0x2029, 0x202F, 0x205F,
+    0x3000, 0xFEFF
+  };
+
+  /** Each template binds the output locally; {@code %s} stands for a FEEL whitespace character. */
+  static Stream<Arguments> localBindingsSeparatedByFeelWhitespace() {
+    return Stream.of(
+            new String[] {"limit", "for x in [1],Base%sin [3] return limit"},
+            new String[] {"limit", "for%sBase in [1, 2] return limit"},
+            new String[] {"limit", "for limit%sin [1, 2] return limit"},
+            new String[] {"limit", "some limit%sin [1, 2] satisfies limit > 0"},
+            new String[] {"limit", "function%s(limit) limit * 2"},
+            new String[] {"limit", "{limit%s: 1, total: limit + 1}.total"},
+            new String[] {"item", "count(%sitems[item > 0])"},
+            new String[] {"item", "items[item%sin%s0..10]"})
+        .flatMap(binding ->
+            IntStream.of(XML_FEEL_WHITESPACE)
+                .mapToObj(codePoint -> Arguments.of(binding[0], binding[1], codePoint)));
+  }
+
+  @ParameterizedTest
+  @MethodSource("localBindingsSeparatedByFeelWhitespace")
+  void shouldKeepTaskWhenLocalBindingUsesFeelWhitespace(
+      String output, String template, int codePoint) {
+    String whitespace = new String(Character.toChars(codePoint));
+    String xmlWhitespace = codePoint == 0x000D ? "&#xD;" : whitespace;
+    String expression = template.replace("%s", whitespace);
+    String drd =
+        provider("Base", output)
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(template.replace("%s", xmlWhitespace));
 
     Conversion conversion = convert(drd);
 
