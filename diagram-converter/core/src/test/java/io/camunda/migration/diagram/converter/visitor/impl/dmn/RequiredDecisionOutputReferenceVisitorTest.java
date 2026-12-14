@@ -993,6 +993,24 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("items[0..Base]");
   }
 
+  @Test
+  void shouldRewriteReferenceWhenFilterContainsEmptyLists() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>count(items[[] = []]) + limit</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("count(items[[] = []]) + Base");
+  }
+
   /** A decision called like a FEEL keyword, such as 'true', can't be referenced by that name. */
   @Test
   void shouldKeepTaskWhenProviderNameIsFeelKeyword() {

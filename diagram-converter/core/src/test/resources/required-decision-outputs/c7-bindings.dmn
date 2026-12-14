@@ -148,4 +148,15 @@
     <informationRequirement id="Context_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
     <literalExpression id="Context_Filter_Report_Expr"><text>count(contextItems[limit > 0])</text></literalExpression>
   </decision>
+  <!-- Range delimiters inside filters must not hide a field on the current list element -->
+  <decision id="Right_Closed_Range_Filter_Report" name="Right-closed range filter report">
+    <variable id="Right_Closed_Range_Filter_Report_Var" name="Right_Closed_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Right_Closed_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Right_Closed_Range_Filter_Report_Expr"><text>count(contextItems[1 in (0..10] and limit > 0])</text></literalExpression>
+  </decision>
+  <decision id="Open_Left_Range_Filter_Report" name="Open-left range filter report">
+    <variable id="Open_Left_Range_Filter_Report_Var" name="Open_Left_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0 in ]limit..10[])</text></literalExpression>
+  </decision>
 </definitions>

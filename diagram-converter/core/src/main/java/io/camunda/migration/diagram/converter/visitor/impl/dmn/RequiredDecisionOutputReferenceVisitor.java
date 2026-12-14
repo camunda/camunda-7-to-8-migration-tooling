@@ -405,9 +405,9 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     Matcher matcher = FILTER_START.matcher(code);
     while (matcher.find()) {
       int openBracket = matcher.end() - 1;
-      int closeBracket = matchingCloseBracket(code, openBracket);
+      int closeBracket = matchingCloseBracket(expression, openBracket);
       if (closeBracket < 0) {
-        // A half-open range or quoted delimiter can obscure the filter boundary.
+        // A range delimiter or mismatched delimiter can obscure the filter boundary.
         return true;
       }
       String filter = code.substring(openBracket + 1, closeBracket);
@@ -433,19 +433,71 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   private static int matchingCloseBracket(String expression, int openBracket) {
-    String code = blankMatches(BACKTICK_NAME, blankCommentsAndStringLiterals(expression));
-    int depth = 0;
-    for (int i = openBracket; i < code.length(); i++) {
-      if (code.charAt(i) == '[') {
-        depth++;
-      } else if (code.charAt(i) == ']') {
-        depth--;
-        if (depth == 0) {
+    String code = delimiterCode(expression);
+    List<Character> closingDelimiters = new ArrayList<>();
+    closingDelimiters.add(']');
+    for (int i = openBracket + 1; i < code.length(); i++) {
+      char current = code.charAt(i);
+      if (current == '[') {
+        closingDelimiters.add(']');
+      } else if (current == '(') {
+        closingDelimiters.add(')');
+      } else if (current == '{') {
+        closingDelimiters.add('}');
+      } else if (current == ']' || current == ')' || current == '}') {
+        if (current == ']' && expectsOperandBefore(code, i)) {
+          // `]` can open a FEEL interval; it cannot close a filter where an operand is expected.
+          return -1;
+        }
+        int last = closingDelimiters.size() - 1;
+        if (last < 0 || closingDelimiters.remove(last) != current) {
+          return -1;
+        }
+        if (closingDelimiters.isEmpty()) {
           return i;
         }
       }
     }
     return -1;
+  }
+
+  private static String delimiterCode(String expression) {
+    return blankMatchesAsOperand(
+        BACKTICK_NAME, blankMatchesAsOperand(STRING_LITERAL, blankComments(expression)));
+  }
+
+  private static String blankMatchesAsOperand(Pattern pattern, String expression) {
+    char[] result = expression.toCharArray();
+    Matcher matcher = pattern.matcher(expression);
+    while (matcher.find()) {
+      for (int i = matcher.start(); i < matcher.end(); i++) {
+        result[i] = i == matcher.start() ? 'x' : ' ';
+      }
+    }
+    return new String(result);
+  }
+
+  private static boolean expectsOperandBefore(String expression, int position) {
+    int end = position;
+    while (end > 0 && Character.isWhitespace(expression.charAt(end - 1))) {
+      end--;
+    }
+    if (end == 0) {
+      return false;
+    }
+    char previous = expression.charAt(end - 1);
+    if ("=<>+-*/^,:".indexOf(previous) >= 0) {
+      return true;
+    }
+    int start = end;
+    while (start > 0 && Character.isJavaIdentifierPart(expression.charAt(start - 1))) {
+      start--;
+    }
+    return switch (expression.substring(start, end)) {
+      case "and", "between", "else", "if", "in", "not", "of", "or", "return", "satisfies", "then" ->
+          true;
+      default -> false;
+    };
   }
 
   private static boolean containsTopLevelRange(String expression) {
