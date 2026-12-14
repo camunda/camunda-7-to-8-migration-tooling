@@ -7,6 +7,7 @@
  */
 package io.camunda.migration.data.qa.history.entity.interceptor;
 
+import static io.camunda.migration.data.impl.logging.EntityConversionServiceLogs.ENTITY_INTERCEPTOR_FAILED_MSG;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIPPING;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_REQUIRED_FIELD_NULL;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_FLOW_NODE;
@@ -15,7 +16,6 @@ import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessag
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.camunda.migration.data.HistoryMigrator;
-import io.camunda.migration.data.impl.logging.EntityConversionServiceLogs;
 import io.camunda.migration.data.interceptor.EntityInterceptor;
 import io.camunda.migration.data.qa.history.HistoryMigrationAbstractTest;
 import io.camunda.migration.data.qa.history.entity.interceptor.pojo.RequiredFieldNullingInterceptor;
@@ -84,8 +84,8 @@ public class FlowNodeRequiredFieldSkipTest extends HistoryMigrationAbstractTest 
     List<ProcessInstanceEntity> processInstances = searchHistoricProcessInstances("simpleProcess");
     assertThat(processInstances).hasSize(1);
     assertThat(searchHistoricFlowNodes(processInstances.getFirst().processInstanceKey())).isEmpty();
-    String interceptorFailure = EntityConversionServiceLogs.formatInterceptorError(
-        "RequiredFieldNullingInterceptor", "HistoricActivityInstanceEntity");
+    String interceptorFailure = String.format(
+        ENTITY_INTERCEPTOR_FAILED_MSG, "RequiredFieldNullingInterceptor", "HistoricActivityInstanceEntity");
     String expectedSkipReason = interceptorFailure + DELIMITER + String.format(SKIP_REASON_REQUIRED_FIELD_NULL, field);
     logs.assertContains(formatMessage(SKIPPING, HISTORY_FLOW_NODE.getDisplayName(), startEventC7Id, expectedSkipReason));
   }

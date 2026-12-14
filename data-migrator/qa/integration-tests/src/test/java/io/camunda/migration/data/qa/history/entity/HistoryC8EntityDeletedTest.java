@@ -472,6 +472,7 @@ public class HistoryC8EntityDeletedTest extends HistoryMigrationAbstractTest {
             HISTORY_FLOW_NODE.getDisplayName(), processInstanceKey, "startEvent"));
   }
 
+  @WhiteBox
   protected void assertSavedSkipReason(IdKeyMapper.TYPE type, String c7Id, String expectedSkipReason) {
     var skipped = idKeyMapper.findSkippedByTypeWithOffset(type, 0, 100).stream()
         .filter(mapping -> mapping.getC7Id().equals(c7Id))
