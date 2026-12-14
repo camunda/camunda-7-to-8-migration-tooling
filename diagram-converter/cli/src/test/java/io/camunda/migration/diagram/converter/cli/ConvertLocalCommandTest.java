@@ -254,13 +254,11 @@ public class ConvertLocalCommandTest {
 
     assertThat(
             new CommandLine(new ConvertLocalCommand())
-                .execute(
-                    "--platform-version", "8.9", olderTargetInput.getAbsolutePath()))
+                .execute("--platform-version", "8.9", olderTargetInput.getAbsolutePath()))
         .isZero();
     assertThat(
             new CommandLine(new ConvertLocalCommand())
-                .execute(
-                    "--platform-version", "8.10", currentTargetInput.getAbsolutePath()))
+                .execute("--platform-version", "8.10", currentTargetInput.getAbsolutePath()))
         .isZero();
 
     String olderTargetOutput =
@@ -268,9 +266,7 @@ public class ConvertLocalCommandTest {
     String currentTargetOutput =
         Files.readString(new File(tempDir, "converted-c8-priority-from-8.10.bpmn").toPath());
     assertThat(olderTargetOutput).doesNotContain("jobPriorityDefinition");
-    assertThat(currentTargetOutput)
-        .contains("jobPriorityDefinition")
-        .contains("priority=\"90\"");
+    assertThat(currentTargetOutput).contains("jobPriorityDefinition").contains("priority=\"90\"");
   }
 
   @Test
