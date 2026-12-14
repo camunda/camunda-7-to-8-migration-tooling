@@ -67,28 +67,33 @@ directly to the engine database.
    delegates, listeners, and other changed behavior alongside the corresponding
    application code.
 
-4. **Convert the models.** Once you have reviewed the analysis, run the CLI
-   without `--check`:
+4. **Convert the models.** Once you have reviewed the analysis, convert a
+   fresh working copy of the models, so the Camunda 7 sources stay unchanged
+   and no output from an earlier run is converted again:
 
    ```bash
+   rm -rf ./c8-models && cp -R ./c7-models ./c8-models
    java -jar camunda-7-to-8-diagram-converter-cli-{version}.jar \
-     local ./c7-models --json --platform-version 8.10
+     local ./c8-models --json --platform-version 8.10
    ```
 
-   Converted files are written alongside the inputs with the default
-   `converted-c8-` filename prefix, and an analysis report is written. Keep the
-   original Camunda 7 files unchanged, and review the converted diagrams before
-   deploying them. If you rerun conversion and the prefixed output files already
-   exist, remove or move those generated files first, or use `--override` to
-   replace them.
+   `local` mode scans the input directory recursively and has no separate
+   output directory option. Converted files are written alongside the copied
+   inputs with the default `converted-c8-` filename prefix, and an analysis
+   report is written. Do not run `local` mode on a directory that already
+   contains `converted-c8-` files: the CLI would treat those Camunda 8 outputs
+   as new inputs. `--override` only allows existing output files to be
+   replaced; it does not exclude them from the scan. Review the converted
+   diagrams before deploying them.
 
    If you need to fetch diagrams from a running Camunda 7 engine instead, use
    `engine` mode with its REST API URL and set `--target-directory` to a
-   separate output directory:
+   separate output directory. The Camunda 7 engine must run on a different
+   host or port than c8run; this example assumes it listens on port `8081`:
 
    ```bash
    java -jar camunda-7-to-8-diagram-converter-cli-{version}.jar \
-     engine http://localhost:8080/engine-rest \
+     engine http://localhost:8081/engine-rest \
      --target-directory ./converted-c8 \
      --json --platform-version 8.10
    ```
@@ -101,7 +106,8 @@ directly to the engine database.
    integrations are in place.
 
 6. **Repeat.** Keep making changes against the Camunda 7 source and rerun
-   analysis and conversion as needed. Review each new report and redeploy the
+   analysis and conversion as needed. Recreate the working copy before each
+   conversion run, as shown in step 4. Review each new report and redeploy the
    changed output to c8run to validate the next iteration. When analyzing more
    than once, the CLI preserves existing report files by creating a numbered
    filename; use `--override` if you want to replace the previous report.
