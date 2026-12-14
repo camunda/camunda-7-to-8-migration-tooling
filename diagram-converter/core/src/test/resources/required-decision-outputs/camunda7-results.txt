@@ -39,3 +39,5 @@ c7-bindings.dmn | Input_Filter_Report | true | task:item
 c7-keyword-list-literals.dmn | Top_For | for: 1 | rewrite
 c7-keyword-list-literals.dmn | Top_Then | then: 1 | rewrite
 c7-keyword-list-literals.dmn | Top_String | filter: 2 | rewrite
+c7-keyword-list-literals.dmn | Top_Else | else: 1 | rewrite
+c7-keyword-list-literals.dmn | Top_Return | return: 1 | rewrite

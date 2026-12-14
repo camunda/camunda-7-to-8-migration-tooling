@@ -98,8 +98,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               + ")\\p{javaJavaIdentifierPart})*+|`[^`]+`|\\)|\\]|\\?)"
               + FEEL_WHITESPACE_CLASS
               + "*\\[");
+
+  /** FEEL keywords that introduce an operand, so a following bracket opens a list literal. */
   private static final Pattern FILTER_START_LIST_KEYWORD =
-      Pattern.compile("(?:in|then)" + FEEL_WHITESPACE_CLASS + "*");
+      Pattern.compile(
+          "(?:and|between|else|if|in|or|return|satisfies|then)" + FEEL_WHITESPACE_CLASS + "*");
 
   /** FEEL keywords: a decision whose Camunda 8 name is one of them can't be referenced. */
   private static final Set<String> FEEL_RESERVED_WORDS =

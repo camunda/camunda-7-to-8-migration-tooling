@@ -1416,6 +1416,12 @@ class RequiredDecisionOutputReferenceVisitorTest {
       strings = {
         "for x in [limit] return x",
         "if true then [limit] else []",
+        "if true then [] else [limit]",
+        "for x in [] return [limit]",
+        "some x in [1] satisfies [limit] = [x]",
+        "if [limit] = [] then 1 else 2",
+        "[] = [] and [limit] = [] or [limit] = []",
+        "1 between [limit][1] and [limit][1]",
         "count(items[label = \"x\"]) + limit"
       })
   void shouldRewriteReferenceWhenListLiteralOrStringOperandPrecedesReference(String expression) {

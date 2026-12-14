@@ -7,16 +7,26 @@
   <decision id="Top_For" name="For list">
     <variable id="Top_For_Var" name="result" typeRef="string"/>
     <informationRequirement id="Top_For_Req"><requiredDecision href="#Base"/></informationRequirement>
-    <literalExpression id="Top_For_Expr"><text>"for: " + count(for x in [limit] return x)</text></literalExpression>
+    <literalExpression id="Top_For_Expr"><text>"for: " + string(count(for x in [limit] return x))</text></literalExpression>
   </decision>
   <decision id="Top_Then" name="Then list">
     <variable id="Top_Then_Var" name="result" typeRef="string"/>
     <informationRequirement id="Top_Then_Req"><requiredDecision href="#Base"/></informationRequirement>
-    <literalExpression id="Top_Then_Expr"><text>"then: " + count(if true then [limit] else [])</text></literalExpression>
+    <literalExpression id="Top_Then_Expr"><text>"then: " + string(count(if true then [limit] else []))</text></literalExpression>
   </decision>
   <decision id="Top_String" name="String in filter">
     <variable id="Top_String_Var" name="result" typeRef="string"/>
     <informationRequirement id="Top_String_Req"><requiredDecision href="#Base"/></informationRequirement>
-    <literalExpression id="Top_String_Expr"><text>"filter: " + (count(labeledItems[label = "x"]) + limit)</text></literalExpression>
+    <literalExpression id="Top_String_Expr"><text>"filter: " + string((count(labeledItems[label = "x"]) + limit))</text></literalExpression>
+  </decision>
+  <decision id="Top_Else" name="Else list">
+    <variable id="Top_Else_Var" name="result" typeRef="string"/>
+    <informationRequirement id="Top_Else_Req"><requiredDecision href="#Base"/></informationRequirement>
+    <literalExpression id="Top_Else_Expr"><text>"else: " + string(count(if false then [] else [limit]))</text></literalExpression>
+  </decision>
+  <decision id="Top_Return" name="Return list">
+    <variable id="Top_Return_Var" name="result" typeRef="string"/>
+    <informationRequirement id="Top_Return_Req"><requiredDecision href="#Base"/></informationRequirement>
+    <literalExpression id="Top_Return_Expr"><text>"return: " + string(count(for x in [1] return [limit]))</text></literalExpression>
   </decision>
 </definitions>
