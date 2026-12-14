@@ -67,6 +67,12 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- CVE-2026-113730: override the imported MyBatis version; it embeds OGNL. -->
+      <dependency>
+        <groupId>org.mybatis</groupId>
+        <artifactId>mybatis</artifactId>
+        <version>${version.mybatis}</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
