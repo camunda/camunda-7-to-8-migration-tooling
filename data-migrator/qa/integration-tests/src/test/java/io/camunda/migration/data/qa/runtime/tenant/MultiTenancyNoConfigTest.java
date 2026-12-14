@@ -27,7 +27,10 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(properties = { "camunda.process-test.multi-tenancy-enabled=true" })
+@TestPropertySource(properties = {
+    "camunda.process-test.runtime-mode=managed",
+    "camunda.process-test.multi-tenancy-enabled=true"
+})
 class MultiTenancyNoConfigTest extends RuntimeMigrationAbstractTest {
 
   @RegisterExtension
