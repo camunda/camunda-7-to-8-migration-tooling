@@ -16,7 +16,6 @@ import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_RE
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.logMigratingJob;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_FLOW_NODE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_JOB;
-import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.util.ConverterUtil.convertDate;
 import static io.camunda.migration.data.impl.util.ConverterUtil.getNextKey;
 import static org.camunda.bpm.engine.impl.jobexecutor.MessageJobDeclaration.ASYNC_AFTER;
@@ -26,6 +25,7 @@ import io.camunda.db.rdbms.write.domain.JobDbModel;
 import io.camunda.migration.data.impl.history.C7Entity;
 import io.camunda.migration.data.impl.history.C8EntityNotFoundException;
 import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.search.entities.ProcessInstanceEntity;
 import java.util.Date;
@@ -103,24 +103,17 @@ public class JobMigrator extends HistoryEntityMigrator<HistoricJobLog, JobDbMode
         throw new EntitySkippedException(c7JobLog, SKIP_REASON_UNSUPPORTED_JOBS);
       }
 
+      var skipReasons = new SkipReasons();
+
       var jobKey = getNextKey();
       var builder = new JobDbModel.Builder().jobKey(jobKey);
 
-      var processDefinitionKey = findProcessDefinitionKey(c7JobLog.getProcessDefinitionId());
+      var processDefinitionKey = findProcessDefinitionKey(c7JobLog.getProcessDefinitionId(), skipReasons);
       builder.processDefinitionKey(processDefinitionKey);
       String c7ProcessInstanceId = c7JobLog.getProcessInstanceId();
-      ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId);
+      ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
       if (processInstance != null) {
         builder.processInstanceKey(processInstance.processInstanceKey());
-
-        String c7RootProcessInstanceId = c7JobLog.getRootProcessInstanceId();
-        if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-          ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
-          if (rootProcessInstance != null && rootProcessInstance.processInstanceKey() != null) {
-            builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey())
-                .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
-          }
-        }
 
         Long elementInstanceKey = findFlowNodeInstanceKey(c7JobLog.getActivityId(), c7ProcessInstanceId,
             hasMultipleFlowNodes);
@@ -129,34 +122,42 @@ public class JobMigrator extends HistoryEntityMigrator<HistoricJobLog, JobDbMode
         }
       }
 
+      String c7RootProcessInstanceId = c7JobLog.getRootProcessInstanceId();
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
+      if (rootProcessInstanceKey != null) {
+        builder.rootProcessInstanceKey(rootProcessInstanceKey)
+            .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
+      }
+
       // A log entry exists for this job — it is what triggered this migration call — so null is not possible here.
       builder.lastUpdateTime(convertDate(c7Client.getHistoricJobLogLatest(c7JobId).getTimestamp()));
 
-      JobDbModel dbModel = convert(C7Entity.of(c7JobLog), builder);
+      var c7Entity = C7Entity.of(c7JobLog);
+      JobDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (dbModel.processDefinitionKey() == null) {
-        throw new EntitySkippedException(c7JobLog, SKIP_REASON_MISSING_PROCESS_DEFINITION);
-      }
+      skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);
 
-      if (dbModel.processInstanceKey() == null) {
-        throw new EntitySkippedException(c7JobLog, SKIP_REASON_MISSING_PROCESS_INSTANCE);
-      }
+      boolean processInstanceMissing = dbModel.processInstanceKey() == null;
+      skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
 
-      if (dbModel.rootProcessInstanceKey() == null) {
-        throw new EntitySkippedException(c7JobLog, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
-      }
+      skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), c7RootProcessInstanceId,
+          c7ProcessInstanceId, processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
 
-      if (hasMultipleFlowNodes.get() && dbModel.elementInstanceKey() == null) {
-        throw new EntitySkippedException(c7JobLog, SKIP_REASON_CANNOT_DETERMINE_FLOW_NODE);
-      }
-
-      if (dbModel.elementInstanceKey() == null) {
-        if (isAsyncBefore) {
+      // flow nodes are only migrated together with their process instance
+      if (!processInstanceMissing && dbModel.elementInstanceKey() == null) {
+        if (hasMultipleFlowNodes.get()) {
+          skipReasons.add(SKIP_REASON_CANNOT_DETERMINE_FLOW_NODE);
+        } else if (isAsyncAfter) {
+          // the activity was entered, so its flow node must have been deleted in C8 in the meantime
+          skipReasons.add(new C8EntityNotFoundException(HISTORY_FLOW_NODE, dbModel.processInstanceKey(),
+              c7JobLog.getActivityId()).getMessage());
+        } else {
           // C7 did not persist a HistoricActivityInstance for this activity
-          throw new EntitySkippedException(c7JobLog, SKIP_REASON_MISSING_FLOW_NODE);
+          skipReasons.add(SKIP_REASON_MISSING_FLOW_NODE);
         }
-        throw new C8EntityNotFoundException(HISTORY_FLOW_NODE, dbModel.processInstanceKey(), c7JobLog.getActivityId());
       }
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertJob(dbModel);
 
