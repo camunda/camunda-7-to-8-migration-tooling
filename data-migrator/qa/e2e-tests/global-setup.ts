@@ -32,7 +32,19 @@ async function globalSetup() {
         console.log('Global Setup: ✓ Migration completed! Tests can now run.');
         return;
       }
+
+      const state = execSync(
+        "docker compose ps -a --format '{{.State}} {{.ExitCode}}' data-migrator",
+        { encoding: 'utf-8', stdio: 'pipe' }
+      ).trim();
+      if (state.startsWith('exited')) {
+        console.error(logs);
+        throw new Error(`Global Setup: data-migrator exited before completing the migration (${state})`);
+      }
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Global Setup:')) {
+        throw error;
+      }
       // Container might not be running yet, continue waiting
     }
 
