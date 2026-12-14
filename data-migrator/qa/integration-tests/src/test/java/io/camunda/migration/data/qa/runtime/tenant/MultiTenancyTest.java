@@ -238,7 +238,8 @@ public class MultiTenancyTest {
    * Configuration: "camunda.migrator.tenant-ids=tenant-1,tenant-2"
    */
   @Nested
-  @TestPropertySource(properties = { "camunda.process-test.multi-tenancy-enabled=true",
+  @TestPropertySource(properties = { "camunda.process-test.runtime-mode=managed",
+      "camunda.process-test.multi-tenancy-enabled=true",
       "camunda.migrator.tenant-ids=tenant-1,tenant-2" })
   class WithoutDefaultTenantConfiguration extends MultiTenancyTestBase {
     // All test methods are inherited from MultiTenancyTestBase
@@ -249,7 +250,8 @@ public class MultiTenancyTest {
    * Configuration: "camunda.migrator.tenant-ids=tenant-1,tenant-2,&lt;default&gt;"
    */
   @Nested
-  @TestPropertySource(properties = { "camunda.process-test.multi-tenancy-enabled=true",
+  @TestPropertySource(properties = { "camunda.process-test.runtime-mode=managed",
+      "camunda.process-test.multi-tenancy-enabled=true",
       "camunda.migrator.tenant-ids=tenant-1,tenant-2,<default>" })
   class WithDefaultTenantConfiguration extends MultiTenancyTestBase {
     // All test methods are inherited from MultiTenancyTestBase
