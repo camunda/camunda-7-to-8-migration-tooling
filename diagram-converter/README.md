@@ -14,15 +14,30 @@ to listener task headers, and dynamic DMN decision version-tag expressions to FE
 
 The Diagram Converter is available online at [https://diagram-converter.camunda.io/](https://diagram-converter.camunda.io/), hosted by Camunda. Your diagrams are transiently processed - we don't store any of your data.
 
-The results view provides searchable, sortable tables for batch files and per-file findings, with severity filters and clear action categories in per-file severity cells.
+The results view provides searchable, sortable tables for batch files and per-file findings, with severity filters and clear action categories in per-file severity cells. Findings that are unavailable in the selected target but supported in a later release include a planned target version.
 
 ## Excel analysis reports
 
-Downloaded XLSX reports and CLI exports keep the current findings on the `AnalysisResults` tab. The `AnalysisSummary` and `PivotTable` tabs use pivot tables and charts; in Excel Protected View, they may appear blank because Excel cannot refresh them. Select **Enable Editing** to display the current summaries, or inspect `AnalysisResults` while the workbook remains read-only.
+Analyzer results and CSV, JSON, XLSX, and CLI exports include `plannedTargetVersion` when a finding has a known later supported release. This value comes from the same feature availability metadata used during analysis. The XLSX report keeps the current findings on the `AnalysisResults` tab. Its `AnalysisSummary` and `PivotTable` tabs use pivot tables and charts; in Excel Protected View, they may appear blank because Excel cannot refresh them. Select **Enable Editing** to display the current summaries, or inspect `AnalysisResults` while the workbook remains read-only.
 
 ## Documentation
 
 For installation and usage instructions, see the [official documentation](https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/).
+
+### Choosing a target platform version
+
+Set the target to the Camunda 8 version where the converted model will run.
+`platformVersion` controls version-specific conversions and compatibility
+findings; use an older target when you are deploying to an older Camunda 8
+release rather than the latest stable version. The webapp offers targets 8.0
+through 8.11; 8.8 is the oldest supported release, 8.10 is the default and
+latest stable, and 8.11 is the next version. The CLI accepts 8.0 through 8.11
+with `--platform-version` and defaults to 8.10.
+
+Version-specific behavior includes inclusive-gateway joins and execution
+listeners, both available from 8.6, and Camunda 8.10's
+`zeebe:jobPriorityDefinition` conversion. For example, a Camunda 7 job priority
+is reported as unsupported for an 8.9 target but is converted for an 8.10 target.
 
 See it in action in the **[Camunda 7 to 8 Migration Example](https://github.com/camunda-community-hub/camunda-7-to-8-migration-example)**.
 
@@ -68,6 +83,8 @@ To understand what conversions will be applied, have a look at the [BPMN Convers
    ```shell
    mvn clean install
    ```
+
+The `qa` module contains integration tests that run the packaged CLI jar against Camunda 7 and Camunda 8 in Docker containers (via [Testcontainers](https://testcontainers.com/)). They run as part of `mvn verify` and are skipped when no Docker environment is available.
 
 ### Embedding into your own Java Applications
 

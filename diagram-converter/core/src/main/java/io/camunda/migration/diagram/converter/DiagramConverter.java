@@ -148,9 +148,24 @@ public class DiagramConverter {
           }
           conversions.forEach(conversion -> conversion.convert(element, convertible, messages));
         });
+    if (isBpmn(rootElement.getDocument())) {
+      removeEmptyDocumentationElements(rootElement);
+    }
     removeUnusedCamundaNamespaceDeclarations(rootElement.getDocument());
     LOG.info("Done with conversion");
     return result;
+  }
+
+  private void removeEmptyDocumentationElements(DomElement element) {
+    List<DomElement> emptyDocumentationElements =
+        element.getChildElements().stream()
+            .filter(child -> BPMN.equals(child.getNamespaceURI()))
+            .filter(child -> "documentation".equals(child.getLocalName()))
+            .filter(child -> child.getChildElements().isEmpty())
+            .filter(child -> child.getTextContent().isBlank())
+            .toList();
+    emptyDocumentationElements.forEach(element::removeChild);
+    element.getChildElements().forEach(this::removeEmptyDocumentationElements);
   }
 
   private void removeUnusedCamundaNamespaceDeclarations(DomDocument document) {
@@ -438,6 +453,7 @@ public class DiagramConverter {
       "severity",
       "messageId",
       "message",
+      "plannedTargetVersion",
       "link"
     };
   }
@@ -458,6 +474,7 @@ public class DiagramConverter {
                                   message.getSeverity().name(),
                                   message.getId(),
                                   message.getMessage(),
+                                  message.getPlannedTargetVersion(),
                                   message.getLink()
                                 }))))
         .collect(Collectors.toList());
@@ -499,6 +516,7 @@ public class DiagramConverter {
                                 message.getSeverity().name(),
                                 message.getId(),
                                 message.getMessage(),
+                                message.getPlannedTargetVersion(),
                                 message.getLink()))))
         .collect(Collectors.toList());
   }

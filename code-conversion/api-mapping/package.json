@@ -6,7 +6,8 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"build": "npm run lint && npm run typecheck && npm run check:type-escapes && vite build",
+		"build": "npm run lint && npm run typecheck && npm run check:type-escapes && vite build && npm test",
+		"test": "node --test test/smoke.test.mjs",
 		"lint": "npm run check:license && eslint . --max-warnings 0",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"check:type-escapes": "node scripts/check-type-escapes.mjs",

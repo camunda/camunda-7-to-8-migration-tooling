@@ -187,6 +187,9 @@ npm run build
 npm run lint
 ```
 
+`npm run build` also runs the smoke tests (`npm test`), which render the built
+app in headless Chrome. See [README](README.md#build-and-test).
+
 ---
 
 ## File format

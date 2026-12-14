@@ -125,4 +125,84 @@
       </rule>
     </decisionTable>
   </decision>
+
+  <!-- FEEL's implicit filter variable "item" must stay local even when an output has that name -->
+  <decision id="Filter_Source" name="Filter source">
+    <decisionTable id="Filter_Source_Table" hitPolicy="FIRST">
+      <input id="Filter_Source_In"><inputExpression id="Filter_Source_In_Expr" typeRef="string"><text>customerId</text></inputExpression></input>
+      <output id="Filter_Source_Item" name="item" typeRef="integer"/>
+      <rule id="Filter_Source_R1">
+        <inputEntry id="Filter_Source_R1_In"><text>-</text></inputEntry>
+        <outputEntry id="Filter_Source_R1_Item"><text>1</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="Filter_Report" name="Filter report">
+    <variable id="Filter_Report_Var" name="Filter_Report" typeRef="number"/>
+    <informationRequirement id="Filter_Report_Req"><requiredDecision href="#Filter_Source"/></informationRequirement>
+    <literalExpression id="Filter_Report_Expr"><text>count(items[item > 0])</text></literalExpression>
+  </decision>
+  <!-- A field on the current list element shadows the required-decision output in a filter -->
+  <decision id="Context_Filter_Report" name="Context filter report">
+    <variable id="Context_Filter_Report_Var" name="Context_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Context_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Context_Filter_Report_Expr"><text>count(contextItems[limit > 0])</text></literalExpression>
+  </decision>
+  <!-- Range delimiters inside filters must not hide a field on the current list element -->
+  <decision id="Right_Closed_Range_Filter_Report" name="Right-closed range filter report">
+    <variable id="Right_Closed_Range_Filter_Report_Var" name="Right_Closed_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Right_Closed_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Right_Closed_Range_Filter_Report_Expr"><text>count(contextItems[1 in (0..10] and limit > 0])</text></literalExpression>
+  </decision>
+  <decision id="Open_Left_Range_Filter_Report" name="Open-left range filter report">
+    <variable id="Open_Left_Range_Filter_Report_Var" name="Open_Left_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0 in ]limit..10[])</text></literalExpression>
+  </decision>
+  <!-- The number and keyword are separate FEEL tokens even without whitespace. -->
+  <decision id="Compact_Open_Left_Range_Filter_Report" name="Compact open-left range filter report">
+    <variable id="Compact_Open_Left_Range_Filter_Report_Var" name="Compact_Open_Left_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Compact_Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Compact_Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0in]limit..10[])</text></literalExpression>
+  </decision>
+  <!-- A nested list can start with an interval opener, which does not close the filter. -->
+  <decision id="Nested_Interval_Filter_Report" name="Nested interval filter report">
+    <variable id="Nested_Interval_Filter_Report_Var" name="Nested_Interval_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Nested_Interval_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Nested_Interval_Filter_Report_Expr"><text>count(contextItems[1 in [ ]0..10] ][1] and limit &gt; 0])</text></literalExpression>
+  </decision>
+  <!-- Compact conjunctions can precede an open-left interval. -->
+  <decision id="Compact_Chain_Range_Filter_Report" name="Compact chain range filter report">
+    <variable id="Compact_Chain_Range_Filter_Report_Var" name="Compact_Chain_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Compact_Chain_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Compact_Chain_Range_Filter_Report_Expr"><text>count(contextItems[0in[0..1]and0in]limit..10[])</text></literalExpression>
+  </decision>
+  <!-- A backtick-quoted list name can immediately follow a FEEL keyword. -->
+  <decision id="Backtick_Keyword_Filter_Report" name="Backtick keyword filter report">
+    <variable id="Backtick_Keyword_Filter_Report_Var" name="Backtick_Keyword_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Backtick_Keyword_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Backtick_Keyword_Filter_Report_Expr"><text>count(if true then`contextItems`[limit &gt; 0] else [])</text></literalExpression>
+  </decision>
+  <!-- FEEL permits non-ASCII whitespace between a list and its filter. -->
+  <decision id="Unicode_Whitespace_Filter_Report" name="Unicode whitespace filter report">
+    <variable id="Unicode_Whitespace_Filter_Report_Var" name="Unicode_Whitespace_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Unicode_Whitespace_Filter_Report_Req"><requiredDecision href="#Filter_Source"/></informationRequirement>
+    <literalExpression id="Unicode_Whitespace_Filter_Report_Expr"><text>count(items&#xA0;[item > 0])</text></literalExpression>
+  </decision>
+  <!-- The question-mark input placeholder can also start a list filter in a unary test. -->
+  <decision id="Input_Filter_Report" name="Input filter report">
+    <informationRequirement id="Input_Filter_Report_Req"><requiredDecision href="#Filter_Source"/></informationRequirement>
+    <decisionTable id="Input_Filter_Report_Table" hitPolicy="FIRST">
+      <input id="Input_Filter_Report_In"><inputExpression id="Input_Filter_Report_In_Expr"><text>items</text></inputExpression></input>
+      <output id="Input_Filter_Report_Out" name="Input_Filter_Report" typeRef="boolean"/>
+      <rule id="Input_Filter_Report_R1">
+        <inputEntry id="Input_Filter_Report_R1_In"><text>count(?[item &lt; 0]) &gt; 0</text></inputEntry>
+        <outputEntry id="Input_Filter_Report_R1_Out"><text>true</text></outputEntry>
+      </rule>
+      <rule id="Input_Filter_Report_R2">
+        <inputEntry id="Input_Filter_Report_R2_In"><text>-</text></inputEntry>
+        <outputEntry id="Input_Filter_Report_R2_Out"><text>false</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
 </definitions>
