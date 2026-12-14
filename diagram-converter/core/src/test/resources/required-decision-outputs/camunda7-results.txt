@@ -1,5 +1,6 @@
 # What Camunda 7 returns for each top-level decision of the fixtures, evaluated with the variables
-# customerId = "C1", auditId = "X", customer = {limit: 3}, points = 4.
+# customerId = "C1", auditId = "X", customer = {limit: 3}, points = 4,
+# contextItems = [{limit: -1}, {limit: 2}].
 #
 # Checked against the Camunda 7 DMN engine by RequiredDecisionOutputReferenceReportTest (core).
 # The Camunda 8 oracle (camunda8-oracle) checks that the converted fixture returns the same values
@@ -11,6 +12,8 @@
 # - ambiguous: the decision reads a name from different providers depending on the decision that is
 #   called. No single rewrite preserves both, so the report still flags it as a task, and the
 #   converted fixture must NOT return this value: the reference is left unresolved on purpose.
+# - task:<name>: a name is local to FEEL filter scope, so the converter must report a task and
+#   leave it unchanged; the converted fixture must preserve the Camunda 7 result.
 #
 # fixture | decision | Camunda 7 result | marker
 c7-style.dmn | Quote | uid: U-C1-final, segment: gold = 45.0 |
@@ -22,3 +25,13 @@ c7-bindings.dmn | Score_Report | score s-1 |
 c7-bindings.dmn | Level_Report | level L-source |
 c7-bindings.dmn | Path_Report | path 3 | unchanged
 c7-bindings.dmn | Range_Check | in range |
+c7-bindings.dmn | Filter_Report | 1 | task:item
+c7-bindings.dmn | Context_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Right_Closed_Range_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Open_Left_Range_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Compact_Open_Left_Range_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Nested_Interval_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Compact_Chain_Range_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Backtick_Keyword_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Unicode_Whitespace_Filter_Report | 1 | task:item
+c7-bindings.dmn | Input_Filter_Report | true | task:item
