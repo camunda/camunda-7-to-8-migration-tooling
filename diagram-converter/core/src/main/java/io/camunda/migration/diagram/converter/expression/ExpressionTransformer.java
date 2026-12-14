@@ -168,7 +168,7 @@ public class ExpressionTransformer {
             .replaceAll(match -> {
               String key = restoreStringLiterals(match.group(1), literals);
               return Matcher.quoteReplacement(
-                  key.matches("\\D[^\\]\\[]*") ? "." + key : match.group());
+                  key.matches("\\D[^\\]\\[]*") ? "." + match.group(1) : match.group());
             });
     replaced =
         replaced

@@ -136,6 +136,10 @@ public class ExpressionTransformerTest {
             expressionToFeel("${'it\\'s'}").isMappedTo("=\"it's\""),
             expressionToFeel("${\"say \\\"not now\\\"\"}").isMappedTo("=\"say \\\"not now\\\"\""),
             expressionToFeel("${x[\"1st\"]}").isMappedTo("=x[\"1st\"]"),
+            expressionToFeel("${x[\"a eq b == c ne d gt e lt f && g || h\"]}")
+                .isMappedTo("=x.a eq b == c ne d gt e lt f && g || h"),
+            expressionToFeel("${x[\"\\uE00042\\uE001\"]}")
+                .isMappedTo("=x.\\uE00042\\uE001"),
             expressionToFeel("${\"see execution.getFoo()\"}")
                 .isMappedTo("=\"see execution.getFoo()\"")
                 .hasMethodInvocation(false)
