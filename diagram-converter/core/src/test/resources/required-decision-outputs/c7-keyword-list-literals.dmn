@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="keywords" name="Keyword list literals" namespace="http://camunda.org/schema/1.0/dmn">
+  <decision id="Base" name="Base">
+    <variable id="Base_Var" name="limit" typeRef="integer"/>
+    <literalExpression id="Base_Expr"><text>1</text></literalExpression>
+  </decision>
+  <decision id="Top_For" name="For list">
+    <variable id="Top_For_Var" name="result" typeRef="string"/>
+    <informationRequirement id="Top_For_Req"><requiredDecision href="#Base"/></informationRequirement>
+    <literalExpression id="Top_For_Expr"><text>"for: " + count(for x in [limit] return x)</text></literalExpression>
+  </decision>
+  <decision id="Top_Then" name="Then list">
+    <variable id="Top_Then_Var" name="result" typeRef="string"/>
+    <informationRequirement id="Top_Then_Req"><requiredDecision href="#Base"/></informationRequirement>
+    <literalExpression id="Top_Then_Expr"><text>"then: " + count(if true then [limit] else [])</text></literalExpression>
+  </decision>
+  <decision id="Top_String" name="String in filter">
+    <variable id="Top_String_Var" name="result" typeRef="string"/>
+    <informationRequirement id="Top_String_Req"><requiredDecision href="#Base"/></informationRequirement>
+    <literalExpression id="Top_String_Expr"><text>"filter: " + (count(labeledItems[label = "x"]) + limit)</text></literalExpression>
+  </decision>
+</definitions>
