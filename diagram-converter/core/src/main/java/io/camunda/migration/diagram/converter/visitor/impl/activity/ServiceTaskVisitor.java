@@ -8,10 +8,13 @@
 package io.camunda.migration.diagram.converter.visitor.impl.activity;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
+import io.camunda.migration.diagram.converter.NamespaceUri;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.ServiceTaskConvertible;
+import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
+import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ServiceTaskVisitor extends AbstractActivityVisitor {
 
@@ -23,6 +26,20 @@ public class ServiceTaskVisitor extends AbstractActivityVisitor {
   @Override
   protected SemanticVersion availableFrom(DomElementVisitorContext context) {
     return SemanticVersion._8_0;
+  }
+
+  @Override
+  protected void postCreationVisitor(DomElementVisitorContext context) {
+    DomElement element = context.getElement();
+    if (hasCamundaAttribute(element, "class")
+        || hasCamundaAttribute(element, "delegateExpression")
+        || hasCamundaAttribute(element, "expression")) {
+      context.addMessage(MessageFactory.synchronousServiceTask());
+    }
+  }
+
+  private boolean hasCamundaAttribute(DomElement element, String attributeName) {
+    return element.hasAttribute(NamespaceUri.CAMUNDA, attributeName);
   }
 
   @Override
