@@ -121,6 +121,25 @@ public class ExpressionTransformerTest {
             expressionToFeel("${input != 'what the F***'}")
                 .isMappedTo("=input != \"what the F***\""),
             expressionToFeel("${array[index]}").isMappedTo("=array[index]"),
+            expressionToFeel("${ \"result is not ok\" }").isMappedTo("=\"result is not ok\""),
+            expressionToFeel("${ 'result is not ok' }").isMappedTo("=\"result is not ok\""),
+            expressionToFeel("${x == \"not ok\" && !y}").isMappedTo("=x = \"not ok\" and not(y)"),
+            expressionToFeel("${\"wow!\"}").isMappedTo("=\"wow!\""),
+            expressionToFeel("${\"!(a and b)\"}").isMappedTo("=\"!(a and b)\""),
+            expressionToFeel("${\"a gt b lt c eq d ne e\"}")
+                .isMappedTo("=\"a gt b lt c eq d ne e\""),
+            expressionToFeel("${\"a && b || c == d\"}").isMappedTo("=\"a && b || c == d\""),
+            expressionToFeel("${\"empty box\"}").isMappedTo("=\"empty box\""),
+            expressionToFeel("${\"item[0]\"}").isMappedTo("=\"item[0]\""),
+            expressionToFeel("${\"it's\"}").isMappedTo("=\"it's\""),
+            expressionToFeel("${'say \"hi\"'}").isMappedTo("=\"say \\\"hi\\\"\""),
+            expressionToFeel("${'it\\'s'}").isMappedTo("=\"it's\""),
+            expressionToFeel("${\"say \\\"not now\\\"\"}").isMappedTo("=\"say \\\"not now\\\"\""),
+            expressionToFeel("${x[\"1st\"]}").isMappedTo("=x[\"1st\"]"),
+            expressionToFeel("${\"see execution.getFoo()\"}")
+                .isMappedTo("=\"see execution.getFoo()\"")
+                .hasMethodInvocation(false)
+                .hasUsedExecution(false),
             expressionToJobType("${myDelegate}").isMappedTo("myDelegate"),
             expressionToJobType("${myDelegate.doSomething()}")
                 .isMappedTo("myDelegateDoSomething")

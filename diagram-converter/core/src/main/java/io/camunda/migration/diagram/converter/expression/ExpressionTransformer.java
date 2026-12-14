@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -26,6 +27,12 @@ public class ExpressionTransformer {
   private static final Pattern executionGetVariablePattern =
       Pattern.compile("execution.getVariable");
   private static final Pattern methodParameters = Pattern.compile("\\(.*\\)");
+  private static final char LITERAL_PLACEHOLDER_START = '\uE000';
+  private static final char LITERAL_PLACEHOLDER_END = '\uE001';
+  private static final Pattern LITERAL_PLACEHOLDER =
+      Pattern.compile(LITERAL_PLACEHOLDER_START + "(\\d+)" + LITERAL_PLACEHOLDER_END);
+  private static final Pattern BRACKET_PROPERTY_ACCESS =
+      Pattern.compile("\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]");
 
   private ExpressionTransformer() {}
 
@@ -91,7 +98,7 @@ public class ExpressionTransformer {
     if (hasExecutionGetVariable(juelExpression)) {
       return false;
     }
-    Matcher m = methodInvocationPattern.matcher(juelExpression);
+    Matcher m = methodInvocationPattern.matcher(withoutStringLiteralContent(juelExpression));
     boolean methodMatch = m.find();
     LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
     return methodMatch;
@@ -101,14 +108,14 @@ public class ExpressionTransformer {
     if (hasExecutionGetVariable(juelExpression)) {
       return false;
     }
-    Matcher m = executionPattern.matcher(juelExpression);
+    Matcher m = executionPattern.matcher(withoutStringLiteralContent(juelExpression));
     boolean executionOnlyMatch = m.find();
     LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
     return executionOnlyMatch;
   }
 
   private Boolean hasExecutionGetVariable(String juelExpression) {
-    Matcher m = executionGetVariablePattern.matcher(juelExpression);
+    Matcher m = executionGetVariablePattern.matcher(withoutStringLiteralContent(juelExpression));
     boolean executionGetVariableMatch = m.find();
     LOG.debug("{} contains execution.getVariable: {}", juelExpression, executionGetVariableMatch);
     return executionGetVariableMatch;
@@ -143,16 +150,28 @@ public class ExpressionTransformer {
   }
 
   private String handleExpression(String expression) {
+    // mask string literals so that operator replacements do not alter their content
+    List<String> literals = new ArrayList<>();
+    String masked = maskStringLiterals(expression, literals);
     // replace operators globally
     String replaced =
-        expression
+        masked
             .replaceAll("empty (\\S*)", "$1=null")
             // replace all !x with not(x)
             .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
             // replace all not x with not(x)
-            .replaceAll("not (?![\\(=])([\\S-^]*)", "not($1)")
-            // replace all x["y"] with x.y
-            .replaceAll("\\[\\\"(\\D[^\\]\\[]*)\\\"]", ".$1")
+            .replaceAll("not (?![\\(=])([\\S-^]*)", "not($1)");
+    // replace all x["y"] with x.y
+    replaced =
+        BRACKET_PROPERTY_ACCESS
+            .matcher(replaced)
+            .replaceAll(match -> {
+              String key = restoreStringLiterals(match.group(1), literals);
+              return Matcher.quoteReplacement(
+                  key.matches("\\D[^\\]\\[]*") ? "." + key : match.group());
+            });
+    replaced =
+        replaced
             .replaceAll(" gt ", " > ")
             .replaceAll(" lt ", " < ")
             .replaceAll("==", "=")
@@ -176,6 +195,85 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
-    return replaced;
+    return restoreStringLiterals(replaced, literals);
+  }
+
+  /**
+   * Replaces the content of every JUEL string literal with a placeholder and collects the content
+   * (converted to a FEEL double-quoted string body) in the given list. Single-quoted literals are
+   * turned into double-quoted ones.
+   */
+  private static String maskStringLiterals(String expression, List<String> literals) {
+    StringBuilder masked = new StringBuilder();
+    int i = 0;
+    while (i < expression.length()) {
+      char c = expression.charAt(i);
+      if (c != '"' && c != '\'') {
+        masked.append(c);
+        i++;
+        continue;
+      }
+      int end = findClosingQuote(expression, i);
+      if (end < 0) {
+        masked.append(expression, i, expression.length());
+        break;
+      }
+      String content = expression.substring(i + 1, end);
+      literals.add(c == '\'' ? toDoubleQuotedContent(content) : content);
+      masked
+          .append('"')
+          .append(LITERAL_PLACEHOLDER_START)
+          .append(literals.size() - 1)
+          .append(LITERAL_PLACEHOLDER_END)
+          .append('"');
+      i = end + 1;
+    }
+    return masked.toString();
+  }
+
+  private static int findClosingQuote(String expression, int openingQuoteIndex) {
+    char quote = expression.charAt(openingQuoteIndex);
+    for (int j = openingQuoteIndex + 1; j < expression.length(); j++) {
+      char c = expression.charAt(j);
+      if (c == '\\') {
+        j++;
+      } else if (c == quote) {
+        return j;
+      }
+    }
+    return -1;
+  }
+
+  private static String toDoubleQuotedContent(String singleQuotedContent) {
+    StringBuilder content = new StringBuilder();
+    for (int j = 0; j < singleQuotedContent.length(); j++) {
+      char c = singleQuotedContent.charAt(j);
+      if (c == '\\' && j + 1 < singleQuotedContent.length()) {
+        char next = singleQuotedContent.charAt(++j);
+        if (next == '\'') {
+          content.append('\'');
+        } else {
+          content.append(c).append(next);
+        }
+      } else if (c == '"') {
+        content.append("\\\"");
+      } else {
+        content.append(c);
+      }
+    }
+    return content.toString();
+  }
+
+  private static String restoreStringLiterals(String masked, List<String> literals) {
+    return LITERAL_PLACEHOLDER
+        .matcher(masked)
+        .replaceAll(
+            match -> Matcher.quoteReplacement(literals.get(Integer.parseInt(match.group(1)))));
+  }
+
+  private static String withoutStringLiteralContent(String expression) {
+    return LITERAL_PLACEHOLDER
+        .matcher(maskStringLiterals(expression, new ArrayList<>()))
+        .replaceAll("");
   }
 }
