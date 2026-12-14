@@ -49,16 +49,7 @@ public class DiagramConverterResultDTO {
       String messageId,
       String message,
       String link) {
-    this(
-        filename,
-        elementName,
-        elementId,
-        elementType,
-        severity,
-        messageId,
-        message,
-        null,
-        link);
+    this(filename, elementName, elementId, elementType, severity, messageId, message, null, link);
   }
 
   // Getters

@@ -25,12 +25,13 @@ public class MessageFactory {
 
   public static Message elementAvailableInFutureVersion(
       String elementLocalName, String semanticVersion, String futureVersion) {
-    ComposedMessage message = INSTANCE.composeMessage(
-        "element-available-in-future-version",
-        ContextBuilder.builder()
-            .context(elementNotSupportedPrefix(elementLocalName, semanticVersion))
-            .entry("futureVersion", futureVersion)
-            .build());
+    ComposedMessage message =
+        INSTANCE.composeMessage(
+            "element-available-in-future-version",
+            ContextBuilder.builder()
+                .context(elementNotSupportedPrefix(elementLocalName, semanticVersion))
+                .entry("futureVersion", futureVersion)
+                .build());
     message.setPlannedTargetVersion(futureVersion);
     return message;
   }

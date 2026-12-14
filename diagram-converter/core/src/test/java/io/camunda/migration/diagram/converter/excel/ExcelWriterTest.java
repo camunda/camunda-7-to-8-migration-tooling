@@ -117,8 +117,7 @@ class ExcelWriterTest {
     try (XSSFWorkbook workbook =
         new XSSFWorkbook(new ByteArrayInputStream(generateReport(List.of(result))))) {
       XSSFSheet sheet = workbook.getSheet("AnalysisResults");
-      assertThat(sheet.getRow(0).getCell(8).getStringCellValue())
-          .isEqualTo("plannedTargetVersion");
+      assertThat(sheet.getRow(0).getCell(8).getStringCellValue()).isEqualTo("plannedTargetVersion");
       assertThat(sheet.getRow(1).getCell(8).getStringCellValue()).isEqualTo("8.11.0");
     }
   }
