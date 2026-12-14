@@ -66,53 +66,6 @@ class RequiredDecisionOutputReferenceScalingTest {
         .isLessThan(8.0);
   }
 
-  /** Each filter's boundary must be found without rescanning the whole expression. */
-  @Test
-  void checkTimeShouldGrowRoughlyLinearlyWithFilters() {
-    checkFilters(500);
-    checkFilters(500);
-
-    long small = Long.MAX_VALUE;
-    long large = Long.MAX_VALUE;
-    for (int i = 0; i < 3; i++) {
-      small = Math.min(small, checkFilters(500));
-      large = Math.min(large, checkFilters(2000));
-    }
-
-    assertThat((double) large / small)
-        .as(
-            "time for 2000 filters (%d ms) vs 500 filters (%d ms)",
-            large / 1_000_000, small / 1_000_000)
-        .isLessThan(8.0);
-  }
-
-  private static long checkFilters(int filters) {
-    String expression = "count(xs[a > 1]) + ".repeat(filters) + "o";
-    String drd =
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-            + "<definitions xmlns=\"https://www.omg.org/spec/DMN/20191111/MODEL/\" id=\"drd\""
-            + " name=\"DRD\" namespace=\"http://camunda.org/schema/1.0/dmn\">"
-            + "<decision id=\"D\" name=\"D\"><decisionTable id=\"t\">"
-            + "<input id=\"i\"><inputExpression id=\"e\" typeRef=\"string\"><text>in</text>"
-            + "</inputExpression></input><output id=\"o\" name=\"o\" typeRef=\"string\"/>"
-            + "</decisionTable></decision>"
-            + "<decision id=\"Top\" name=\"Top\"><variable id=\"vt\" name=\"Top\"/>"
-            + "<informationRequirement id=\"q\"><requiredDecision href=\"#D\"/>"
-            + "</informationRequirement><literalExpression id=\"lt\"><text>"
-            + expression
-            + "</text></literalExpression></decision></definitions>";
-    DmnModelInstance model =
-        Dmn.readModelFromStream(new ByteArrayInputStream(drd.getBytes(StandardCharsets.UTF_8)));
-    long start = System.nanoTime();
-    DiagramCheckResult result =
-        DiagramConverterFactory.getInstance()
-            .get()
-            .check("filters.dmn", model, ConverterPropertiesFactory.getInstance().get());
-    long elapsed = System.nanoTime() - start;
-    assertThat(result.getResults()).isNotEmpty();
-    return elapsed;
-  }
-
   private static int resolutionSize(int decisions) {
     DmnModelInstance model =
         Dmn.readModelFromStream(

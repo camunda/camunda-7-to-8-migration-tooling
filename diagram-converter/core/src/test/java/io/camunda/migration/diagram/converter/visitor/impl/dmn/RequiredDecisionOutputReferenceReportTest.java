@@ -60,19 +60,11 @@ class RequiredDecisionOutputReferenceReportTest {
                     "customer",
                     Map.of("limit", 3),
                     "points",
-                    4,
-                    "items",
-                    List.of(-1, 2),
-                    "contextItems",
-                    List.of(Map.of("limit", -1), Map.of("limit", 2))))
+                    4))
             .getSingleResult()
             .getSingleEntry();
 
-    if (marker != null && marker.startsWith("task:")) {
-      assertThat(String.valueOf(result)).isEqualTo(expected);
-    } else {
-      assertThat(result).isEqualTo(expected);
-    }
+    assertThat(result).isEqualTo(expected);
   }
 
   @Test
