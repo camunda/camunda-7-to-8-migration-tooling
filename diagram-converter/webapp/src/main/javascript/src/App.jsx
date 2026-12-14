@@ -942,11 +942,15 @@ function App() {
   }
 
   async function responseErrorMessage(response, fallback) {
+    if (response.status >= 500) return fallback;
+
     const message = (await response.text()).trim();
     if (!message) return fallback;
 
     const contentType = response.headers.get("Content-Type") || "";
-    if (!contentType.includes("application/json")) return message;
+    if (!contentType.includes("application/json")) {
+      return response.status === 400 ? message : fallback;
+    }
 
     try {
       const errorBody = JSON.parse(message);
@@ -986,14 +990,15 @@ function App() {
     if (!response.ok) {
       let errorMessage = "Download failed. Try again.";
       const contentType = response.headers?.get?.("Content-Type") || "";
-      if (contentType.includes("application/json") || typeof response.text !== "function") {
+      if (response.status < 500
+        && (contentType.includes("application/json") || typeof response.text !== "function")) {
         try {
           const errorBody = await response.json();
           errorMessage = buildErrorMessage(errorBody);
         } catch {
           // Keep the generic message when a JSON error body cannot be read.
         }
-      } else {
+      } else if (response.status === 400) {
         try {
           const responseMessage = (await response.text()).trim();
           if (responseMessage) errorMessage = responseMessage;

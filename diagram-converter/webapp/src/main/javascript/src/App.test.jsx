@@ -978,7 +978,7 @@ describe("preview navigation", () => {
       within(screen.getByRole("dialog"))
         .getByRole("alert")
         .textContent
-    ).toContain("Analysis service unavailable.");
+    ).toContain("Analysis failed (HTTP 500)");
     expect(screen.queryByText("No findings for this file.")).toBeNull();
     expect(screen.getByRole("button", { name: "Next file" }).disabled).toBe(true);
     expect(fetchMock.mock.calls).toHaveLength(requestCount);
@@ -1742,6 +1742,44 @@ describe("voice and tone", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(parserError);
+  });
+
+  it("does not surface a plain-text server error in the ZIP download alert", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    const serverError = "Internal exception: database credentials are unavailable";
+    const readBody = vi.fn().mockResolvedValue(serverError);
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 500,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: readBody,
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Download failed. Try again.");
+    expect(alert.textContent).not.toContain(serverError);
+    expect(readBody).not.toHaveBeenCalled();
   });
 
   it("shows a fallback alert when reading a plain-text ZIP download error fails", async () => {
@@ -2965,28 +3003,44 @@ describe("per-file request failures and retry", () => {
     expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
-  it("surfaces a plain-language error and offers retry for a non-2xx analyze response", async () => {
-    fetchMock.mockImplementation((url) => {
-      if (url.endsWith("/check")) {
-        return Promise.resolve({
+  it.each(["analysis", "conversion"])(
+    "does not surface a plain-text server error for %s failures",
+    async (failurePhase) => {
+      const serverError = "Internal exception: database credentials are unavailable";
+      const failedResponse = () =>
+        Promise.resolve({
           ok: false,
           status: 500,
-          headers: { get: vi.fn().mockReturnValue(null) },
-          text: vi.fn().mockResolvedValue(""),
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(serverError),
         });
-      }
-      throw new Error("convert should not be called when /check is non-2xx");
-    });
 
-    await uploadAndAnalyze([
-      { name: "server-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
-    ]);
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
 
-    const row = fileRow("server-error.bpmn");
-    const alert = await within(row).findByRole("alert");
-    expect(alert.textContent).toMatch(/analysis failed \(http 500\)/i);
-    expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
-  });
+      await uploadAndAnalyze([
+        { name: "server-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("server-error.bpmn");
+      const alert = await within(row).findByRole("alert");
+      const errorPrefix = failurePhase === "analysis" ? "Analysis" : "Conversion";
+      expect(alert.textContent).toContain(`${errorPrefix} failed (HTTP 500)`);
+      expect(alert.textContent).not.toContain(serverError);
+      expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
+    }
+  );
 
   it.each(["analysis", "conversion"])(
     "shows parser details in the file alert for %s failures",
