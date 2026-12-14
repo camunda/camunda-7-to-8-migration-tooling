@@ -82,6 +82,15 @@ test('keeps an unrelated leading comment below the header', () => {
 	assert.equal(addLicenseHeader(source), `${LICENSE_HEADER}${source}`);
 });
 
+test('keeps non-Camunda license and copyright comments below the header', () => {
+	for (const source of [
+		'/** License validation helpers. */\nexport {};\n',
+		'/*\n * Copyright (c) 2020 Example Corp.\n * Licensed under the MIT License.\n */\nexport {};\n',
+	]) {
+		assert.equal(addLicenseHeader(source), `${LICENSE_HEADER}${source}`);
+	}
+});
+
 test('accepts and preserves a shebang and CRLF line endings', () => {
 	const fixed = addLicenseHeader('#!/usr/bin/env node\r\nconsole.log(1);\r\n');
 

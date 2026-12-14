@@ -49,9 +49,10 @@ export function addLicenseHeader(source) {
 	const lineEnding = source.includes('\r\n') ? '\r\n' : '\n';
 	const [shebang, rest] = splitShebang(source.replaceAll('\r\n', '\n'));
 	let body = rest.replace(/^\s+/, '');
-	// Replace an existing but outdated license comment instead of stacking a second header.
+	// Replace an outdated Camunda license comment instead of stacking a second header;
+	// any other leading comment (including third-party notices) stays below the new header.
 	const leadingComment = body.match(/^\/\*[\s\S]*?\*\/[^\S\n]*\n?/);
-	if (leadingComment && /copyright|license/i.test(leadingComment[0])) {
+	if (leadingComment && /Camunda Services GmbH|Camunda License/.test(leadingComment[0])) {
 		body = body.slice(leadingComment[0].length);
 	}
 	return (shebang + LICENSE_HEADER + body).replaceAll('\n', lineEnding);
