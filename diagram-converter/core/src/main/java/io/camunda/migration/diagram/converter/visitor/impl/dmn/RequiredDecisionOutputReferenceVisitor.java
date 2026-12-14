@@ -471,10 +471,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    */
   private static boolean isFilterLocallyBound(String expression, String name) {
     String code = blankCommentsAndStringLiterals(expression);
+    String delimiterCode = delimiterCode(expression);
     Matcher matcher = FILTER_START.matcher(code);
     while (matcher.find()) {
       int openBracket = matcher.end() - 1;
-      int closeBracket = matchingCloseBracket(expression, openBracket);
+      int closeBracket = matchingCloseBracket(delimiterCode, openBracket);
       if (closeBracket < 0) {
         // A range delimiter or mismatched delimiter can obscure the filter boundary.
         return true;
@@ -519,8 +520,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         .find();
   }
 
-  private static int matchingCloseBracket(String expression, int openBracket) {
-    String code = delimiterCode(expression);
+  /** Expects {@code code} prepared once per expression by {@link #delimiterCode(String)}. */
+  private static int matchingCloseBracket(String code, int openBracket) {
     List<Character> closingDelimiters = new ArrayList<>();
     closingDelimiters.add(']');
     for (int i = openBracket + 1; i < code.length(); i++) {
