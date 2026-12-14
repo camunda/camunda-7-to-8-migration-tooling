@@ -7,12 +7,15 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl.eventReference;
 
+import static io.camunda.migration.diagram.converter.NamespaceUri.BPMN;
+
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.MessageConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractEventReferenceVisitor;
+import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class MessageVisitor extends AbstractEventReferenceVisitor {
   @Override
@@ -27,7 +30,31 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
 
   @Override
   protected void postCreationVisitor(DomElementVisitorContext context) {
-    context.addMessage(MessageFactory.correlationKeyHint());
+    if (isReferencedByCatchEvent(context.getElement())) {
+      context.addMessage(MessageFactory.correlationKeyHint());
+    }
+  }
+
+  private boolean isReferencedByCatchEvent(DomElement message) {
+    String messageId = message.getAttribute("id");
+    if (messageId == null) {
+      return false;
+    }
+
+    return message.getDocument().getElementsByNameNs(BPMN, "messageEventDefinition").stream()
+        .filter(definition -> messageId.equals(definition.getAttribute("messageRef")))
+        .anyMatch(definition -> {
+          DomElement event = definition.getParentElement();
+          return event != null && isCatchEvent(event);
+        });
+  }
+
+  private boolean isCatchEvent(DomElement event) {
+    return BPMN.equals(event.getNamespaceURI())
+        && switch (event.getLocalName()) {
+          case "intermediateCatchEvent", "boundaryEvent" -> true;
+          default -> false;
+        };
   }
 
   @Override

@@ -1,0 +1,108 @@
+/*
+ * Copyright Camunda Services GmbH and/or licensed to Camunda Services GmbH under
+ * one or more contributor license agreements. See the NOTICE file distributed
+ * with this work for additional information regarding copyright ownership.
+ * Licensed under the Camunda License 1.0. You may not use this file
+ * except in compliance with the Camunda License 1.0.
+ */
+package io.camunda.migration.diagram.converter.bpmn;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.camunda.migration.diagram.converter.ConverterProperties;
+import io.camunda.migration.diagram.converter.ConverterPropertiesFactory;
+import io.camunda.migration.diagram.converter.DefaultConverterProperties;
+import io.camunda.migration.diagram.converter.DiagramCheckResult;
+import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMessage;
+import io.camunda.migration.diagram.converter.DiagramCheckResult.Severity;
+import io.camunda.migration.diagram.converter.DiagramConverterFactory;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
+import org.camunda.bpm.model.bpmn.Bpmn;
+import org.camunda.bpm.model.bpmn.BpmnModelInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+class MessageCorrelationKeyHintTest {
+
+  private static final String MESSAGE_ID = "ReleaseMessage";
+  private static final String BPMN_NAMESPACE = "http://www.omg.org/spec/BPMN/20100524/MODEL";
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("messageUsages")
+  void onlyAddsCorrelationKeyHintForMessageCatchEvents(
+      String scenario, String processElements, boolean expectedHint) {
+    DiagramCheckResult result = check(processElements);
+
+    assertThat(result.getResult(MESSAGE_ID)).isNotNull();
+    var correlationKeyHints =
+        result.getResult(MESSAGE_ID).getMessages().stream()
+            .filter(message -> "correlation-key-hint".equals(message.getId()))
+            .toList();
+    if (expectedHint) {
+      assertThat(correlationKeyHints)
+          .singleElement()
+          .extracting(ElementCheckMessage::getSeverity)
+          .isEqualTo(Severity.TASK);
+    } else {
+      assertThat(correlationKeyHints).isEmpty();
+    }
+  }
+
+  private static Stream<Arguments> messageUsages() {
+    return Stream.of(
+        Arguments.of("message start event only", event("startEvent", "Start"), false),
+        Arguments.of("intermediate catch event", event("intermediateCatchEvent", "Catch"), true),
+        Arguments.of(
+            "boundary catch event",
+            "<bpmn:task id=\"Activity\"/>"
+                + event("boundaryEvent", "Boundary", "attachedToRef=\"Activity\""),
+            true),
+        Arguments.of(
+            "message used by both start and catch events",
+            event("startEvent", "Start") + event("intermediateCatchEvent", "Catch"),
+            true),
+        Arguments.of("intermediate throw event", event("intermediateThrowEvent", "Throw"), false),
+        Arguments.of("end event", event("endEvent", "End"), false),
+        Arguments.of("unused message", "<bpmn:startEvent id=\"Start\"/>", false));
+  }
+
+  private static String event(String elementName, String id) {
+    return event(elementName, id, "");
+  }
+
+  private static String event(String elementName, String id, String attributes) {
+    String attributeText = attributes.isBlank() ? "" : " " + attributes;
+    return """
+    <bpmn:%s id="%s"%s>
+      <bpmn:messageEventDefinition messageRef="%s"/>
+    </bpmn:%s>
+    """
+        .formatted(elementName, id, attributeText, MESSAGE_ID, elementName);
+  }
+
+  private static DiagramCheckResult check(String processElements) {
+    String bpmn =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <bpmn:definitions xmlns:bpmn="%s" id="Definitions" targetNamespace="http://camunda.org/examples">
+          <bpmn:process id="Process" isExecutable="true">
+            %s
+          </bpmn:process>
+          <bpmn:message id="%s" name="ReleaseOrder"/>
+        </bpmn:definitions>
+        """
+            .formatted(BPMN_NAMESPACE, processElements, MESSAGE_ID);
+    BpmnModelInstance modelInstance =
+        Bpmn.readModelFromStream(new ByteArrayInputStream(bpmn.getBytes(StandardCharsets.UTF_8)));
+    DefaultConverterProperties defaultProperties = new DefaultConverterProperties();
+    defaultProperties.setPlatformVersion("8.9");
+    ConverterProperties properties =
+        ConverterPropertiesFactory.getInstance().merge(defaultProperties);
+    return DiagramConverterFactory.getInstance()
+        .get()
+        .check("message-correlation-key-hint.bpmn", modelInstance, properties);
+  }
+}
