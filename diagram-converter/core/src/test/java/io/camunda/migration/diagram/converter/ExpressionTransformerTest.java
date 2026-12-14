@@ -135,11 +135,14 @@ public class ExpressionTransformerTest {
             expressionToFeel("${'say \"hi\"'}").isMappedTo("=\"say \\\"hi\\\"\""),
             expressionToFeel("${'it\\'s'}").isMappedTo("=\"it's\""),
             expressionToFeel("${\"say \\\"not now\\\"\"}").isMappedTo("=\"say \\\"not now\\\"\""),
-            expressionToFeel("${x[\"1st\"]}").isMappedTo("=x[\"1st\"]"),
+            expressionToFeel("${x[\"field\"]}").isMappedTo("=x.field"),
+            expressionToFeel("${x[\"1st\"]}").isMappedTo("=x.`1st`"),
+            expressionToFeel("${x[\"true\"]}").isMappedTo("=x.`true`"),
             expressionToFeel("${x[\"a eq b == c ne d gt e lt f && g || h\"]}")
-                .isMappedTo("=x.a eq b == c ne d gt e lt f && g || h"),
+                .isMappedTo("=x.`a eq b == c ne d gt e lt f && g || h`"),
             expressionToFeel("${x[\"\\uE00042\\uE001\"]}")
-                .isMappedTo("=x.\\uE00042\\uE001"),
+                .isMappedTo("=x.`\\uE00042\\uE001`"),
+            expressionToFeel("${x[\"a`b\"]}").isMappedTo("=x[\"a`b\"]"),
             expressionToFeel("${\"see execution.getFoo()\"}")
                 .isMappedTo("=\"see execution.getFoo()\"")
                 .hasMethodInvocation(false)

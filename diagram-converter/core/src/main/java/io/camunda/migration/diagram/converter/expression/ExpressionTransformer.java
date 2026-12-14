@@ -12,6 +12,7 @@ import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImp
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,6 +34,28 @@ public class ExpressionTransformer {
       Pattern.compile(LITERAL_PLACEHOLDER_START + "(\\d+)" + LITERAL_PLACEHOLDER_END);
   private static final Pattern BRACKET_PROPERTY_ACCESS =
       Pattern.compile("\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]");
+  private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+  private static final Set<String> FEEL_RESERVED_WORDS =
+      Set.of(
+          "and",
+          "between",
+          "else",
+          "every",
+          "false",
+          "for",
+          "function",
+          "if",
+          "in",
+          "instance",
+          "not",
+          "null",
+          "of",
+          "or",
+          "return",
+          "satisfies",
+          "some",
+          "then",
+          "true");
 
   private ExpressionTransformer() {}
 
@@ -161,15 +184,17 @@ public class ExpressionTransformer {
             .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
             // replace all not x with not(x)
             .replaceAll("not (?![\\(=])([\\S-^]*)", "not($1)");
-    // replace all x["y"] with x.y
+    // convert quoted property access to FEEL path access
     replaced =
         BRACKET_PROPERTY_ACCESS
             .matcher(replaced)
-            .replaceAll(match -> {
-              String key = restoreStringLiterals(match.group(1), literals);
-              return Matcher.quoteReplacement(
-                  key.matches("\\D[^\\]\\[]*") ? "." + match.group(1) : match.group());
-            });
+            .replaceAll(
+                match -> {
+                  String placeholder = match.group(1);
+                  String key = stringLiteralValue(placeholder, literals);
+                  return Matcher.quoteReplacement(
+                      toFeelPropertyAccess(placeholder, key, match.group()));
+                });
     replaced =
         replaced
             .replaceAll(" gt ", " > ")
@@ -196,6 +221,25 @@ public class ExpressionTransformer {
       }
     }
     return restoreStringLiterals(replaced, literals);
+  }
+
+  private static String stringLiteralValue(String placeholder, List<String> literals) {
+    Matcher matcher = LITERAL_PLACEHOLDER.matcher(placeholder);
+    if (!matcher.matches()) {
+      throw new IllegalArgumentException("Invalid string literal placeholder: " + placeholder);
+    }
+    return literals.get(Integer.parseInt(matcher.group(1)));
+  }
+
+  private static String toFeelPropertyAccess(
+      String placeholder, String key, String originalAccess) {
+    if (SIMPLE_FEEL_NAME.matcher(key).matches() && !FEEL_RESERVED_WORDS.contains(key)) {
+      return "." + placeholder;
+    }
+    if (!key.isEmpty() && !key.contains("`") && !key.contains("\\")) {
+      return ".`" + placeholder + "`";
+    }
+    return originalAccess;
   }
 
   /**
