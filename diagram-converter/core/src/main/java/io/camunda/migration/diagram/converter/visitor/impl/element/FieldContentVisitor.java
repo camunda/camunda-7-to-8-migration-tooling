@@ -32,6 +32,12 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
               field.getLocalName(), field.getAttribute("name"))
           : new EmptyMessage();
     }
+    if (field != null && hasConflictingTaskHeader(field)) {
+      return field == context.getElement()
+          ? MessageFactory.taskListenerFieldHeaderConflict(
+              field.getLocalName(), field.getAttribute("name"))
+          : new EmptyMessage();
+    }
     return MessageFactory.fieldContent(context.getElement().getLocalName());
   }
 
@@ -62,7 +68,35 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
   static boolean isStaticListenerField(DomElement field) {
     return staticListenerFieldAvailableFrom(field) != null
         && hasStaticValue(field)
-        && !hasConflictingTaskListenerValue(field);
+        && !hasConflictingTaskListenerValue(field)
+        && !hasConflictingTaskHeader(field);
+  }
+
+  /**
+   * A field of a mapped task listener cannot be mapped if the user task already defines a task
+   * header with the same key but a different value.
+   */
+  static boolean hasConflictingTaskHeader(DomElement field) {
+    DomElement listener = field.getParentElement();
+    if (!isMappedTaskListener(listener) || !hasStaticValue(field)) {
+      return false;
+    }
+    DomElement extensionElements = listener.getParentElement();
+    if (extensionElements == null) {
+      return false;
+    }
+    String name = field.getAttribute("name");
+    String value = getStaticListenerFieldValue(field);
+    for (DomElement taskHeaders :
+        extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, "taskHeaders")) {
+      for (DomElement header : taskHeaders.getChildElementsByNameNs(NamespaceUri.ZEEBE, "header")) {
+        if (name.equals(header.getAttribute("key"))
+            && !value.equals(header.getAttribute("value"))) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -100,8 +134,12 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     return name != null
         && !name.isBlank()
         && (field.hasAttribute("stringValue")
-            ? !field.getAttribute("stringValue").isEmpty()
+            ? !isNullOrEmpty(field.getAttribute("stringValue"))
             : hasNestedStringValue(field));
+  }
+
+  private static boolean isNullOrEmpty(String value) {
+    return value == null || value.isEmpty();
   }
 
   static String getStaticListenerFieldValue(DomElement field) {
@@ -116,7 +154,7 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     return children.size() == 1
         && "string".equals(children.get(0).getLocalName())
         && NamespaceUri.CAMUNDA.equals(children.get(0).getNamespaceURI())
-        && !children.get(0).getTextContent().isEmpty();
+        && !isNullOrEmpty(children.get(0).getTextContent());
   }
 
   private static DomElement findField(DomElement element) {

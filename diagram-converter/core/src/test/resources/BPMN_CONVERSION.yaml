@@ -435,6 +435,28 @@ categories:
               </zeebe:ioMapping>
             </bpmn:extensionElements>
           </bpmn:serviceTask>
+      - name: Input parameters are merged into an existing io mapping
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingIoMapping">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:input source="=existing" target="existingTarget"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="newTarget">newValue</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: ""
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingIoMapping" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=existing" target="existingTarget"/>
+                <zeebe:input source="=newValue" target="newTarget"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
       - name: Supplementary Unicode code points are quoted in static input values
         givenBpmn: |
           <bpmn:serviceTask id="SupplementaryUnicodeParameter">
@@ -756,6 +778,44 @@ categories:
           <conversion:message severity="TASK">Task Listener at 'assignment' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
           <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has different values in task listeners of this user task. Camunda 8 passes the user task headers to all of its task listeners, so these values must be migrated manually.</conversion:message>
+      - name: User Task Listener fields with existing task headers >= 8.8
+        properties:
+          platformVersion: "8.8"
+        givenBpmn: |
+          <bpmn:userTask id="UserTaskExistingHeaders" name="Existing headers">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="sameHeader" value="sameValue"/>
+                <zeebe:header key="conflictingHeader" value="existingValue"/>
+              </zeebe:taskHeaders>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create">
+                <camunda:field name="sameHeader" stringValue="sameValue" />
+                <camunda:field name="newHeader" stringValue="newValue" />
+                <camunda:field name="conflictingHeader" stringValue="listenerValue" />
+              </camunda:taskListener>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedBpmn: |
+          <bpmn:userTask completionQuantity="1" id="UserTaskExistingHeaders" implementation="##unspecified" isForCompensation="false" name="Existing headers" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="sameHeader" value="sameValue"/>
+                <zeebe:header key="conflictingHeader" value="existingValue"/>
+                <zeebe:header key="newHeader" value="newValue"/>
+              </zeebe:taskHeaders>
+              <zeebe:userTask/>
+              <zeebe:taskListeners>
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
+              </zeebe:taskListeners>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedMessages: |
+          <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'newHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has a different value than the existing task header of this user task. Camunda 8 passes the user task headers to all of its task listeners, so this value must be migrated manually.</conversion:message>
   - category: service tasks
     cases:
       - name: Service Task with class
@@ -917,6 +977,31 @@ categories:
               </zeebe:taskHeaders>
               <zeebe:taskDefinition type="script"/>
             </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+      - name: Convert Groovy external script with existing task headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="org/camunda/bpm/task.groovy">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="language" value="groovy"/>
+                <zeebe:header key="resource" value="org/camunda/bpm/task.groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </bpmn:extensionElements>
           </bpmn:scriptTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
