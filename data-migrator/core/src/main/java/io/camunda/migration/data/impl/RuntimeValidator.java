@@ -269,10 +269,11 @@ public class RuntimeValidator {
   protected void validateActiveJoiningParallelGatewaysInSubprocesses(ActivityInstance activityInstance, String processInstanceId) {
     for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
       if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
+        // Validate nested scopes first so the error names the innermost offending subprocess.
+        validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId);
         Map<String, FlowNode> subprocessFlowNodes = getActiveActivityIdsById(child, new HashMap<>());
         validateActiveJoiningParallelGateways(subprocessFlowNodes.values(),
             String.format(EMBEDDED_SUBPROCESS_SCOPE, child.getActivityId()), processInstanceId);
-        validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId);
       }
     }
   }

@@ -167,6 +167,23 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
     assertThatProcessInstanceCountIsEqualTo(0);
   }
 
+  @Test
+  public void shouldNameInnermostSubprocessWhenOnlyJoiningGatewayInNestedSubprocess() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayInNestedSubprocessModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("joiningGatewayInNestedSubprocessProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]",
+            formatMessage(EMBEDDED_SUBPROCESS_SCOPE, "innerSubProcess"), instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
   protected void deployOnlyJoiningGatewayRemainsActiveModels() {
     String process = "onlyJoiningGatewayProcessId";
     var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
@@ -248,6 +265,72 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .moveToNode("decide")
         .conditionExpression("true")
         .endEvent("branchEnd")
+        .subProcessDone()
+        .parallelGateway("outerJoin")
+        .endEvent("end")
+        .moveToNode("outerFork")
+        .userTask("outsideTask")
+        .connectTo("outerJoin")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayInNestedSubprocessModels() {
+    String process = "joiningGatewayInNestedSubprocessProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("outerFork")
+        .subProcess("outerSubProcess")
+        .embeddedSubProcess()
+        .startEvent("outerSubStart")
+        .subProcess("innerSubProcess")
+        .embeddedSubProcess()
+        .startEvent("innerStart")
+        .parallelGateway("innerFork")
+        .manualTask("innerTask")
+        .parallelGateway("join")
+        .endEvent("innerEnd")
+        .moveToNode("innerFork")
+        .exclusiveGateway("decide")
+        .condition("toBranchEnd", "${true}")
+        .endEvent("branchEnd")
+        .moveToNode("decide")
+        .condition("toJoin", "${false}")
+        .connectTo("join")
+        .subProcessDone()
+        .endEvent("outerSubEnd")
+        .subProcessDone()
+        .parallelGateway("outerJoin")
+        .endEvent("end")
+        .moveToNode("outerFork")
+        .userTask("outsideTask")
+        .connectTo("outerJoin")
+        .done();
+
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("outerFork")
+        .subProcess("outerSubProcess")
+        .embeddedSubProcess()
+        .startEvent("outerSubStart")
+        .subProcess("innerSubProcess")
+        .embeddedSubProcess()
+        .startEvent("innerStart")
+        .parallelGateway("innerFork")
+        .manualTask("innerTask")
+        .parallelGateway("join")
+        .endEvent("innerEnd")
+        .moveToNode("innerFork")
+        .exclusiveGateway("decide")
+        .defaultFlow()
+        .connectTo("join")
+        .moveToNode("decide")
+        .conditionExpression("true")
+        .endEvent("branchEnd")
+        .subProcessDone()
+        .endEvent("outerSubEnd")
         .subProcessDone()
         .parallelGateway("outerJoin")
         .endEvent("end")
