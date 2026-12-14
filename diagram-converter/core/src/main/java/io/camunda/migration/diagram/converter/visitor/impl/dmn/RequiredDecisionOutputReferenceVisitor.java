@@ -10,6 +10,7 @@ package io.camunda.migration.diagram.converter.visitor.impl.dmn;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.AbstractDmnConvertible;
 import io.camunda.migration.diagram.converter.convertible.TextConvertible;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
@@ -239,7 +240,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
                   && resolution.mentionedNames(decisionId).contains(binding))
               || (indirect
                   && !resolution
-                      .plannedIndirectRequirements(decisionId, decision)
+                      .plannedIndirectRequirements(
+                          decisionId, decision, context.getProperties().getExpressionMappings())
                       .contains(providerId))
               || collides(resolution, directRequirements, requirementsToAdd, providerId, binding);
       if (shadows
@@ -267,8 +269,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
           MessageFactory.requiredDecisionOutputReferenceFixed(
               trimmedExpression, name, providerId, replacement, indirect));
     }
+    String original = element.getTextContent();
+    if (!rewrites.isEmpty() || !requirementsToAdd.isEmpty()) {
+      context.markExpressionManualTranslation(original);
+    }
     if (!rewrites.isEmpty()) {
-      String original = element.getTextContent();
       context.addConversion(
           TextConvertible.class,
           c -> {
@@ -287,11 +292,17 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    * providers with the same Camunda 8 binding cannot both be added safely.
    */
   private static Set<String> planIndirectRequirements(
-      String decisionId, DomElement decision, Resolution resolution) {
+      String decisionId,
+      DomElement decision,
+      Resolution resolution,
+      Map<String, String> expressionMappings) {
     List<String> directRequirements = requiredDecisionIds(decision);
     Set<String> mentionedNames = resolution.mentionedNames(decisionId);
     Map<String, Set<String>> candidatesByBinding = new LinkedHashMap<>();
     for (String rawExpression : decisionExpressions(decision)) {
+      if (expressionMappings.containsKey(ExpressionMappings.normalize(rawExpression))) {
+        continue;
+      }
       String expression = toFeel(rawExpression);
       if (expression == null || expression.isBlank()) {
         continue;
@@ -797,6 +808,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     /** decision id -> top-level decisions whose evaluation reaches it */
     private final Map<String, Set<String>> evaluatedIn = new HashMap<>();
 
+    private final Map<String, Map<String, String>> expressionMappingsByDecision = new HashMap<>();
+
     private final Map<String, Set<String>> plannedIndirectRequirementsByDecision = new HashMap<>();
 
     static Resolution of(DomElement definitions) {
@@ -831,9 +844,14 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       return decision.variableName();
     }
 
-    Set<String> plannedIndirectRequirements(String decisionId, DomElement decision) {
-      return plannedIndirectRequirementsByDecision.computeIfAbsent(
-          decisionId, ignored -> planIndirectRequirements(decisionId, decision, this));
+    Set<String> plannedIndirectRequirements(
+        String decisionId, DomElement decision, Map<String, String> expressionMappings) {
+      if (expressionMappingsByDecision.get(decisionId) != expressionMappings) {
+        expressionMappingsByDecision.put(decisionId, expressionMappings);
+        plannedIndirectRequirementsByDecision.put(
+            decisionId, planIndirectRequirements(decisionId, decision, this, expressionMappings));
+      }
+      return plannedIndirectRequirementsByDecision.get(decisionId);
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */

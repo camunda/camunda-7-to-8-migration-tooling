@@ -738,6 +738,19 @@ public class ConverterControllerTest {
         .body(containsStringIgnoringCase("expression mappings"));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/check", "/convert", "/convertBatch"})
+  void emptyExpressionMappingsReturn400(String path) {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart("file", "a.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+        .multiPart("expressionMappings", "mappings.json", new byte[0], "application/json")
+        .post(path)
+        .then()
+        .statusCode(400)
+        .body(containsStringIgnoringCase("expression mappings"));
+  }
+
   @Test
   void convertAlreadyConvertedBpmnReturns422() {
     RestAssured.given()

@@ -677,7 +677,7 @@ public class ConverterController {
   }
 
   private Map<String, String> readExpressionMappings(MultipartFile expressionMappingsFile) {
-    if (expressionMappingsFile == null || expressionMappingsFile.isEmpty()) {
+    if (expressionMappingsFile == null) {
       return Map.of();
     }
     try (Reader reader =

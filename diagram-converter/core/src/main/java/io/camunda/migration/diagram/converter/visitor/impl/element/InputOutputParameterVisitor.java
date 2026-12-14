@@ -83,6 +83,9 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
     if (source == null || source.startsWith("=")) {
       return false;
     }
+    if (transformationResult.mapped()) {
+      return false;
+    }
     // Keep original JUEL wrapper intact for unconvertible expressions to support manual follow-up.
     return staticValue
         || !(transformationResult.hasMethodInvocation() || transformationResult.hasExecutionOnly());

@@ -17,15 +17,18 @@ import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 public class DiagramCheckResult {
   private List<ElementCheckResult> results = new ArrayList<>();
   private List<VisitorErrorGroup> errors = new ArrayList<>();
   private final List<ExpressionUsage> expressions = new ArrayList<>();
+  private final Set<ExpressionUsage> expressionUsages = new HashSet<>();
   private String filename;
   private String converterVersion;
 
@@ -81,8 +84,23 @@ public class DiagramCheckResult {
   }
 
   void addExpression(ExpressionUsage usage) {
-    if (!expressions.contains(usage)) {
+    if (expressionUsages.add(usage)) {
       expressions.add(usage);
+    }
+  }
+
+  void markExpressionManualTranslation(String elementId, String expression) {
+    for (int i = 0; i < expressions.size(); i++) {
+      ExpressionUsage usage = expressions.get(i);
+      if (Objects.equals(elementId, usage.elementId())
+          && Objects.equals(expression, usage.transformation().juelExpression())
+          && usage.camunda8Expression() != null) {
+        expressionUsages.remove(usage);
+        ExpressionUsage manualUsage = new ExpressionUsage(elementId, usage.transformation(), null);
+        expressions.set(i, manualUsage);
+        expressionUsages.add(manualUsage);
+        return;
+      }
     }
   }
 

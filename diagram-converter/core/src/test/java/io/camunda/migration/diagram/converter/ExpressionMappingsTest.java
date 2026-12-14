@@ -291,6 +291,113 @@ public class ExpressionMappingsTest {
   }
 
   @Test
+  void shouldPreserveAutomaticRequiredDecisionRewriteWhenFeedingBackExport() throws IOException {
+    String drd =
+        """
+        <decision id="Base" name="Base">
+          <decisionTable id="t1" hitPolicy="FIRST">
+            <input id="i1"><inputExpression id="e1" typeRef="string"><text>code</text></inputExpression></input>
+            <output id="o1" name="limit" typeRef="double"/>
+            <output id="o2" name="limitId" typeRef="string"/>
+            <rule id="r1"><inputEntry id="a"><text>"A"</text></inputEntry><outputEntry id="b"><text>0.5</text></outputEntry><outputEntry id="c"><text>"L1"</text></outputEntry></rule>
+          </decisionTable>
+        </decision>
+        <decision id="Top" name="Top">
+          <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+          <decisionTable id="t2" hitPolicy="FIRST">
+            <input id="i2"><inputExpression id="e2" typeRef="double"><text>${limit}</text></inputExpression></input>
+            <output id="o3" name="result" typeRef="double"/>
+            <rule id="r2"><inputEntry id="d"><text>-</text></inputEntry><outputEntry id="g"><text>1</text></outputEntry></rule>
+          </decisionTable>
+        </decision>
+        """;
+    StringWriter writer = new StringWriter();
+    CONVERTER.writeExpressionsFile(
+        List.of(CONVERTER.check("limits.dmn", dmnModel(drd), properties(Map.of()))), writer);
+    Map<String, String> mappings = ExpressionMappings.read(new StringReader(writer.toString()));
+
+    assertThat(mappings).doesNotContainKey("${limit}");
+    assertThat(
+            ExpressionMappings.collect(
+                List.of(CONVERTER.check("limits.dmn", dmnModel(drd), properties(Map.of())))))
+        .filteredOn(mapping -> mapping.camunda7Expression().equals("${limit}"))
+        .singleElement()
+        .satisfies(mapping -> {
+          assertThat(mapping.camunda8Expression()).isNull();
+          assertThat(mapping.status())
+              .isEqualTo(ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED);
+        });
+
+    DmnModelInstance roundTripped = dmnModel(drd);
+    CONVERTER.check("limits.dmn", roundTripped, properties(mappings));
+
+    assertThat(dmnXml(roundTripped)).contains("<text>Base.limit</text>");
+  }
+
+  @Test
+  void shouldExcludeMappedExpressionsFromIndirectRequirementPlanning() {
+    String drd =
+        """
+        <decision id="A" name="A">
+          <variable id="va" name="shared"/>
+          <decisionTable id="ta"><input id="ia"><inputExpression id="ea"><text>in</text></inputExpression></input><output id="oa" name="first" typeRef="string"/></decisionTable>
+        </decision>
+        <decision id="B" name="B">
+          <variable id="vb" name="shared"/>
+          <decisionTable id="tb"><input id="ib"><inputExpression id="eb"><text>in</text></inputExpression></input><output id="ob" name="second" typeRef="string"/></decisionTable>
+        </decision>
+        <decision id="Sub" name="Sub">
+          <informationRequirement id="qa"><requiredDecision href="#A"/></informationRequirement>
+          <informationRequirement id="qb"><requiredDecision href="#B"/></informationRequirement>
+          <literalExpression id="subText"><text>0</text></literalExpression>
+        </decision>
+        <decision id="Top" name="Top">
+          <informationRequirement id="qs"><requiredDecision href="#Sub"/></informationRequirement>
+          <decisionTable id="tt">
+            <input id="it1"><inputExpression id="et1"><text>${first}</text></inputExpression></input>
+            <input id="it2"><inputExpression id="et2"><text>${second}</text></inputExpression></input>
+            <output id="ot" name="result" typeRef="string"/>
+          </decisionTable>
+        </decision>
+        """;
+    DmnModelInstance dmn = dmnModel(drd);
+
+    CONVERTER.check("shared.dmn", dmn, properties(Map.of("${first}", "=0")));
+
+    String xml = dmnXml(dmn);
+    assertThat(xml).contains("<text>0</text>").contains("<text>shared</text>");
+    assertThat(xml).contains("<requiredDecision href=\"#B\"");
+  }
+
+  @Test
+  void shouldApplyInputOutputMappingsVerbatim() {
+    String bpmn =
+        """
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+            xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+            id="definitions" targetNamespace="http://bpmn.io/schema/bpmn">
+          <bpmn:process id="process" isExecutable="true">
+            <bpmn:serviceTask id="task">
+              <bpmn:extensionElements>
+                <camunda:inputOutput>
+                  <camunda:inputParameter name="owner">${owner}</camunda:inputParameter>
+                </camunda:inputOutput>
+              </bpmn:extensionElements>
+            </bpmn:serviceTask>
+          </bpmn:process>
+        </bpmn:definitions>
+        """;
+    BpmnModelInstance model =
+        Bpmn.readModelFromStream(new ByteArrayInputStream(bpmn.getBytes(StandardCharsets.UTF_8)));
+
+    CONVERTER.convert(model, properties(Map.of("${owner}", "demo")));
+
+    assertThat(Bpmn.convertToString(model))
+        .contains("source=\"demo\"")
+        .doesNotContain("source=\"=demo\"");
+  }
+
+  @Test
   void shouldNormalizeProgrammaticMappingKeys() {
     BpmnModelInstance model = model();
     CONVERTER.check("process.bpmn", model, properties(Map.of(" ${owner} ", "=approver")));

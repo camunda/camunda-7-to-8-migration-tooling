@@ -94,6 +94,9 @@ public interface DomElementVisitorContext {
   default void addExpression(
       ExpressionTransformationResult transformation, String camunda8Expression) {}
 
+  /** Marks the current expression as requiring manual translation before it can be re-imported. */
+  default void markExpressionManualTranslation(String expression) {}
+
   class DefaultDomElementVisitorContext implements DomElementVisitorContext {
     private final DomElement element;
     private final DiagramCheckContext context;
@@ -171,6 +174,12 @@ public interface DomElementVisitorContext {
               findBpmnElementCheckResult(element).getElementId(),
               transformation,
               camunda8Expression));
+    }
+
+    @Override
+    public void markExpressionManualTranslation(String expression) {
+      result.markExpressionManualTranslation(
+          findBpmnElementCheckResult(element).getElementId(), expression);
     }
 
     private void references(DomElement element, String referencedElementId) {

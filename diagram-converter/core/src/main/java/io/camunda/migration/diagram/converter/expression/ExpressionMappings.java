@@ -20,6 +20,7 @@ import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -72,27 +73,41 @@ public final class ExpressionMappings {
    */
   public static List<ExpressionMapping> collect(List<DiagramCheckResult> results) {
     Map<String, ExpressionMapping> mappings = new LinkedHashMap<>();
+    Map<String, LinkedHashSet<ExpressionLocation>> locations = new LinkedHashMap<>();
     for (DiagramCheckResult result : results) {
       for (ExpressionUsage usage : result.getExpressions()) {
         ExpressionTransformationResult transformation = usage.transformation();
+        String expression = normalize(transformation.juelExpression());
         ExpressionMapping mapping =
             mappings.computeIfAbsent(
-                normalize(transformation.juelExpression()),
-                expression ->
+                expression,
+                key ->
                     new ExpressionMapping(
-                        expression,
-                        usage.camunda8Expression(),
-                        status(transformation),
-                        new ArrayList<>()));
+                        key, usage.camunda8Expression(), status(usage), List.of()));
+        if (usage.camunda8Expression() == null && mapping.camunda8Expression() != null) {
+          mappings.put(
+              expression,
+              new ExpressionMapping(
+                  expression,
+                  null,
+                  ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED,
+                  List.of()));
+        }
         ExpressionLocation location =
             new ExpressionLocation(
                 result.getFilename(), usage.elementId(), transformation.context());
-        if (!mapping.locations().contains(location)) {
-          mapping.locations().add(location);
-        }
+        locations.computeIfAbsent(expression, ignored -> new LinkedHashSet<>()).add(location);
       }
     }
-    return new ArrayList<>(mappings.values());
+    List<ExpressionMapping> result = new ArrayList<>(mappings.size());
+    mappings.forEach((expression, mapping) ->
+        result.add(
+            new ExpressionMapping(
+                mapping.camunda7Expression(),
+                mapping.camunda8Expression(),
+                mapping.status(),
+                new ArrayList<>(locations.get(expression)))));
+    return result;
   }
 
   public static void write(List<ExpressionMapping> mappings, Writer writer) throws IOException {
@@ -201,6 +216,12 @@ public final class ExpressionMappings {
       return ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED;
     }
     return ExpressionMappingStatus.TRANSFORMED;
+  }
+
+  private static ExpressionMappingStatus status(ExpressionUsage usage) {
+    return usage.camunda8Expression() == null
+        ? ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED
+        : status(usage.transformation());
   }
 
   public enum ExpressionMappingStatus {
