@@ -45,7 +45,6 @@ public class ProcessInstanceTransformer implements EntityInterceptor<HistoricPro
         .tenantId(getTenantId(entity.getTenantId()))
         .version(entity.getProcessDefinitionVersion())
         .tags(getDefaultTags())
-        .numIncidents(0)
         .businessId(entity.getBusinessKey());
     // Note: partitionId is assigned by ProcessInstanceMigrator based on Zeebe topology
   }
