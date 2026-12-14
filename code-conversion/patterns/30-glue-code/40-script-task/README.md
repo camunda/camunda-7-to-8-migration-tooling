@@ -6,7 +6,7 @@ In Camunda 7, script tasks run Groovy, JavaScript, or other JSR-223 scripts insi
 
 1. **Simple calculations or variable mappings** (e.g. `a + b`, building a map from existing variables): rewrite them in FEEL. A FEEL script task runs inside the engine and needs no worker at all.
 2. **Scripts in a supported language** (`groovy`, `javascript`, `kotlin`, `mustache`): keep them and run them with the Script Connector, as described below.
-3. **Scripts that call application code** (Spring beans, services, `execution.getProcessEngineServices()`): turn them into a regular [job worker](../10-java-spring-delegate/). The Script Connector never gets the Camunda 7 `execution` object or your application context.
+3. **Scripts that call application code** (Spring beans, services, `execution.getProcessEngineServices()`): turn them into a regular [job worker](https://github.com/camunda/camunda-7-to-8-migration-tooling/tree/main/code-conversion/patterns/30-glue-code/10-java-spring-delegate). The Script Connector never gets the Camunda 7 `execution` object or your application context.
 4. **JUEL or other unsupported languages**: rewrite them in FEEL or as a job worker. The Script Connector only supports the languages listed above, plus any JSR-223 engine you register yourself.
 
 ## What the Diagram Converter produces
@@ -54,7 +54,7 @@ A running Script Connector picks up jobs of type `script` with its legacy connec
 
 -   **No `execution` object.** All process variables visible to the job are available to the script by name (`customerType`, `orderTotal`). Replace `execution.getVariable('x')` with `x`. `execution.setVariable(...)`, `task`, and engine services are not available.
 -   **Return values instead of setting variables.** The value of the last statement is the script result, and the connector runtime stores it in `resultVariable`. To set several variables, return a map and add a `resultExpression` header instead of `resultVariable`; the entries of the returned map are available in the expression by name.
--   **Limit the variables you send.** Like any job, the script receives all variables in scope. If the scope holds large or sensitive data, add input mappings or switch to the [element template](#optional-switch-to-the-script-connector-element-template) with an explicit `context`.
+-   **Limit the variables the script sees.** The legacy connector binds every variable visible to the job, including variables inherited from parent scopes. Input mappings only add local variables and do not hide inherited ones. If the scope holds large or sensitive data, switch to the [element template](#optional-switch-to-the-script-connector-element-template) and pass an explicit `context`: the script then only sees the variables in that context.
 -   **Errors.** An exception in the script fails the job and creates an incident once retries are used up. Use an `errorExpression` header if a script result should throw a BPMN error.
 
 The adapted example sets both variables through a `resultExpression`:
