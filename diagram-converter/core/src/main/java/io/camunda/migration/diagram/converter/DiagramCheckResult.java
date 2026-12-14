@@ -375,6 +375,7 @@ public class DiagramCheckResult {
       this.id = id;
     }
 
+    /** Returns the first supported target version for the feature, or {@code null} when unknown. */
     public String getPlannedTargetVersion() {
       return plannedTargetVersion;
     }

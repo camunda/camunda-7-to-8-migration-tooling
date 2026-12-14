@@ -18,6 +18,7 @@ public interface Message {
 
   String getId();
 
+  /** Returns the first supported target version for the feature, or {@code null} when unknown. */
   default String getPlannedTargetVersion() {
     return null;
   }

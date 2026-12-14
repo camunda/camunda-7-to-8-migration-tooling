@@ -90,6 +90,7 @@ public class DiagramConverterResultDTO {
     return message;
   }
 
+  /** Returns the first supported target version for the feature, or {@code null} when unknown. */
   public String getPlannedTargetVersion() {
     return plannedTargetVersion;
   }
