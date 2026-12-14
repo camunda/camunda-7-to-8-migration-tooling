@@ -17,9 +17,28 @@ To run the Data Migrator:
    - The `camunda.client` section should point to your Camunda 8 cluster for runtime migration  
    - The `c8` RDBMS config is only required when running with `--history` (for history migration)
 
-2. Execute the `start` script:  
+2. Optional: drop your migrated Camunda 8 resources (BPMN, DMN, forms) into `./configuration/resources`
+   to deploy them automatically on every start. See "Auto-deployment" below.
+
+3. Execute the `start` script:
    - `start.bat` for Windows  
    - `start.sh` for Linux/macOS
+
+Auto-deployment
+
+- All files in `./configuration/resources` (including subfolders) are deployed to Camunda 8
+  in a single deployment before any migration runs. Unchanged files do not create new versions.
+- If any file is rejected by Camunda 8, the deployment fails and the migrator stops.
+  Only put deployable Camunda 8 resources into the folder.
+- Hidden files are ignored (on Linux/macOS: names starting with a dot; on Windows: files with
+  the hidden attribute).
+- Multi-tenancy is not supported: resources are deployed to the default tenant. If you use
+  multi-tenancy, deploy your resources manually and leave the folder empty.
+- Do not delete the `./configuration/resources` folder; the migrator fails to start without it.
+  Leave it empty to skip the auto-deployment.
+- Auto-deployment does not add the `migrator` execution listener that runtime migration requires.
+  Convert your models with the Diagram Converter with the data migration execution listener
+  enabled (disabled by default; CLI flag `--add-data-migration-execution-listener`).
 
 Options
 
@@ -44,7 +63,8 @@ Contents:
       Contains the Java application.
 
   configuration/
-      Contains all configuration resources, including `application.yml`.
+      Contains all configuration resources, including `application.yml`, and the `resources/`
+      folder for Camunda 8 resources that are deployed automatically on start.
 
   userlib/
       Add custom database drivers, plugins, or other extensions here.
