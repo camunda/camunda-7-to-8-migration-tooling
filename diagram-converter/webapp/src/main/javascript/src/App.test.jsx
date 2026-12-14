@@ -1152,29 +1152,59 @@ describe("accessibility", () => {
 });
 
 describe("target platform version", () => {
-  it("labels every supported version and selects the latest stable by default", () => {
+  it("offers versions 8.0 through 8.11 and defaults to the latest stable", () => {
     render(<App />);
 
-    const versionGroup = screen.getByRole("radiogroup", {
+    const versionSelect = screen.getByRole("combobox", {
       name: "Target Camunda 8 version",
     });
-    const versionOptions = within(versionGroup).getAllByRole("radio");
+    expect(Array.from(versionSelect.options).map((option) => option.value)).toEqual([
+      "8.0",
+      "8.1",
+      "8.2",
+      "8.3",
+      "8.4",
+      "8.5",
+      "8.6",
+      "8.7",
+      "8.8",
+      "8.9",
+      "8.10",
+      "8.11",
+    ]);
+    expect(versionSelect.value).toBe("8.10");
+  });
 
-    expect(versionOptions.map((option) => option.getAttribute("aria-label"))).toEqual([
-      "8.8 Oldest supported",
-      "8.9 Earlier stable",
-      "8.10 Latest stable",
-      "8.11 Next version",
-    ]);
-    ["Oldest supported", "Earlier stable", "Latest stable", "Next version"].forEach((hint, index) => {
-      expect(within(versionOptions[index]).getByText(hint)).toBeDefined();
+  it("sends the selected version to the check and convert endpoints", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
     });
-    expect(versionOptions.map((option) => option.getAttribute("aria-checked"))).toEqual([
-      "false",
-      "false",
-      "true",
-      "false",
-    ]);
+    render(<App />);
+
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Target Camunda 8 version" }),
+      { target: { value: "8.9" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    await screen.findByRole("button", { name: "Download process.bpmn" });
+
+    const checkCall = fetchMock.mock.calls.find(([url]) => url.endsWith("/check"));
+    const convertCall = fetchMock.mock.calls.find(([url]) =>
+      url.endsWith("/convert")
+    );
+    expect(checkCall).toBeTruthy();
+    expect(convertCall).toBeTruthy();
+    expect(checkCall[1].body.get("platformVersion")).toBe("8.9");
+    expect(convertCall[1].body.get("platformVersion")).toBe("8.9");
   });
 });
 
