@@ -843,6 +843,26 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("items[limit > 0]");
   }
 
+  @Test
+  void shouldKeepTaskWhenFilterPredicateContainsRangeAndItemField() {
+    String expression = "items[item in 0..10 and limit > 0]";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {

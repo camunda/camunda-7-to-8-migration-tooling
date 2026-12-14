@@ -63,6 +63,10 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static final String FEEL_WHITESPACE_CLASS =
       "[\\x{9}-\\x{D}\\x{20}\\x{85}\\x{A0}\\x{1680}\\x{180E}\\x{2000}-\\x{200B}"
           + "\\x{2028}-\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]";
+  private static final Pattern RANGE_FILTER_PREDICATE_OPERATOR =
+      Pattern.compile(
+          "(?<![\\p{javaJavaIdentifierPart}?])(?:and|or|in|between|instance|of|not|if|then|else|"
+              + "for|some|every|satisfies|return)(?![\\p{javaJavaIdentifierPart}?])|[=<>]");
   private static final Pattern FILTER_START =
       Pattern.compile(
           "(?:(?<![\\p{javaJavaIdentifierPart}?])"
@@ -420,8 +424,12 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         return true;
       }
       String filter = code.substring(openBracket + 1, closeBracket);
-      if (!containsTopLevelRange(filter)
-          && ("item".equals(name) || containsNameReference(filter, name))) {
+      boolean rangeSelection =
+          containsTopLevelRange(filter)
+              && !RANGE_FILTER_PREDICATE_OPERATOR
+                  .matcher(blankMatches(BACKTICK_NAME, filter))
+                  .find();
+      if (!rangeSelection && ("item".equals(name) || containsNameReference(filter, name))) {
         return true;
       }
     }
