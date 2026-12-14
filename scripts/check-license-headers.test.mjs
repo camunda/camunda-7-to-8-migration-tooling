@@ -98,3 +98,31 @@ test('accepts and preserves a shebang and CRLF line endings', () => {
 	assert.equal(hasLicenseHeader(fixed), true);
 	assert.equal(hasLicenseHeader(`#!/usr/bin/env node\n\n${LICENSE_HEADER}`), true);
 });
+
+test('keeps a shebang without a trailing newline on the first line', () => {
+	const fixed = addLicenseHeader('#!/usr/bin/env node');
+
+	assert.equal(fixed, `#!/usr/bin/env node\n${LICENSE_HEADER}`);
+	assert.equal(hasLicenseHeader(fixed), true);
+	assert.equal(
+		addLicenseHeader('#!/usr/bin/env node\r\n'),
+		`#!/usr/bin/env node\n${LICENSE_HEADER}`.replaceAll('\n', '\r\n'),
+	);
+});
+
+test('checks dot-prefixed sources but ignores VCS and cache directories', () => {
+	const root = createProject({
+		'.eslintrc.cjs': 'module.exports = {};\n',
+		'.storybook/main.js': 'export default {};\n',
+		'.git/hooks/pre-commit.js': 'console.log(1);\n',
+		'.cache/chunk.js': 'console.log(1);\n',
+	});
+
+	const { exitCode, output } = runIn(root);
+
+	assert.equal(exitCode, 1);
+	assert.ok(output.includes('.eslintrc.cjs: missing'));
+	assert.ok(output.includes(`${path.join('.storybook', 'main.js')}: missing`));
+	assert.doesNotMatch(output, /\.git|\.cache/);
+	assert.match(output, /2 of 2 file\(s\)/);
+});

@@ -126,7 +126,7 @@ See our [issue tracker](https://github.com/camunda/camunda-7-to-8-migration-tool
 
 Every source file must contain the license header. See [license header template](./license/header.txt) for the exact format required.
 
-Front-end JavaScript and TypeScript files (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`) are checked by [`scripts/check-license-headers.mjs`](./scripts/check-license-headers.mjs), which runs as part of each front-end module's build, lint, or test script, so CI fails and lists every file without the header. To check or add missing headers in a front-end module, run from its directory:
+Front-end JavaScript and TypeScript files (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`) are checked by [`scripts/check-license-headers.mjs`](./scripts/check-license-headers.mjs), which runs as part of each front-end module's build, lint, or test script, so CI fails and lists every file without the header. To check or add missing headers in a front-end module, run from its directory:
 
 ```bash
 npm run check:license            # report files without the header

@@ -33,10 +33,22 @@ const IGNORED_DIRECTORIES = new Set([
 	'test-results',
 	'playwright-report',
 	'blob-report',
+	'.git',
+	'.hg',
+	'.svn',
+	'.cache',
+	'.parcel-cache',
+	'.turbo',
+	'.vite',
+	'.next',
+	'.nuxt',
+	'.svelte-kit',
+	'.yarn',
+	'.pnpm-store',
 ]);
 
 function splitShebang(source) {
-	const match = source.match(/^#![^\n]*\n(?:[^\S\n]*\n)*/);
+	const match = source.match(/^#![^\n]*(?:\n[^\S\n]*)*(?:\n|$)/);
 	return match ? [match[0], source.slice(match[0].length)] : ['', source];
 }
 
@@ -47,7 +59,11 @@ export function hasLicenseHeader(source) {
 
 export function addLicenseHeader(source) {
 	const lineEnding = source.includes('\r\n') ? '\r\n' : '\n';
-	const [shebang, rest] = splitShebang(source.replaceAll('\r\n', '\n'));
+	let [shebang, rest] = splitShebang(source.replaceAll('\r\n', '\n'));
+	// A shebang-only file may lack a final newline; the header must still start on its own line.
+	if (shebang && !shebang.endsWith('\n')) {
+		shebang += '\n';
+	}
 	let body = rest.replace(/^\s+/, '');
 	// Replace an outdated Camunda license comment instead of stacking a second header;
 	// any other leading comment (including third-party notices) stays below the new header.
@@ -65,9 +81,6 @@ export function collectSourceFiles(target) {
 	}
 	const files = [];
 	for (const entry of fs.readdirSync(target, { withFileTypes: true })) {
-		if (entry.name.startsWith('.')) {
-			continue;
-		}
 		const entryPath = path.join(target, entry.name);
 		if (entry.isDirectory()) {
 			if (!IGNORED_DIRECTORIES.has(entry.name)) {
