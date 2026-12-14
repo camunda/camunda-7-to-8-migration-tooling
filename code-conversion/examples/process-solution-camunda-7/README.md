@@ -27,13 +27,9 @@ mvn rewrite:run
 
 > The `rewrite:run` goal uses the recipes configured in this module's `pom.xml`. You can override them with `-DactiveRecipes=...` when needed.
 
-The default migration target is Spring Boot 3.5.18 (Spring Framework 6.2.21) with the Camunda Spring Boot 3 starter. To target Spring Boot 4.0.10 (Spring Framework 7.0.11), activate the Maven profile:
+This example targets Spring Boot 4.0.10 (Spring Framework 7.0.11) with the Camunda Spring Boot starter. The module imports the Spring Boot 4.0.10 BOM, sets the Spring Boot Maven plugin to the same version, and aligns the inherited Spring Framework dependency pins with that Boot version. The shared prepare recipes detect the imported BOM and select the matching Camunda Spring Boot starter and process-test dependency.
 
-```bash
-mvn -Pcamunda-sb4 rewrite:run
-```
-
-The profile sets the Spring Boot BOM and Maven plugin to 4.0.10, and aligns the inherited Spring Framework dependency pins with each Boot version. The shared prepare recipes detect that BOM and select the matching Camunda Spring Boot starter and process-test dependency. Spring Boot 4 migrations may also require manual Jackson 3 updates; the recipes do not automatically migrate application code that depends on Jackson 2 APIs.
+The example does not offer a Spring Boot 3 target yet: no published Spring Boot 3.5.x release satisfies the repository's dependency security rules. Spring Boot 4 migrations may also require manual Jackson 3 updates; the recipes do not automatically migrate application code that depends on Jackson 2 APIs.
 
 ## What to Expect in the Console Output
 

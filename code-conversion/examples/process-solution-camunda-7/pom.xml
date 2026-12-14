@@ -17,9 +17,9 @@
 
   <properties>
     <maven.compiler.release>${version.java}</maven.compiler.release>
-    <version.spring-boot>3.5.18</version.spring-boot>
-    <!-- Match the Spring Framework line selected by each Spring Boot BOM. -->
-    <version.spring-framework>6.2.21</version.spring-framework>
+    <version.spring-boot>4.0.10</version.spring-boot>
+    <!-- Match the Spring Framework line selected by the Spring Boot BOM. -->
+    <version.spring-framework>7.0.11</version.spring-framework>
   </properties>
 
   <dependencyManagement>
@@ -34,16 +34,6 @@
     </dependencies>
   </dependencyManagement>
 
-  <profiles>
-    <profile>
-      <id>camunda-sb4</id>
-      <properties>
-        <version.spring-boot>4.0.10</version.spring-boot>
-        <version.spring-framework>7.0.11</version.spring-framework>
-      </properties>
-    </profile>
-  </profiles>
-
   <dependencies>
 <!-- Camunda 8 dependencies -->
     <dependency>
@@ -55,7 +45,7 @@
 
     <dependency>
       <groupId>io.camunda</groupId>
-      <artifactId>camunda-spring-boot-3-starter</artifactId>
+      <artifactId>camunda-spring-boot-starter</artifactId>
 			<version>${version.camunda-8}</version>
     </dependency>
 
