@@ -119,8 +119,15 @@ corresponding profiles explicitly when those tests are in scope.
 Use `-pl <module-path>` to select concrete modules in the reactor.
 Add `-am` when the selected modules require other modules in the same reactor.
 Use `-f <module-path>/pom.xml` to build all modules in that reactor.
-Only diagram-converter defines `checkFormat`.
-Select `distro` with `checkFormat` to include its distribution modules.
+Each tool parent (`code-conversion`, `data-migrator`, `diagram-converter`)
+always builds its Maven Central modules. The default `distro` profile adds the
+remaining modules (examples, QA, distribution, oracle tests), and
+`central-release` builds only the published modules. Because `distro` is
+active by default, Maven deactivates it when you explicitly select another
+profile declared in the same parent POM. The `require-module-set` enforcer
+rule then fails the build instead of silently skipping modules; add
+`-Pdistro` or `-Pcentral-release` to resolve it.
+Only diagram-converter defines `checkFormat`, so combine it with `distro`.
 Code-conversion has no formatting profile.
 
 ```bash

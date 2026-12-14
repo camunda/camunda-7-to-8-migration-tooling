@@ -136,6 +136,28 @@ mvn verify -Pmariadb
 mvn verify -Psqlserver
 ```
 
+### CI Integration Test Shards
+
+The runtime H2 integration suite takes about 53 minutes when run serially. CI
+reduces its critical path by running four runtime shards in parallel. To run the
+same runtime coverage locally, run all four profiles:
+
+```bash
+mvn verify -Pintegration,runtime-core
+mvn verify -Pintegration,runtime-element
+mvn verify -Pintegration,runtime-jobtype
+mvn verify -Pintegration,runtime-variables
+```
+
+Each profile includes `ArchitectureTest`. `runtime-core` is the catch-all for
+runtime packages not assigned to another shard; move a package into a dedicated
+shard when its test runtime warrants it. History and identity integration tests
+are separate profiles (`history-only` and `identity-only`). The database and
+Camunda-version compatibility matrix remains scheduled or opt-in for pull
+requests, preserving broad vendor coverage without adding that matrix to every
+pull request. Further reductions should start by profiling the slowest shard or
+tests rather than dropping integration coverage.
+
 ### Testing Guidelines
 
 Dependency updates must cover the distribution contents, not only `dependency:tree`.

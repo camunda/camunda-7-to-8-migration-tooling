@@ -22,8 +22,9 @@ cd code-conversion/patterns && node generate-catalog.js && node generate-all-in-
 cd code-conversion/api-mapping && npm ci && npm run build
 ```
 
-The `distro` profile builds all modules by default.
-The `central-release` profile builds only recipes for Maven Central.
+The recipes module is always built. The default `distro` profile adds the
+pattern code examples and the example process solution. The `central-release`
+profile builds only recipes for Maven Central.
 This module does not define `checkFormat` or configure Spotless. Do not use
 `-PcheckFormat` as evidence that code-conversion formatting was checked.
 
