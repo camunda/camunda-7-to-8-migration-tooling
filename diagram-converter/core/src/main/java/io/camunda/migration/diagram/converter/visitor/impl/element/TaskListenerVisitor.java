@@ -43,7 +43,7 @@ public class TaskListenerVisitor extends AbstractListenerVisitor {
       } else {
         taskListener.setListenerType(implementation.implementation());
       }
-      addStaticTaskHeaders(context, taskListener);
+      addStaticTaskHeaders(context);
       context.addConversion(UserTaskConvertible.class, c -> c.addZeebeTaskListener(taskListener));
       return MessageFactory.taskListenerSupported(event, implementation.implementation());
     }
@@ -60,13 +60,19 @@ public class TaskListenerVisitor extends AbstractListenerVisitor {
         && eventType.get().isMapped();
   }
 
-  private void addStaticTaskHeaders(
-      DomElementVisitorContext context, ZeebeTaskListener taskListener) {
+  private void addStaticTaskHeaders(DomElementVisitorContext context) {
     for (DomElement field : context.getElement().getChildElementsByNameNs(CAMUNDA, "field")) {
       if (FieldContentVisitor.isStaticListenerField(field)) {
         String name = field.getAttribute("name");
-        taskListener.addZeebeTaskHeader(
-            name, FieldContentVisitor.getStaticListenerFieldValue(field));
+        String value = FieldContentVisitor.getStaticListenerFieldValue(field);
+        context.addConversion(
+            UserTaskConvertible.class,
+            c -> {
+              if (c.getZeebeTaskHeaders() == null
+                  || c.getZeebeTaskHeaders().stream().noneMatch(h -> name.equals(h.getKey()))) {
+                c.addZeebeTaskHeader(name, value);
+              }
+            });
         context.addMessage(MessageFactory.taskListenerField(name));
       }
     }

@@ -251,6 +251,15 @@ public class MessageFactory {
         "task-listener-field", ContextBuilder.builder().entry("fieldName", fieldName).build());
   }
 
+  public static Message taskListenerFieldConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
   public static Message resultVariableBusinessRule(
       String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(

@@ -663,13 +663,12 @@ categories:
           <bpmn:userTask completionQuantity="1" id="UserTaskUseJavaClass" implementation="##unspecified" isForCompensation="false" name="Use java class" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:userTask/>
+              <zeebe:taskHeaders>
+                <zeebe:header key="attributeHeader" value="attributeValue"/>
+                <zeebe:header key="elementHeader" value="elementValue"/>
+              </zeebe:taskHeaders>
               <zeebe:taskListeners>
-                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample">
-                  <zeebe:taskHeaders>
-                    <zeebe:header key="attributeHeader" value="attributeValue"/>
-                    <zeebe:header key="elementHeader" value="elementValue"/>
-                  </zeebe:taskHeaders>
-                </zeebe:taskListener>
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
                 <zeebe:taskListener eventType="assigning" type="com.camunda.consulting.TaskListenerExample" />
                 <zeebe:taskListener eventType="completing" type="com.camunda.consulting.TaskListenerExample" />
                 <zeebe:taskListener eventType="canceling" type="com.camunda.consulting.TaskListenerExample" />
@@ -679,13 +678,51 @@ categories:
           </bpmn:userTask>
         expectedMessages: |
           <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
-          <conversion:message severity="INFO">Task listener field 'attributeHeader' was mapped to a task header.</conversion:message>
-          <conversion:message severity="INFO">Task listener field 'elementHeader' was mapped to a task header.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'attributeHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'elementHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'assignment' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'complete' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'delete' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'update' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="WARNING">Task Listener at 'timeout' with implementation 'class' 'com.camunda.consulting.TaskListenerExample' cannot be transformed.</conversion:message>
+      - name: User Task Listener fields shared by multiple listeners >= 8.8
+        properties:
+          platformVersion: "8.8"
+        givenBpmn: |
+          <bpmn:userTask id="UserTaskSharedFields" name="Shared fields">
+            <bpmn:extensionElements>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create" id="listenerCreate">
+                <camunda:field name="sameHeader" stringValue="sameValue" />
+                <camunda:field name="conflictingHeader" stringValue="createValue" />
+              </camunda:taskListener>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="assignment" id="listenerAssign">
+                <camunda:field name="sameHeader">
+                  <camunda:string>sameValue</camunda:string>
+                </camunda:field>
+                <camunda:field name="conflictingHeader" stringValue="assignValue" />
+              </camunda:taskListener>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedBpmn: |
+          <bpmn:userTask completionQuantity="1" id="UserTaskSharedFields" implementation="##unspecified" isForCompensation="false" name="Shared fields" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:userTask/>
+              <zeebe:taskHeaders>
+                <zeebe:header key="sameHeader" value="sameValue"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskListeners>
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
+                <zeebe:taskListener eventType="assigning" type="com.camunda.consulting.TaskListenerExample" />
+              </zeebe:taskListeners>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedMessages: |
+          <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has different values in task listeners of this user task. Camunda 8 passes the user task headers to all of its task listeners, so these values must be migrated manually.</conversion:message>
+          <conversion:message severity="TASK">Task Listener at 'assignment' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has different values in task listeners of this user task. Camunda 8 passes the user task headers to all of its task listeners, so these values must be migrated manually.</conversion:message>
   - category: service tasks
     cases:
       - name: Service Task with class

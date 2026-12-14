@@ -25,6 +25,13 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     if (isStaticListenerField(context)) {
       return new EmptyMessage();
     }
+    DomElement field = findField(context.getElement());
+    if (field != null && hasConflictingTaskListenerValue(field)) {
+      return field == context.getElement()
+          ? MessageFactory.taskListenerFieldConflict(
+              field.getLocalName(), field.getAttribute("name"))
+          : new EmptyMessage();
+    }
     return MessageFactory.fieldContent(context.getElement().getLocalName());
   }
 
@@ -53,9 +60,42 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
   }
 
   static boolean isStaticListenerField(DomElement field) {
-    if (staticListenerFieldAvailableFrom(field) == null) {
+    return staticListenerFieldAvailableFrom(field) != null
+        && hasStaticValue(field)
+        && !hasConflictingTaskListenerValue(field);
+  }
+
+  /**
+   * Camunda 8 passes the user task headers to all task listeners of the user task, so a field name
+   * can only be mapped if all mapped task listeners of the user task agree on its value.
+   */
+  static boolean hasConflictingTaskListenerValue(DomElement field) {
+    DomElement listener = field.getParentElement();
+    if (!isMappedTaskListener(listener) || !hasStaticValue(field)) {
       return false;
     }
+    DomElement extensionElements = listener.getParentElement();
+    if (extensionElements == null) {
+      return false;
+    }
+    String name = field.getAttribute("name");
+    String value = getStaticListenerFieldValue(field);
+    for (DomElement sibling :
+        extensionElements.getChildElementsByNameNs(NamespaceUri.CAMUNDA, "taskListener")) {
+      if (!isMappedTaskListener(sibling)) {
+        continue;
+      }
+      for (DomElement other : sibling.getChildElementsByNameNs(NamespaceUri.CAMUNDA, "field")) {
+        if (name.equals(other.getAttribute("name"))
+            && (!hasStaticValue(other) || !value.equals(getStaticListenerFieldValue(other)))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean hasStaticValue(DomElement field) {
     String name = field.getAttribute("name");
     return name != null
         && !name.isBlank()
@@ -94,13 +134,19 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
             || "end".equals(listener.getAttribute("event")))) {
       return SemanticVersion._8_10;
     }
-    if ("taskListener".equals(listener.getLocalName())
-        && EventType.fromName(listener.getAttribute("event"))
-            .filter(EventType::isMapped)
-            .isPresent()) {
+    if (isMappedTaskListener(listener)) {
       return SemanticVersion._8_8;
     }
     return null;
+  }
+
+  private static boolean isMappedTaskListener(DomElement listener) {
+    return listener != null
+        && NamespaceUri.CAMUNDA.equals(listener.getNamespaceURI())
+        && "taskListener".equals(listener.getLocalName())
+        && EventType.fromName(listener.getAttribute("event"))
+            .filter(EventType::isMapped)
+            .isPresent();
   }
 
   public static class FieldVisitor extends FieldContentVisitor {
