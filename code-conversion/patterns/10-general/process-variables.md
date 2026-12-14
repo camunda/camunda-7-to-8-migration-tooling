@@ -33,7 +33,7 @@ The BPMN model controls variable scope in Camunda 8:
 * Add output mappings to keep job result variables local to the task and propagate only selected variables.
 
 Client code that sets variables directly on an element instance can still create local variables. Use
-`newSetVariablesCommand(elementInstanceKey).local(true)`.
+`newSetVariablesCommand(elementInstanceKey).variables(variables).local(true)`.
 
 As a result, migrating `setVariableLocal` to a plain worker result changes behavior unless the BPMN model has a matching
 input or output mapping. Without a mapping, the variable can overwrite a variable with the same name in a higher scope,

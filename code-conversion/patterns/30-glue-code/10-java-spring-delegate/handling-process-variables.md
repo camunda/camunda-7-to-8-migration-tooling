@@ -121,9 +121,9 @@ TODO because dropping that metadata can change persistence behavior.
 ### Job Worker (Spring) - (Camunda 8)
 
 ```java
-    @JobWorker(type = "assessRisk")
+    @JobWorker(type = "assessRisk", fetchVariables = {"customerId"})
     public Map<String, Object> handleJob(ActivatedJob job) {
-        String customerId = (String) job.getVariable("customerId");
+        String customerId = (String) job.getVariablesAsMap().get("customerId");
         // do something...
         return Map.of("riskScore", 42);
     }
@@ -132,6 +132,12 @@ TODO because dropping that metadata can change persistence behavior.
 -   Camunda 8 doesn't distinguish local and process variables in a job worker. `ActivatedJob` exposes all
     variables visible to the task, and the job result has a single map. The recipe converts `getVariableLocal` to
     `job.getVariable` and `setVariableLocal` to a result-map entry, the same as `setVariable`.
+-   C7 `getVariableLocal` reads only the current execution and returns `null` when the local variable is absent. A C8
+    job can also receive an inherited variable with the same name. To preserve local-read behavior, define an input
+    mapping that exposes the intended local value in the task scope and include it in `fetchVariables`; do not map
+    from an ancestor when no local C7 value exists.
+-   For an optional local read, use `job.getVariablesAsMap().get("customerId")`, which returns `null` when the key is
+    missing. `job.getVariable("customerId")` throws when the variable is absent.
 -   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
     through an input mapping, it propagates to higher scopes. It updates the first scope that defines the variable, or it
     creates the variable in the process instance root scope.
