@@ -28,7 +28,7 @@ import io.camunda.db.rdbms.write.domain.AuditLogDbModel.Builder;
 import io.camunda.db.rdbms.write.domain.UserTaskDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
-import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.search.entities.ProcessInstanceEntity;
 import java.util.Date;
@@ -99,7 +99,9 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
       } // else: only null when anyway skipped later
 
       setHistoryCleanupDate(c7AuditLog, auditLogDbModelBuilder);
-      AuditLogDbModel dbModel = convert(C7Entity.of(c7AuditLog), auditLogDbModelBuilder);
+      var c7Entity = C7Entity.of(c7AuditLog);
+      var skipReasons = new SkipReasons();
+      AuditLogDbModel dbModel = convert(c7Entity, auditLogDbModelBuilder, skipReasons);
 
       // Ensure entityKey is never null: C8's AuditLogEntity contract requires a non-null entityKey.
       if (dbModel.entityKey() == null) {
@@ -107,25 +109,25 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
             ((Builder) b).entityKey(C7_NULL_PLACEHOLDER));
       }
 
-      if (c7AuditLog.getProcessDefinitionKey() != null && dbModel.processDefinitionKey() == null) {
-        throw new EntitySkippedException(c7AuditLog, SKIP_REASON_MISSING_PROCESS_DEFINITION);
+      skipReasons.addIf(c7AuditLog.getProcessDefinitionKey() != null && dbModel.processDefinitionKey() == null,
+          SKIP_REASON_MISSING_PROCESS_DEFINITION);
+
+      String c7ProcessInstanceId = c7AuditLog.getProcessInstanceId();
+      boolean processInstanceMissing = c7ProcessInstanceId != null && dbModel.processInstanceKey() == null;
+      skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+
+      String c7RootProcessInstanceId = c7AuditLog.getRootProcessInstanceId();
+      skipReasons.addIf(c7RootProcessInstanceId != null && isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(),
+          c7RootProcessInstanceId, c7ProcessInstanceId, processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
+
+      // tasks and jobs of a process instance are only migrated together with their process instance
+      if (!processInstanceMissing) {
+        skipReasons.addIf(c7AuditLog.getTaskId() != null && dbModel.userTaskKey() == null,
+            SKIP_REASON_BELONGS_TO_SKIPPED_TASK);
+        skipReasons.addIf(c7AuditLog.getJobId() != null && dbModel.jobKey() == null, SKIP_REASON_MISSING_JOB_REFERENCE);
       }
 
-      if (c7AuditLog.getProcessInstanceId() != null && dbModel.processInstanceKey() == null) {
-        throw new EntitySkippedException(c7AuditLog, SKIP_REASON_MISSING_PROCESS_INSTANCE);
-      }
-
-      if (c7AuditLog.getRootProcessInstanceId() != null && dbModel.rootProcessInstanceKey() == null) {
-        throw new EntitySkippedException(c7AuditLog, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
-      }
-
-      if (c7AuditLog.getTaskId() != null && dbModel.userTaskKey() == null) {
-        throw new EntitySkippedException(c7AuditLog, SKIP_REASON_BELONGS_TO_SKIPPED_TASK);
-      }
-
-      if (c7AuditLog.getJobId() != null && dbModel.jobKey() == null) {
-        throw new EntitySkippedException(c7AuditLog, SKIP_REASON_MISSING_JOB_REFERENCE);
-      }
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertAuditLog(dbModel);
 

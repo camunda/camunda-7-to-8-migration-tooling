@@ -33,10 +33,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.DefaultResourceLoader;
 
 /**
- * Tests for upgrading the migration schema from version 0.1.0 to 0.3.0.
+ * Tests for upgrading the migration schema from previous versions.
  *
  * <p>This test verifies that existing migration mappings are properly preserved when upgrading
- * from the 0.1.0 schema (where C8_KEY is BIGINT) to the 0.3.0 schema (where C8_KEY is VARCHAR).
+ * from the 0.1.0 schema (where C8_KEY is BIGINT) to the 0.3.0 schema (where C8_KEY is VARCHAR),
+ * and when the SKIP_REASON column is widened to store all skip reasons of an entity.
  *
  * <p>The test is database-independent and runs on all supported databases including H2, PostgreSQL,
  * Oracle, MySQL, MariaDB, and SQL Server. The database configuration is determined by the active
@@ -141,6 +142,29 @@ public class UpgradeSchemaTest {
         .isTrue();
   }
 
+  @Test
+  public void shouldWidenSkipReasonColumnWhenUpgradingFromV030() throws Exception {
+    // given: a database with the 0.3.0 schema applied (SKIP_REASON is VARCHAR(1024))
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.0.1.0.xml");
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.0.3.0.xml");
+    assertThat(getColumnSize(durableDataSource, MIGRATION_MAPPING_TABLE, "SKIP_REASON")).isEqualTo(1024);
+
+    // and: an existing skipped entity
+    insertRowWithSkipReason(durableDataSource, "test-c7-id-1", "RUNTIME_PROCESS_INSTANCE", "Existing skip reason");
+
+    // when: the master changelog is applied
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.changelog-master.yaml");
+
+    // then: the SKIP_REASON column can hold multiple skip reasons
+    assertThat(getColumnSize(durableDataSource, MIGRATION_MAPPING_TABLE, "SKIP_REASON"))
+        .as("SKIP_REASON should be widened to store all skip reasons")
+        .isEqualTo(4000);
+
+    // and: the existing skip reason is preserved
+    assertThat(findSkipReason(durableDataSource, "test-c7-id-1", "RUNTIME_PROCESS_INSTANCE"))
+        .isEqualTo("Existing skip reason");
+  }
+
   /**
    * Applies the given Liquibase changelog to the data source using the empty table prefix,
    * tracking changes in the standard DATABASECHANGELOG table.
@@ -217,6 +241,48 @@ public class UpgradeSchemaTest {
       }
 
       throw new RuntimeException("Column " + columnName + " not found in table " + tableName);
+    }
+  }
+
+  protected int getColumnSize(DataSource dataSource, String tableName, String columnName) throws SQLException {
+    try (Connection conn = dataSource.getConnection()) {
+      DatabaseMetaData meta = conn.getMetaData();
+      for (String tableVariation : getNameVariations(tableName)) {
+        for (String columnVariation : getNameVariations(columnName)) {
+          try (ResultSet rs = meta.getColumns(null, null, tableVariation, columnVariation)) {
+            if (rs.next()) {
+              return rs.getInt("COLUMN_SIZE");
+            }
+          }
+        }
+      }
+
+      throw new RuntimeException("Column " + columnName + " not found in table " + tableName);
+    }
+  }
+
+  protected void insertRowWithSkipReason(DataSource dataSource, String c7Id, String type, String skipReason)
+      throws SQLException {
+    String sql = "INSERT INTO MIGRATION_MAPPING (C7_ID, TYPE, CREATE_TIME, SKIP_REASON) VALUES (?, ?, ?, ?)";
+    try (Connection conn = dataSource.getConnection();
+        PreparedStatement stmt = conn.prepareStatement(sql)) {
+      stmt.setString(1, c7Id);
+      stmt.setString(2, type);
+      stmt.setTimestamp(3, new java.sql.Timestamp(System.currentTimeMillis()));
+      stmt.setString(4, skipReason);
+      stmt.executeUpdate();
+    }
+  }
+
+  protected String findSkipReason(DataSource dataSource, String c7Id, String type) throws SQLException {
+    String sql = "SELECT SKIP_REASON FROM MIGRATION_MAPPING WHERE C7_ID = ? AND TYPE = ?";
+    try (Connection conn = dataSource.getConnection();
+        PreparedStatement stmt = conn.prepareStatement(sql)) {
+      stmt.setString(1, c7Id);
+      stmt.setString(2, type);
+      try (ResultSet rs = stmt.executeQuery()) {
+        return rs.next() ? rs.getString(1) : null;
+      }
     }
   }
 

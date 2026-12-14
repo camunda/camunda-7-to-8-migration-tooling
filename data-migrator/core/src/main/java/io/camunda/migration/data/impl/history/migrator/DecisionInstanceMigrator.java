@@ -30,7 +30,7 @@ import io.camunda.db.rdbms.write.domain.DecisionInstanceDbModel;
 import io.camunda.db.rdbms.write.domain.FlowNodeInstanceDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
-import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.logging.HistoryMigratorLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.search.entities.DecisionDefinitionEntity;
@@ -117,48 +117,46 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
             builder.decisionRequirementsKey(decisionDefinition.decisionRequirementsKey());
           }
         }
+      }
 
-        if (!isStandaloneDecision) {
-          if (isMigrated(c7DecisionInstance.getProcessDefinitionId(), HISTORY_PROCESS_DEFINITION)) {
-            var processDefinitionKey = findProcessDefinitionKey(c7DecisionInstance.getProcessDefinitionId());
-            if (processDefinitionKey != null) {
-              builder.processDefinitionKey(processDefinitionKey);
-            }
+      String rootProcessInstanceId = c7DecisionInstance.getRootProcessInstanceId();
+      if (!isStandaloneDecision) {
+        if (isMigrated(c7DecisionInstance.getProcessDefinitionId(), HISTORY_PROCESS_DEFINITION)) {
+          var processDefinitionKey = findProcessDefinitionKey(c7DecisionInstance.getProcessDefinitionId());
+          if (processDefinitionKey != null) {
+            builder.processDefinitionKey(processDefinitionKey);
           }
-
-          if (isMigrated(c7DecisionInstance.getProcessInstanceId(), HISTORY_PROCESS_INSTANCE)) {
-            var processInstance = findProcessInstanceByC7Id(c7DecisionInstance.getProcessInstanceId());
-            if (processInstance != null && processInstance.processInstanceKey() != null) {
-              builder.processInstanceKey(processInstance.processInstanceKey());
-            }
-          }
-
-          String rootProcessInstanceId = c7DecisionInstance.getRootProcessInstanceId();
-          if (isMigrated(rootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-            var rootProcessInstance = findProcessInstanceByC7Id(rootProcessInstanceId);
-            if (rootProcessInstance != null && rootProcessInstance.processInstanceKey() != null) {
-              builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey())
-                  .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(rootProcessInstanceId));
-            }
-          }
-
-          if (isMigrated(c7DecisionInstance.getActivityInstanceId(), HISTORY_FLOW_NODE)) {
-            var flowNodeInstanceKey = findFlowNodeInstanceKey(c7DecisionInstance.getActivityInstanceId());
-            if (flowNodeInstanceKey != null) {
-              var flowNode = c8Client.findFlowNodeOrThrow(flowNodeInstanceKey);
-              if (flowNode.flowNodeInstanceKey() != null) {
-                builder.flowNodeInstanceKey(flowNode.flowNodeInstanceKey());
-              }
-
-              if (flowNode.flowNodeId() != null) {
-                builder.flowNodeId(flowNode.flowNodeId());
-              }
-            }
-          }
-        } else {
-          // Standalone decisions (not tied to a process instance) get a random partition
-          builder.partitionId(partitionSupplier.getRandomPartitionId());
         }
+
+        if (isMigrated(c7DecisionInstance.getProcessInstanceId(), HISTORY_PROCESS_INSTANCE)) {
+          var processInstance = findProcessInstanceByC7Id(c7DecisionInstance.getProcessInstanceId());
+          if (processInstance != null && processInstance.processInstanceKey() != null) {
+            builder.processInstanceKey(processInstance.processInstanceKey());
+          }
+        }
+
+        Long rootProcessInstanceKey = findRootProcessInstanceKey(rootProcessInstanceId);
+        if (rootProcessInstanceKey != null) {
+          builder.rootProcessInstanceKey(rootProcessInstanceKey)
+              .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(rootProcessInstanceId));
+        }
+
+        if (isMigrated(c7DecisionInstance.getActivityInstanceId(), HISTORY_FLOW_NODE)) {
+          var flowNodeInstanceKey = findFlowNodeInstanceKey(c7DecisionInstance.getActivityInstanceId());
+          if (flowNodeInstanceKey != null) {
+            var flowNode = c8Client.findFlowNodeOrThrow(flowNodeInstanceKey);
+            if (flowNode.flowNodeInstanceKey() != null) {
+              builder.flowNodeInstanceKey(flowNode.flowNodeInstanceKey());
+            }
+
+            if (flowNode.flowNodeId() != null) {
+              builder.flowNodeId(flowNode.flowNodeId());
+            }
+          }
+        }
+      } else {
+        // Standalone decisions (not tied to a process instance) get a random partition
+        builder.partitionId(partitionSupplier.getRandomPartitionId());
       }
 
       // Generate decision instance key and finalize model
@@ -174,29 +172,27 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
       Date removalTime = c7DecisionInstance.getRemovalTime();
       builder.historyCleanupDate(calculateHistoryCleanupDateForChild(evaluationTime, removalTime));
 
-      DecisionInstanceDbModel dbModel = convert(C7Entity.of(c7DecisionInstance), builder);
+      var c7Entity = C7Entity.of(c7DecisionInstance);
+      var skipReasons = new SkipReasons();
+      DecisionInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (dbModel.decisionDefinitionKey() == null || dbModel.rootDecisionDefinitionKey() == null) {
-        throw new EntitySkippedException(c7DecisionInstance, SKIP_REASON_MISSING_DECISION_DEFINITION);
-      }
+      skipReasons.addIf(dbModel.decisionDefinitionKey() == null || dbModel.rootDecisionDefinitionKey() == null,
+          SKIP_REASON_MISSING_DECISION_DEFINITION);
 
       if (!isStandaloneDecision) {
-        if (dbModel.processDefinitionKey() == null) {
-          throw new EntitySkippedException(c7DecisionInstance, SKIP_REASON_MISSING_PROCESS_DEFINITION);
-        }
+        skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);
 
-        if (dbModel.processInstanceKey() == null) {
-          throw new EntitySkippedException(c7DecisionInstance, SKIP_REASON_MISSING_PROCESS_INSTANCE);
-        }
+        boolean processInstanceMissing = dbModel.processInstanceKey() == null;
+        skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
 
-        if (dbModel.rootProcessInstanceKey() == null) {
-          throw new EntitySkippedException(c7DecisionInstance, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
-        }
+        skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), rootProcessInstanceId,
+            c7DecisionInstance.getProcessInstanceId(), processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
 
-        if (dbModel.flowNodeInstanceKey() == null) {
-          throw new EntitySkippedException(c7DecisionInstance, SKIP_REASON_MISSING_FLOW_NODE);
-        }
+        // flow nodes are only migrated together with their process instance
+        skipReasons.addIf(!processInstanceMissing && dbModel.flowNodeInstanceKey() == null, SKIP_REASON_MISSING_FLOW_NODE);
       }
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       migrateChildDecisionInstances(c7DecisionInstance, dbModel);
 

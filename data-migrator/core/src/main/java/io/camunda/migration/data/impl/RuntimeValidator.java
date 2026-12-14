@@ -31,6 +31,7 @@ import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.impl.clients.C7Client;
 import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.migration.data.impl.model.FlowNode;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.zeebe.model.bpmn.impl.instance.ProcessImpl;
 import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersImpl;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
@@ -199,39 +200,82 @@ public class RuntimeValidator {
 
   /**
    * This method iterates over all the activity instances of the root process instance and its
-   * children until it either finds an activityInstance that cannot be migrated or the iteration ends.
+   * children and validates them. All violations are collected and reported together.
    *
    * @param c7ProcessInstanceId the C7 id of the root process instance.
+   * @throws IllegalStateException with all validation errors joined by {@link SkipReasons#DELIMITER}
    */
   public void validateProcessInstanceState(String c7ProcessInstanceId) {
+    String skipReason = collectProcessInstanceValidationErrors(c7ProcessInstanceId).join();
+    if (skipReason != null) {
+      throw new IllegalStateException(skipReason);
+    }
+  }
+
+  /**
+   * Runs all validations for the given C7 process instance and its active descendants and collects every
+   * violation instead of stopping at the first one. Validations that depend on a C8 process definition are
+   * only performed when such a definition is deployed.
+   *
+   * @return the collected validation errors; empty if the process instance can be migrated
+   */
+  public SkipReasons collectProcessInstanceValidationErrors(String c7ProcessInstanceId) {
     RuntimeValidatorLogs.validateC7ProcessInstance(c7ProcessInstanceId);
+    SkipReasons errors = new SkipReasons();
     c7Client.fetchAndHandleProcessInstances(processInstance -> {
       String processInstanceId = processInstance.getId();
       String c7DefinitionId = processInstance.getProcessDefinitionId();
       String c8DefinitionId = processInstance.getProcessDefinitionKey();
       String tenantId = processInstance.getTenantId();
 
-      validateMultiTenancy(tenantId);
+      boolean tenantSupported = collect(errors, () -> validateMultiTenancy(tenantId));
 
-      var c8Definitions = c8Client.searchProcessDefinitions(c8DefinitionId, tenantId);
-      validateC8DefinitionExists(c8Definitions.items(), c8DefinitionId, tenantId, processInstanceId);
+      List<ProcessDefinition> c8Definitions = List.of();
+      // the C8 deployment can only be looked up for a tenant that the migrator is configured for
+      if (tenantSupported) {
+        c8Definitions = c8Client.searchProcessDefinitions(c8DefinitionId, tenantId).items();
+        List<ProcessDefinition> definitions = c8Definitions;
+        collect(errors, () -> validateC8DefinitionExists(definitions, c8DefinitionId, tenantId, processInstanceId));
+      }
 
       var activityInstanceTree = c7Client.getActivityInstance(processInstanceId);
 
-      ProcessDefinition c8ProcessDefinition = c8Definitions.items().getFirst();
-      String c8XmlString = c8Client.getProcessDefinitionXml(c8ProcessDefinition.getProcessDefinitionKey());
-
-      validateC8Process(c8XmlString, c8ProcessDefinition);
+      String c8XmlString = null;
+      if (!c8Definitions.isEmpty()) {
+        ProcessDefinition c8ProcessDefinition = c8Definitions.getFirst();
+        String xmlString = c8Client.getProcessDefinitionXml(c8ProcessDefinition.getProcessDefinitionKey());
+        c8XmlString = xmlString;
+        collect(errors, () -> validateC8Process(xmlString, c8ProcessDefinition));
+      }
 
       RuntimeValidatorLogs.collectingActiveDescendantActivitiesValidation(processInstanceId);
       Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
 
       for (FlowNode flowNode : activityInstanceMap.values()) {
-        validateC7FlowNodes(c7DefinitionId, c7ProcessInstanceId, flowNode.activityId());
-        validateC8FlowNodes(c8XmlString, flowNode.activityId());
+        collect(errors, () -> validateC7FlowNodes(c7DefinitionId, c7ProcessInstanceId, flowNode.activityId()));
+        if (c8XmlString != null) {
+          String xmlString = c8XmlString;
+          // a multi-instance body is represented by the activity itself in C8
+          String c8ActivityId = flowNode.activityId().replace(MULTI_INSTANCE_BODY_SUFFIX, "");
+          collect(errors, () -> validateC8FlowNodes(xmlString, c8ActivityId));
+        }
       }
     }, c7ProcessInstanceId);
+    return errors;
+  }
+
+  /**
+   * @return {@code true} if the validation passed
+   */
+  protected boolean collect(SkipReasons errors, Runnable validation) {
+    try {
+      validation.run();
+      return true;
+    } catch (IllegalStateException e) {
+      errors.add(e.getMessage());
+      return false;
+    }
   }
 
   protected void validateMultiTenancy(String tenantId) {

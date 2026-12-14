@@ -20,6 +20,7 @@ import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTOR
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_DEFINITION;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_USER_TASK;
+import static io.camunda.migration.data.impl.util.SkipReasons.DELIMITER;
 import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.camunda.bpm.engine.variable.Variables.stringValue;
@@ -117,6 +118,49 @@ public class HistoryMigrationSkipReasonTest extends HistoryMigrationAbstractTest
     assertThat(searchHistoricUserTasks(processInstances.getFirst().processInstanceKey())).hasSize(1);
     logs.assertContains(formatMessage(MIGRATING_USER_TASK, task.getId()));
     assertPersistedSkipReasonClearedForMigrated(HISTORY_USER_TASK);
+  }
+
+  @Test
+  @WhiteBox
+  public void shouldSaveAllSkipReasons() {
+    // given
+    migratorProperties.setSaveSkipReason(true);
+    deployer.deployCamunda7Decision("simpleDmn.dmn");
+    deployer.deployCamunda7Process("businessRuleProcess.bpmn");
+    runtimeService.startProcessInstanceByKey("businessRuleProcessId",
+        Variables.createVariables().putValue("inputA", stringValue("A")));
+    String decisionInstanceId = historyService.createHistoricDecisionInstanceQuery().singleResult().getId();
+
+    // when
+    historyMigrator.migrateByType(HISTORY_DECISION_DEFINITION);
+    historyMigrator.migrateByType(HISTORY_DECISION_INSTANCE);
+
+    // then
+    String expectedSkipReason = SKIP_REASON_MISSING_PROCESS_DEFINITION + DELIMITER + SKIP_REASON_MISSING_PROCESS_INSTANCE;
+    verifySkippedViaLogs(HISTORY_DECISION_INSTANCE.getDisplayName(), decisionInstanceId, expectedSkipReason);
+    assertThat(idKeyMapper.findSkippedByTypeWithOffset(HISTORY_DECISION_INSTANCE, 0, 10))
+        .singleElement()
+        .extracting(IdKeyDbModel::getSkipReason)
+        .isEqualTo(expectedSkipReason);
+  }
+
+  @Test
+  public void shouldReportAllSkipReasonsOfIndependentValidations() {
+    // given
+    deployer.deployCamunda7Process("processWithForm.bpmn");
+    repositoryService.createDeployment()
+        .addClasspathResource("io/camunda/migration/data/form/simple-form.form")
+        .deploy();
+    runtimeService.startProcessInstanceByKey("processWithFormId");
+    var task = taskService.createTaskQuery().singleResult();
+
+    // when
+    historyMigrator.migrateByType(HISTORY_PROCESS_DEFINITION);
+    historyMigrator.migrateByType(HISTORY_USER_TASK);
+
+    // then
+    verifySkippedViaLogs(HISTORY_USER_TASK.getDisplayName(), task.getId(),
+        SKIP_REASON_MISSING_PROCESS_INSTANCE + DELIMITER + SKIP_REASON_MISSING_FORM);
   }
 
   protected void verifySkippedViaLogs(String entityType, String c7Id, String expectedSkipReason) {

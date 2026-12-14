@@ -15,7 +15,7 @@ import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTOR
 import io.camunda.db.rdbms.write.domain.DecisionDefinitionDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
-import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.logging.HistoryMigratorLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.search.entities.DecisionRequirementsEntity;
@@ -97,11 +97,14 @@ public class DecisionDefinitionMigrator extends HistoryEntityMigrator<DecisionDe
             .decisionRequirementsVersion(c7DecisionDefinition.getVersion());
       }
 
-      DecisionDefinitionDbModel dbModel = convert(C7Entity.of(c7DecisionDefinition, creationTime), builder);
+      var c7Entity = C7Entity.of(c7DecisionDefinition, creationTime);
+      var skipReasons = new SkipReasons();
+      DecisionDefinitionDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (dbModel.decisionRequirementsKey() == null || dbModel.decisionRequirementsId() == null) {
-        throw new EntitySkippedException(c7DecisionDefinition, creationTime, SKIP_REASON_MISSING_DECISION_REQUIREMENTS);
-      }
+      skipReasons.addIf(dbModel.decisionRequirementsKey() == null || dbModel.decisionRequirementsId() == null,
+          SKIP_REASON_MISSING_DECISION_REQUIREMENTS);
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertDecisionDefinition(dbModel);
 
