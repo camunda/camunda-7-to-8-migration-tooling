@@ -1097,64 +1097,28 @@ th, td {
   border: 0;
 }
 
-/* Target-version selector: connected segmented control */
-.versionSegmented {
-  display: inline-flex;
+/* Target-version selector */
+.platformVersionLabel {
+  display: block;
   margin-top: 12px;
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--neutral-background-subtle);
-}
-
-.versionSegmented:focus-within {
-  outline: 2px solid var(--primary-action-default);
-  outline-offset: 2px;
-}
-
-.versionSegment {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  min-width: 120px;
-  padding: 10px 16px;
-  border: none;
-  border-right: 1px solid var(--border);
-  background: transparent;
-  color: var(--foreground);
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.versionSegment:last-child {
-  border-right: none;
-}
-
-.versionSegment:hover:not(.versionSegment--selected) {
-  background: var(--primary-background-subtle);
-}
-
-.versionSegment--selected {
-  background: var(--primary-action-default);
-  color: var(--primary-action-foreground);
-}
-
-.versionSegment:focus-visible {
-  outline: 2px solid var(--primary-action-default);
-  outline-offset: 2px;
-}
-
-.versionSegmentNumber {
-  font-size: 16px;
   font-weight: 600;
 }
 
-.versionSegmentHint {
-  font-size: 11px;
-  line-height: 13px;
-  opacity: 0.8;
+.platformVersionSelect {
+  display: block;
+  min-width: 16rem;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--neutral-background-subtle);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.platformVersionSelect:focus-visible {
+  outline: 2px solid var(--primary-action-default);
+  outline-offset: 2px;
 }
 
 /* Upfront file/batch limit and hosted-processing disclosure shown next to
@@ -1208,14 +1172,8 @@ th, td {
     overflow-wrap: anywhere;
   }
 
-  .versionSegmented {
-    flex-wrap: wrap;
+  .platformVersionSelect {
     width: 100%;
-  }
-
-  .versionSegment {
-    min-width: 0;
-    flex: 1 1 33%;
   }
 
   .download-row {

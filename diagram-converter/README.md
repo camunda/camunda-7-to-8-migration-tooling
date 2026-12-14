@@ -29,9 +29,10 @@ For installation and usage instructions, see the [official documentation](https:
 Set the target to the Camunda 8 version where the converted model will run.
 `platformVersion` controls version-specific conversions and compatibility
 findings; use an older target when you are deploying to an older Camunda 8
-release rather than the latest stable version. The webapp offers 8.8 (oldest
-supported), 8.9, 8.10 (default and latest stable), and 8.11 (next version).
-The CLI accepts 8.0 through 8.11 with `--platform-version` and defaults to 8.10.
+release rather than the latest stable version. The webapp offers targets 8.0
+through 8.11; 8.8 is the oldest supported release, 8.10 is the default and
+latest stable, and 8.11 is the next version. The CLI accepts 8.0 through 8.11
+with `--platform-version` and defaults to 8.10.
 
 Version-specific behavior includes inclusive-gateway joins and execution
 listeners, both available from 8.6, and Camunda 8.10's
