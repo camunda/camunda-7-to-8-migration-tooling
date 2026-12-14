@@ -22,28 +22,71 @@ const bpmnMocks = vi.hoisted(() => {
       this.options = options;
       this.importedXml = [];
       this.destroyed = false;
+      this.eventListeners = new Map();
       this.selectionChangedListener = null;
       this.eventBus = {
-        on: vi.fn((eventName, listener) => {
+        on: vi.fn((eventName, priorityOrListener, listener) => {
+          const handler =
+            typeof priorityOrListener === "function"
+              ? priorityOrListener
+              : listener;
+          this.eventListeners.set(eventName, handler);
           if (eventName === "selection.changed") {
-            this.selectionChangedListener = listener;
+            this.selectionChangedListener = handler;
           }
         }),
-        off: vi.fn((eventName, listener) => {
-          if (eventName === "selection.changed" && this.selectionChangedListener === listener) {
-            this.selectionChangedListener = null;
+        off: vi.fn((eventName, priorityOrListener, listener) => {
+          const handler =
+            typeof priorityOrListener === "function"
+              ? priorityOrListener
+              : listener;
+          if (this.eventListeners.get(eventName) === handler) {
+            this.eventListeners.delete(eventName);
+            if (eventName === "selection.changed") {
+              this.selectionChangedListener = null;
+            }
           }
         }),
         fireSelectionChanged: (newSelection) =>
           this.selectionChangedListener?.({ newSelection }),
+        fireElementHovered: (element) =>
+          this.eventListeners.get("element.hover")?.({ element }),
+        fireElementClicked: (element) =>
+          this.eventListeners.get("element.click")?.({ element }),
+        fireElementOut: (element) =>
+          this.eventListeners.get("element.out")?.({ element }),
+        fireViewboxChanged: () =>
+          this.eventListeners.get("canvas.viewbox.changed")?.({}),
       };
       // Any element id resolves to a stub element unless explicitly seeded
       // as missing, so tests can assert both "found" and "not found" paths.
       this.missingElementIds = new Set(missingElementIds);
+      this.graphics = new Map();
       this.elementRegistry = {
         get: vi.fn((id) =>
           this.missingElementIds.has(id) ? undefined : { id, businessObject: {} }
         ),
+        getGraphics: vi.fn((element) => {
+          const id = typeof element === "string" ? element : element?.id;
+          if (!id || this.missingElementIds.has(id)) return null;
+
+          let graphics = this.graphics.get(id);
+          if (!graphics) {
+            graphics = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "g"
+            );
+            graphics.classList.add("djs-element");
+            const svg = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "svg"
+            );
+            svg.appendChild(graphics);
+            this.options.container.appendChild(svg);
+            this.graphics.set(id, graphics);
+          }
+          return graphics;
+        }),
       };
       this.zoomLevel = 1;
       this.canvas = {
@@ -71,6 +114,24 @@ const bpmnMocks = vi.hoisted(() => {
         }),
       };
       this.selection = { select: vi.fn() };
+      this.overlays = {
+        entries: new Map(),
+        add: vi.fn((element, config) => {
+          const id = `overlay-${this.overlays.entries.size + 1}`;
+          const container = document.createElement("div");
+          container.className = "djs-overlay";
+          container.dataset.overlayId = id;
+          container.appendChild(config.html);
+          this.options.container.appendChild(container);
+          this.overlays.entries.set(id, { element, container, config });
+          return id;
+        }),
+        remove: vi.fn((id) => {
+          const overlay = this.overlays.entries.get(id);
+          overlay?.container.remove();
+          this.overlays.entries.delete(id);
+        }),
+      };
       instances.push(this);
     }
 
@@ -85,6 +146,7 @@ const bpmnMocks = vi.hoisted(() => {
       if (serviceName === "selection") return this.selection;
       if (serviceName === "elementRegistry") return this.elementRegistry;
       if (serviceName === "eventBus") return this.eventBus;
+      if (serviceName === "overlays") return this.overlays;
       return undefined;
     }
 
@@ -2146,6 +2208,257 @@ describe("linking a finding row to its diagram element", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
+
+  it("shows a link to all check results for a hovered BPMN element", async () => {
+    await openPreview({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [
+        {
+          results: [
+            {
+              elementId: "task_1",
+              elementType: "bpmn:ServiceTask",
+              elementName: "Ship order",
+              messages: [
+                { severity: "WARNING", message: "Review this task." },
+                { severity: "INFO", message: "This task was converted." },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    await waitFor(() => expect(bpmnMocks.instances).toHaveLength(1));
+    const viewer = bpmnMocks.instances[0];
+    await waitFor(() =>
+      expect(viewer.eventBus.on).toHaveBeenCalledWith(
+        "element.hover",
+        expect.any(Function)
+      )
+    );
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+
+    const detailsLink = screen.getByRole("link", {
+      name: "View 2 check results for Ship order",
+    });
+    expect(detailsLink.getAttribute("href")).toBe("#findings-table");
+    expect(detailsLink.textContent).toBe("View details (2)");
+    expect(viewer.overlays.add).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" }),
+      expect.objectContaining({
+        position: { top: -8, right: 0 },
+        html: detailsLink,
+        scale: false,
+      })
+    );
+
+    act(() => viewer.eventBus.fireElementOut({ id: "task_1" }));
+    expect(detailsLink.isConnected).toBe(true);
+    fireEvent.pointerOver(detailsLink);
+    expect(detailsLink.isConnected).toBe(true);
+    fireEvent.click(detailsLink);
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(viewer.canvas.scrollToElement).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    const matchingRows = screen
+      .getAllByRole("button", { name: "task_1" })
+      .map((button) => button.closest("tr"));
+    expect(matchingRows).toHaveLength(2);
+    expect(matchingRows.map((row) => row.getAttribute("aria-selected"))).toEqual([
+      "true",
+      "true",
+    ]);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("focuses matching findings when the hovered details link is activated with Enter", async () => {
+    const user = userEvent.setup();
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for Ship order",
+    });
+    detailsLink.focus();
+
+    await user.keyboard("{Enter}");
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "task_1" })
+    );
+  });
+
+  it("scrolls matching findings on every repeated link activation", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for Ship order",
+    });
+    const matchingRow = screen
+      .getByRole("button", { name: "task_1" })
+      .closest("tr");
+    const scrollsToMatchingRow = () =>
+      scrollIntoView.mock.contexts.filter((context) => context === matchingRow);
+
+    fireEvent.click(detailsLink);
+    expect(scrollsToMatchingRow()).toHaveLength(1);
+    fireEvent.click(detailsLink);
+    expect(scrollsToMatchingRow()).toHaveLength(2);
+  });
+
+  it("keeps the hovered finding link inside the preview as the viewbox changes", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+    const preview = screen.getByRole("region", {
+      name: "BPMN diagram preview",
+    });
+    const previewBounds = {
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 80,
+      width: 100,
+      height: 80,
+    };
+    const linkBounds = [
+      { left: 80, top: 5, right: 140, bottom: 25, width: 60, height: 20 },
+      { left: -20, top: 70, right: 40, bottom: 90, width: 60, height: 20 },
+      { left: 10, top: 10, right: 70, bottom: 30, width: 60, height: 20 },
+    ];
+    vi.spyOn(preview, "getBoundingClientRect").mockReturnValue(previewBounds);
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({
+        id: "task_1",
+        businessObject: { name: "Ship order" },
+      })
+    );
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for Ship order",
+    });
+    const getLinkBounds = vi
+      .spyOn(detailsLink, "getBoundingClientRect")
+      .mockImplementation(() => linkBounds.shift());
+
+    act(() => viewer.eventBus.fireViewboxChanged());
+    expect(detailsLink.style.transform).toBe("translate(-40px)");
+
+    act(() => viewer.eventBus.fireViewboxChanged());
+    expect(detailsLink.style.transform).toBe("translate(20px, -10px)");
+
+    act(() => viewer.eventBus.fireViewboxChanged());
+    expect(detailsLink.style.transform).toBe("");
+    expect(getLinkBounds).toHaveBeenCalledTimes(3);
+  });
+
+  it("opens findings when a focused BPMN element is activated from the keyboard", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+    const graphics = viewer.elementRegistry.getGraphics("task_1");
+
+    expect(graphics.getAttribute("tabindex")).toBe("0");
+    expect(graphics.getAttribute("role")).toBe("button");
+    expect(graphics.getAttribute("aria-label")).toBe(
+      "Show 1 check result for Ship order"
+    );
+    graphics.focus();
+    expect(document.activeElement).toBe(graphics);
+
+    fireEvent.keyDown(graphics, { key: "Enter" });
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "task_1" })
+    );
+    expect(
+      screen.getByRole("button", { name: "task_1" }).closest("tr")
+        .getAttribute("aria-selected")
+    ).toBe("true");
+
+    fireEvent.keyDown(graphics, { key: " " });
+    expect(viewer.canvas.scrollToElement).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens findings when a BPMN element is clicked or tapped", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() => viewer.eventBus.fireElementClicked({ id: "task_1" }));
+
+    expect(viewer.selection.select).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(viewer.canvas.scrollToElement).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task_1" })
+    );
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(
+      screen.getByRole("button", { name: "task_1" }).closest("tr")
+        .getAttribute("aria-selected")
+    ).toBe("true");
+  });
+
+  it("removes the hover link for unrelated elements and when leaving the diagram", async () => {
+    const viewer = await openBpmnPreviewWithFindings();
+
+    act(() => viewer.eventBus.fireElementHovered({ id: "task_1" }));
+    expect(
+      screen.getByRole("link", { name: "View 1 check result for task_1" })
+    ).toBeTruthy();
+
+    act(() =>
+      viewer.eventBus.fireElementHovered({ id: "element_without_findings" })
+    );
+    expect(screen.queryByRole("link", { name: /View .* check result/ })).toBeNull();
+
+    act(() => viewer.eventBus.fireElementHovered({ id: "task_1" }));
+    const detailsLink = screen.getByRole("link", {
+      name: "View 1 check result for task_1",
+    });
+    fireEvent.pointerLeave(
+      screen.getByRole("region", { name: "BPMN diagram preview" })
+    );
+
+    expect(detailsLink.isConnected).toBe(false);
+    expect(viewer.overlays.remove).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(viewer.eventBus.off).toHaveBeenCalledWith(
+        "element.hover",
+        expect.any(Function)
+      )
+    );
+    expect(viewer.eventBus.off).toHaveBeenCalledWith(
+      "canvas.viewbox.changed",
+      expect.any(Function)
+    );
+  });
 
   it("provides keyboard-accessible zoom controls and fits the BPMN preview", async () => {
     const user = userEvent.setup();

@@ -9,7 +9,10 @@ tasks for manual migration. Schema versions and deprecated component properties 
 preserved because changing them without a schema-aware migration could alter
 form behavior. Forms can be opened as a read-only rendered preview from the
 results list. Preview dialogs let you move through the batch or jump directly
-to the next file with findings.
+to the next file with findings. In a BPMN preview, hover over an element with
+check results to show a link to its matching rows in the findings table. Focus
+an element with check results and press Enter or Space, or click or tap it, to
+select the element and jump to those results.
 
 ## Rest API
 
