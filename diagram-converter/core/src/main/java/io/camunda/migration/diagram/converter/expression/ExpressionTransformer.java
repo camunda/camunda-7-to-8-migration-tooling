@@ -150,11 +150,11 @@ public class ExpressionTransformer {
     // replace operators globally
     String replaced =
         expression
-            .replaceAll("empty (\\S*)", "$1=null")
+            .replaceAll("empty ([^\\s?:]*)", "$1=null")
             // replace all !x with not(x)
-            .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
+            .replaceAll("!(?![\\(=])([^\\s?:]*)", "not($1)")
             // replace all not x with not(x)
-            .replaceAll("not (?![\\(=])([\\S-^]*)", "not($1)")
+            .replaceAll("not (?![\\(=])([^\\s?:]*)", "not($1)")
             // replace all x["y"] with x.y
             .replaceAll("\\[\\\"(\\D[^\\]\\[]*)\\\"]", ".$1")
             .replaceAll(" gt ", " > ")

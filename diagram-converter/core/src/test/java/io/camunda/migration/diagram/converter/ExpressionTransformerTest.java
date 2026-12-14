@@ -71,7 +71,12 @@ public class ExpressionTransformerTest {
             expressionToFeel("#{customer.orders[1]}").isMappedTo("=customer.orders[2]"),
             expressionToFeel("${not empty x}").isMappedTo("=not(x=null)"),
             expressionToFeel("${empty donut}").isMappedTo("=donut=null"),
+            expressionToFeel("${empty x?'a':'b'}").isMappedTo("=if x=null then \"a\" else \"b\""),
             expressionToFeel("${!empty donut}").isMappedTo("=not(donut=null)"),
+            expressionToFeel("${flag?'a':'b'}").isMappedTo("=if flag then \"a\" else \"b\""),
+            expressionToFeel("${!flag?'a':'b'}").isMappedTo("=if not(flag) then \"a\" else \"b\""),
+            expressionToFeel("${not flag?'a':'b'}")
+                .isMappedTo("=if not(flag) then \"a\" else \"b\""),
             expressionToFeel("${empty donut || coffee}").isMappedTo("=donut=null or coffee"),
             expressionToFeel("${not empty donut || coffee}")
                 .isMappedTo("=not(donut=null) or coffee"),
@@ -161,6 +166,11 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
             expressionToFeelDmn("${x ? 1 : 2}").isMappedTo("if x then 1 else 2"),
+            expressionToFeelDmn("${empty x?'a':'b'}").isMappedTo("if x=null then \"a\" else \"b\""),
+            expressionToFeelDmn("${!flag?'a':'b'}")
+                .isMappedTo("if not(flag) then \"a\" else \"b\""),
+            expressionToFeelDmn("${not flag?'a':'b'}")
+                .isMappedTo("if not(flag) then \"a\" else \"b\""),
             expressionToFeelDmn("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),
