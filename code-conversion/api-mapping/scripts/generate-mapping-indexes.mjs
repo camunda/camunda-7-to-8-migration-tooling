@@ -50,14 +50,10 @@ for (const version of structure.versions) {
 		const isShared = existsSync(sharedModule);
 		const isVersionSpecific = existsSync(versionImport);
 
-		if (isShared && isVersionSpecific) {
-			throw new Error(`Mapping module is both shared and version-specific: ${file}`);
-		}
-
-		const importPath = isShared
-			? `../mapping_details_shared/${file}`
-			: isVersionSpecific
-				? `./${file}`
+		const importPath = isVersionSpecific
+			? `./${file}`
+			: isShared
+				? `../mapping_details_shared/${file}`
 				: null;
 
 		if (!importPath) {

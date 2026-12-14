@@ -28,7 +28,8 @@ generally not updated. Check out the corresponding release tag
 Mapping group structure is defined in `src/mappings/mapping-structure.json`.
 Identical detail modules are stored once in `src/mappings/mapping_details_shared/`;
 only version-specific differences remain in their corresponding version
-directory. Regenerate the version indexes with
+directory. A version-specific module takes precedence when both it and a shared
+module exist. Regenerate the version indexes with
 `npm run generate:mapping-indexes`. This also regenerates the top-level
 `mappingIndex.jsx`. The API-mapping build checks all generated indexes for
 freshness, so do not edit them directly.
