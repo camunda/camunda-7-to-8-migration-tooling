@@ -156,6 +156,25 @@ public class ConverterControllerTest {
       </bpmn:definitions>
       """;
 
+  private static final String C8_DMN =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <definitions
+          xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+          xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+          id="Definitions_AlreadyConverted"
+          name="DRD"
+          namespace="http://example.com/already-converted"
+          modeler:executionPlatform="Camunda Cloud"
+          modeler:executionPlatformVersion="8.8.0">
+        <decision id="AlreadyConvertedDecision" name="Already Converted">
+          <literalExpression id="LiteralExpression_1">
+            <text>"value"</text>
+          </literalExpression>
+        </decision>
+      </definitions>
+      """;
+
   @BeforeEach
   void setup() {
     RestAssured.port = port;
@@ -603,15 +622,16 @@ public class ConverterControllerTest {
         .satisfies(entry -> assertThat(entry).containsKey("messageId"));
   }
 
-  @Test
-  void checkAlreadyConvertedBpmnReturns422() {
+  @ParameterizedTest
+  @ValueSource(strings = {"bpmn", "dmn"})
+  void checkAlreadyConvertedDiagramReturns422(String type) {
     RestAssured.given()
         .contentType(ContentType.MULTIPART)
         .multiPart(
             "file",
-            "already-converted.bpmn",
-            C8_BPMN.getBytes(StandardCharsets.UTF_8),
-            "application/bpmn+xml")
+            "already-converted." + type,
+            alreadyConvertedDiagram(type).getBytes(StandardCharsets.UTF_8),
+            "application/" + type + "+xml")
         .accept(ContentType.JSON)
         .post("/check")
         .then()
@@ -621,16 +641,17 @@ public class ConverterControllerTest {
         .body(containsString("8.8.0"));
   }
 
-  @Test
-  void convertAlreadyConvertedBpmnReturns422() {
+  @ParameterizedTest
+  @ValueSource(strings = {"bpmn", "dmn"})
+  void convertAlreadyConvertedDiagramReturns422(String type) {
     RestAssured.given()
         .contentType(ContentType.MULTIPART)
         .multiPart(
             "file",
-            "already-converted.bpmn",
-            C8_BPMN.getBytes(StandardCharsets.UTF_8),
-            "application/bpmn+xml")
-        .accept("application/bpmn+xml")
+            "already-converted." + type,
+            alreadyConvertedDiagram(type).getBytes(StandardCharsets.UTF_8),
+            "application/" + type + "+xml")
+        .accept("application/" + type + "+xml")
         .post("/convert")
         .then()
         .statusCode(422)
@@ -638,21 +659,26 @@ public class ConverterControllerTest {
         .body(containsString("already a Camunda 8 diagram"));
   }
 
-  @Test
-  void convertBatchAlreadyConvertedBpmnReturns422() {
+  @ParameterizedTest
+  @ValueSource(strings = {"bpmn", "dmn"})
+  void convertBatchAlreadyConvertedDiagramReturns422(String type) {
     RestAssured.given()
         .contentType(ContentType.MULTIPART)
         .multiPart(
             "file",
-            "already-converted.bpmn",
-            C8_BPMN.getBytes(StandardCharsets.UTF_8),
-            "application/bpmn+xml")
+            "already-converted." + type,
+            alreadyConvertedDiagram(type).getBytes(StandardCharsets.UTF_8),
+            "application/" + type + "+xml")
         .accept("application/zip")
         .post("/convertBatch")
         .then()
         .statusCode(422)
         .contentType(containsString("text/plain"))
         .body(containsString("already a Camunda 8 diagram"));
+  }
+
+  private static String alreadyConvertedDiagram(String type) {
+    return "dmn".equals(type) ? C8_DMN : C8_BPMN;
   }
 
   @Test
