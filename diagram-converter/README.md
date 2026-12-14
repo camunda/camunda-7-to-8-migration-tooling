@@ -69,6 +69,8 @@ To understand what conversions will be applied, have a look at the [BPMN Convers
    mvn clean install
    ```
 
+The `qa` module contains integration tests that run the packaged CLI jar against Camunda 7 and Camunda 8 in Docker containers (via [Testcontainers](https://testcontainers.com/)). They run as part of `mvn verify` and are skipped when no Docker environment is available.
+
 ### Embedding into your own Java Applications
 
 You can embed the core diagram conversion as a library into your own Java application. See the [core module documentation](core/README.md) for details.

@@ -6,7 +6,8 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"build": "npm run test:mapping-indexes && npm run check:mapping-indexes && npm run lint && npm run typecheck && npm run check:type-escapes && vite build",
+		"build": "npm run test:mapping-indexes && npm run check:mapping-indexes && npm run lint && npm run typecheck && npm run check:type-escapes && vite build && npm test",
+		"test": "node --test test/smoke.test.mjs",
 		"generate:mapping-indexes": "node scripts/generate-mapping-indexes.mjs",
 		"check:mapping-indexes": "node scripts/generate-mapping-indexes.mjs --check",
 		"test:mapping-indexes": "node --test scripts/generate-mapping-indexes.test.mjs",
