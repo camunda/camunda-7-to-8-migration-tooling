@@ -185,6 +185,10 @@ Examples (with the `related to #<issue-number>` body line shown inline for brevi
 | `maintenance/0.3` | Camunda 8.9 |
 | `maintenance/8.10` | Camunda 8.10 |
 
+Do not modify backport PRs; keep them clean and faithful to their original PR.
+If a finding arises on a backport PR, file a new issue against `main` and
+continue without changing the backport PR.
+
 - Use conventional commits format for PR titles
 - Reference issues with `related to #<issue-number>` (not `closes`)
 - Keep PRs focused on a single feature or fix
