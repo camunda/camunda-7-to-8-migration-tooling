@@ -96,29 +96,31 @@ public class RuntimeValidator {
 
     boolean hasNoneStartEvent = processInstanceStartEvents.stream()
         .anyMatch(startEvent -> startEvent.getEventDefinitions().isEmpty());
-    if (!hasNoneStartEvent) {
-      throw new IllegalStateException(String.format(NO_NONE_START_EVENT_ERROR, procDef.getProcessDefinitionId(), procDef.getVersion()));
-    }
+    var errors = new SkipReasons();
+    errors.addIf(!hasNoneStartEvent,
+        String.format(NO_NONE_START_EVENT_ERROR, procDef.getProcessDefinitionId(), procDef.getVersion()));
 
     // Skip job type validation if disabled
     if (properties.isJobTypeValidationDisabled()) {
       RuntimeValidatorLogs.jobTypeValidationDisabled();
-      return;
-    }
+    } else {
+      String validationJobType = properties.getEffectiveValidationJobType();
+      processInstanceStartEvents.forEach(startEvent -> {
+        var zBExecutionListeners = startEvent.getSingleExtensionElement(ZeebeExecutionListenersImpl.class);
+        boolean hasMigratorListener = zBExecutionListeners != null && zBExecutionListeners.getExecutionListeners()
+            .stream()
+            .anyMatch(listener -> validationJobType.equals(listener.getType()));
 
-    String validationJobType = properties.getEffectiveValidationJobType();
-    processInstanceStartEvents.forEach(startEvent -> {
-      var zBExecutionListeners = startEvent.getSingleExtensionElement(ZeebeExecutionListenersImpl.class);
-      boolean hasMigratorListener = zBExecutionListeners != null && zBExecutionListeners.getExecutionListeners()
-          .stream()
-          .anyMatch(listener -> validationJobType.equals(listener.getType()));
-
-      if (!hasMigratorListener) {
-        throw new IllegalStateException(
+        errors.addIf(!hasMigratorListener,
             String.format(NO_EXECUTION_LISTENER_OF_TYPE_ERROR, validationJobType, startEvent.getId(),
                 procDef.getProcessDefinitionId(), procDef.getVersion(), validationJobType));
-      }
-    });
+      });
+    }
+
+    String skipReason = errors.join();
+    if (skipReason != null) {
+      throw new IllegalStateException(skipReason);
+    }
   }
 
   /**

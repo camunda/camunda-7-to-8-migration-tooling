@@ -13,6 +13,7 @@ import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_RE
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_PROCESS_DEFINITION;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE;
+import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_AUDIT_LOG;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_DECISION_DEFINITION;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_DECISION_INSTANCE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_FLOW_NODE;
@@ -32,6 +33,8 @@ import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.migration.data.qa.util.WhiteBox;
 import io.github.netmikey.logunit.api.LogCapturer;
 import org.camunda.bpm.engine.HistoryService;
+import org.camunda.bpm.engine.IdentityService;
+import org.camunda.bpm.engine.history.UserOperationLogEntry;
 import org.camunda.bpm.engine.variable.Variables;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,9 @@ public class HistoryMigrationSkipReasonTest extends HistoryMigrationAbstractTest
   protected HistoryService historyService;
 
   @Autowired
+  protected IdentityService identityService;
+
+  @Autowired
   protected MigratorProperties migratorProperties;
 
   @Autowired
@@ -56,6 +62,7 @@ public class HistoryMigrationSkipReasonTest extends HistoryMigrationAbstractTest
   @AfterEach
   void cleanUp() {
     migratorProperties.setSaveSkipReason(false);
+    identityService.clearAuthentication();
   }
 
   @Test
@@ -139,6 +146,48 @@ public class HistoryMigrationSkipReasonTest extends HistoryMigrationAbstractTest
     String expectedSkipReason = SKIP_REASON_MISSING_PROCESS_DEFINITION + DELIMITER + SKIP_REASON_MISSING_PROCESS_INSTANCE;
     verifySkippedViaLogs(HISTORY_DECISION_INSTANCE.getDisplayName(), decisionInstanceId, expectedSkipReason);
     assertThat(idKeyMapper.findSkippedByTypeWithOffset(HISTORY_DECISION_INSTANCE, 0, 10))
+        .singleElement()
+        .extracting(IdKeyDbModel::getSkipReason)
+        .isEqualTo(expectedSkipReason);
+  }
+
+  @Test
+  @WhiteBox
+  public void shouldResolveAuditLogRootProcessInstanceIndependently() {
+    // given
+    migratorProperties.setSaveSkipReason(true);
+    deployer.deployCamunda7Process("callActivityProcess.bpmn");
+    deployer.deployCamunda7Process("calledActivitySubprocess.bpmn");
+
+    var rootProcessInstance = runtimeService.startProcessInstanceByKey("callingProcessId");
+    var childProcessInstance = runtimeService.createProcessInstanceQuery()
+        .superProcessInstanceId(rootProcessInstance.getId())
+        .singleResult();
+    assertThat(childProcessInstance).isNotNull();
+
+    identityService.setAuthenticatedUserId("demo");
+    runtimeService.setVariable(childProcessInstance.getId(), "auditVariable", "value");
+    identityService.clearAuthentication();
+
+    var auditLog = historyService.createUserOperationLogQuery()
+        .processInstanceId(childProcessInstance.getId())
+        .operationType(UserOperationLogEntry.OPERATION_TYPE_SET_VARIABLE)
+        .singleResult();
+    assertThat(auditLog).isNotNull();
+    assertThat(auditLog.getRootProcessInstanceId()).isEqualTo(rootProcessInstance.getId());
+
+    // when
+    historyMigrator.migrateByType(HISTORY_PROCESS_DEFINITION);
+    historyMigrator.migrateByType(HISTORY_PROCESS_INSTANCE);
+    historyMigrator.migrateByType(HISTORY_AUDIT_LOG);
+
+    // then
+    assertThat(searchHistoricProcessInstances("callingProcessId")).hasSize(1);
+    assertThat(searchHistoricProcessInstances("calledProcessInstanceId")).isEmpty();
+
+    String expectedSkipReason = SKIP_REASON_MISSING_PROCESS_INSTANCE;
+    verifySkippedViaLogs(HISTORY_AUDIT_LOG.getDisplayName(), auditLog.getOperationId(), expectedSkipReason);
+    assertThat(idKeyMapper.findSkippedByTypeWithOffset(HISTORY_AUDIT_LOG, 0, 10))
         .singleElement()
         .extracting(IdKeyDbModel::getSkipReason)
         .isEqualTo(expectedSkipReason);

@@ -30,7 +30,6 @@ import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
 import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
-import io.camunda.search.entities.ProcessInstanceEntity;
 import java.util.Date;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -162,11 +161,11 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
       if (EntityTypes.PROCESS_INSTANCE.equals(c7AuditLog.getEntityType())) {
         builder.entityKey(String.valueOf(processInstanceId));
       }
+    }
 
-      if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-        ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
-        builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey());
-      }
+    Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+    if (rootProcessInstanceKey != null) {
+      builder.rootProcessInstanceKey(rootProcessInstanceKey);
     }
   }
 
