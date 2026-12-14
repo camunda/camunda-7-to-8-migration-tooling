@@ -278,6 +278,10 @@ Use this release-line mapping for backports:
 | `maintenance/0.3` | Camunda 8.9 |
 | `maintenance/8.10` | Camunda 8.10 |
 
+Do not modify backport PRs; keep them clean and faithful to their original PR.
+If a finding arises on a backport PR, file a new issue against `main` and
+continue without changing the backport PR.
+
 For pull requests targeting `main`, inspect the complete changed-file list. If any
 changed path is outside `agentic-migration-skills/`, add all three backport labels
 `bot:backport:maintenance/0.2`, `bot:backport:maintenance/0.3`, and
