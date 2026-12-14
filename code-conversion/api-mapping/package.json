@@ -8,6 +8,8 @@
 		"dev": "vite",
 		"build": "npm run lint && npm run typecheck && npm run check:type-escapes && vite build",
 		"lint": "eslint . --max-warnings 0",
+		"lint:fix": "eslint . --fix",
+		"check:license": "eslint .",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"check:type-escapes": "node scripts/check-type-escapes.mjs",
 		"preview": "vite preview",
