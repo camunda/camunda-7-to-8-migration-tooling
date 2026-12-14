@@ -960,6 +960,63 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "for `Base`in [3] return limit",
+        "for`Base` in [3] return limit",
+        "for`Base`in [3] return limit",
+        "for x in [1],`Base`in [3] return limit",
+        "some`Base`in [1] satisfies limit > 0",
+        "every `Base`in [1] satisfies limit > 0"
+      })
+  void shouldKeepTaskWhenBacktickedIteratorHasNoSurroundingWhitespace(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", " ", "\t", "\u00A0", "\u200B", "\uFEFF"})
+  void shouldKeepTaskWhenFilterStartsWithIntervalOpener(String whitespace) {
+    String entry = "count(contextItems[" + whitespace + "]0..10[ and limit > 0]) = 1";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <decisionTable id="table" hitPolicy="FIRST">
+                <input id="i"><inputExpression id="ie"><text>items</text></inputExpression></input>
+                <output id="o" name="top" typeRef="boolean"/>
+                <rule id="r">
+                  <inputEntry id="entry"><text>%s</text></inputEntry>
+                  <outputEntry id="oe"><text>true</text></outputEntry>
+                </rule>
+              </decisionTable>
+            </decision>
+            """
+                .formatted(entry);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("entry");
+    assertThat(textOf(conversion.model(), "entry")).isEqualTo(entry);
+  }
+
   @Test
   void shouldKeepTaskWhenInputFilterUsesImplicitItem() {
     String drd =

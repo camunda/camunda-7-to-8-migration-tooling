@@ -71,6 +71,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static final String NAME_PART_OR_BACKTICK_CLASS =
       "[\\p{javaJavaIdentifierPart}?`&&[^" + FEEL_WHITESPACE_CHARS + "]]";
   private static final Pattern FEEL_WHITESPACE = Pattern.compile(FEEL_WHITESPACE_CLASS);
+  private static final Pattern FEEL_WHITESPACE_ONLY = Pattern.compile(FEEL_WHITESPACE_CLASS + "*");
   // FEEL allows an operator keyword immediately after a numeric literal, e.g. `0in`.
   private static final Pattern COMPACT_NUMBER_OPERATOR =
       Pattern.compile("[0-9]+(?:and|between|else|if|in|not|of|or|return|satisfies|then)");
@@ -427,19 +428,24 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               + "(?!"
               + NAME_PART_OR_BACKTICK_CLASS
               + ")";
+      // Backticks delimit a name, so FEEL needs no whitespace between it and a keyword.
+      boolean backticked = form.startsWith("`");
+      String iteratorToken = backticked ? form : token;
+      String keywordSeparator =
+          backticked ? FEEL_WHITESPACE_CLASS + "*" : FEEL_WHITESPACE_CLASS + "+";
       if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...,
       // including further iterators: for a in ..., x in ...; FEEL allows no space after the comma
       Pattern.compile(
                   "(?:(?<!"
                       + NAME_PART_CLASS
                       + ")(?:for|some|every)"
-                      + FEEL_WHITESPACE_CLASS
-                      + "+|,)"
+                      + keywordSeparator
+                      + "|,)"
                       + FEEL_WHITESPACE_CLASS
                       + "*"
-                      + token
-                      + FEEL_WHITESPACE_CLASS
-                      + "+in(?!"
+                      + iteratorToken
+                      + keywordSeparator
+                      + "in(?!"
                       + NAME_PART_CLASS
                       + ")")
               .matcher(code)
@@ -526,7 +532,13 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       } else if (current == '{') {
         closingDelimiters.add('}');
       } else if (current == ']' || current == ')' || current == '}') {
-        if (current == ']' && expectsOperandBefore(code, i)) {
+        if (current == ']'
+            && (expectsOperandBefore(code, i)
+                // a filter can't be empty, so its leading `]` opens an interval
+                || (closingDelimiters.size() == 1
+                    && FEEL_WHITESPACE_ONLY
+                        .matcher(code.substring(openBracket + 1, i))
+                        .matches()))) {
           // `]` can open a FEEL interval; it cannot close a filter where an operand is expected.
           return -1;
         }
