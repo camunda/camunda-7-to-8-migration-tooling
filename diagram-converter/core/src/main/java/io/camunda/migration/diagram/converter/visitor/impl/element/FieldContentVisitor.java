@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.visitor.impl.element;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.NamespaceUri;
+import io.camunda.migration.diagram.converter.convertible.UserTaskConvertible.ZeebeTaskListener.EventType;
 import io.camunda.migration.diagram.converter.message.EmptyMessage;
 import io.camunda.migration.diagram.converter.message.Message;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
@@ -21,7 +22,7 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
 
   @Override
   protected Message visitCamundaElement(DomElementVisitorContext context) {
-    if (isStaticExecutionListenerField(context)) {
+    if (isStaticListenerField(context)) {
       return new EmptyMessage();
     }
     return MessageFactory.fieldContent(context.getElement().getLocalName());
@@ -30,26 +31,29 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
   @Override
   protected SemanticVersion availableFrom(DomElementVisitorContext context) {
     if ("field".equals(context.getElement().getLocalName())
-        && isStaticExecutionListenerField(context)) {
-      return SemanticVersion._8_10;
+        && isStaticListenerField(context.getElement())) {
+      return staticListenerFieldAvailableFrom(context.getElement());
     }
     return super.availableFrom(context);
   }
 
   @Override
   public boolean canBeTransformed(DomElementVisitorContext context) {
-    return isStaticExecutionListenerField(context)
-        && SemanticVersion.parse(context.getProperties().getPlatformVersion()).ordinal()
-            >= SemanticVersion._8_10.ordinal();
-  }
-
-  private boolean isStaticExecutionListenerField(DomElementVisitorContext context) {
     DomElement field = findField(context.getElement());
-    return field != null && isStaticExecutionListenerField(field);
+    if (field == null || !isStaticListenerField(field)) {
+      return false;
+    }
+    return SemanticVersion.parse(context.getProperties().getPlatformVersion()).ordinal()
+        >= staticListenerFieldAvailableFrom(field).ordinal();
   }
 
-  static boolean isStaticExecutionListenerField(DomElement field) {
-    if (!isSupportedExecutionListener(field)) {
+  private boolean isStaticListenerField(DomElementVisitorContext context) {
+    DomElement field = findField(context.getElement());
+    return field != null && isStaticListenerField(field);
+  }
+
+  static boolean isStaticListenerField(DomElement field) {
+    if (staticListenerFieldAvailableFrom(field) == null) {
       return false;
     }
     String name = field.getAttribute("name");
@@ -58,7 +62,7 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
         && (field.hasAttribute("stringValue") || hasNestedStringValue(field));
   }
 
-  static String getStaticExecutionListenerFieldValue(DomElement field) {
+  static String getStaticListenerFieldValue(DomElement field) {
     if (field.hasAttribute("stringValue")) {
       return field.getAttribute("stringValue");
     }
@@ -80,13 +84,23 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     return parent != null && "field".equals(parent.getLocalName()) ? parent : null;
   }
 
-  private static boolean isSupportedExecutionListener(DomElement field) {
+  private static SemanticVersion staticListenerFieldAvailableFrom(DomElement field) {
     DomElement listener = field.getParentElement();
-    return listener != null
-        && NamespaceUri.CAMUNDA.equals(listener.getNamespaceURI())
-        && "executionListener".equals(listener.getLocalName())
+    if (listener == null || !NamespaceUri.CAMUNDA.equals(listener.getNamespaceURI())) {
+      return null;
+    }
+    if ("executionListener".equals(listener.getLocalName())
         && ("start".equals(listener.getAttribute("event"))
-            || "end".equals(listener.getAttribute("event")));
+            || "end".equals(listener.getAttribute("event")))) {
+      return SemanticVersion._8_10;
+    }
+    if ("taskListener".equals(listener.getLocalName())
+        && EventType.fromName(listener.getAttribute("event"))
+            .filter(EventType::isMapped)
+            .isPresent()) {
+      return SemanticVersion._8_8;
+    }
+    return null;
   }
 
   public static class FieldVisitor extends FieldContentVisitor {

@@ -12,6 +12,7 @@ import static io.camunda.migration.diagram.converter.NamespaceUri.ZEEBE;
 
 import io.camunda.migration.diagram.converter.convertible.UserTaskConvertible;
 import io.camunda.migration.diagram.converter.convertible.UserTaskConvertible.ZeebeTaskListener;
+import io.camunda.migration.diagram.converter.convertible.UserTaskConvertible.ZeebeTaskListener.ZeebeTaskHeader;
 import org.apache.commons.lang3.StringUtils;
 import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
@@ -88,14 +89,23 @@ public class UserTaskConversion extends AbstractTypedConversion<UserTaskConverti
   }
 
   private void createTaskListener(DomElement listenerRoot, ZeebeTaskListener listener) {
-    DomElement executionListenerDom =
-        listenerRoot.getDocument().createElement(ZEEBE, "taskListener");
-    executionListenerDom.setAttribute(ZEEBE, "eventType", listener.getEventType().c8name());
-    executionListenerDom.setAttribute(ZEEBE, "type", listener.getListenerType());
+    DomElement taskListenerDom = listenerRoot.getDocument().createElement(ZEEBE, "taskListener");
+    taskListenerDom.setAttribute(ZEEBE, "eventType", listener.getEventType().c8name());
+    taskListenerDom.setAttribute(ZEEBE, "type", listener.getListenerType());
     if (StringUtils.isNotBlank(listener.getRetries())) {
-      executionListenerDom.setAttribute(ZEEBE, "retries", listener.getRetries());
+      taskListenerDom.setAttribute(ZEEBE, "retries", listener.getRetries());
     }
-    listenerRoot.appendChild(executionListenerDom);
+    if (!listener.getZeebeTaskHeaders().isEmpty()) {
+      DomElement taskHeaders = taskListenerDom.getDocument().createElement(ZEEBE, "taskHeaders");
+      for (ZeebeTaskHeader header : listener.getZeebeTaskHeaders()) {
+        DomElement headerDom = taskHeaders.getDocument().createElement(ZEEBE, "header");
+        headerDom.setAttribute("key", header.key());
+        headerDom.setAttribute("value", header.value());
+        taskHeaders.appendChild(headerDom);
+      }
+      taskListenerDom.appendChild(taskHeaders);
+    }
+    listenerRoot.appendChild(taskListenerDom);
   }
 
   private DomElement createTaskListeners(DomElement extensionElements) {

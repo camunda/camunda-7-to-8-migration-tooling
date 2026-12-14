@@ -644,7 +644,12 @@ categories:
         givenBpmn: |
           <bpmn:userTask id="UserTaskUseJavaClass" name="Use java class">
             <bpmn:extensionElements>
-              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create" id="listenerCreate"/>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create" id="listenerCreate">
+                <camunda:field name="attributeHeader" stringValue="attributeValue" />
+                <camunda:field name="elementHeader">
+                  <camunda:string>elementValue</camunda:string>
+                </camunda:field>
+              </camunda:taskListener>
               <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="assignment" id="listenerAssign" />
               <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="complete" id="listenerComplete" />
               <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="delete" id="listenerDelete" />
@@ -659,7 +664,12 @@ categories:
             <bpmn:extensionElements>
               <zeebe:userTask/>
               <zeebe:taskListeners>
-                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample">
+                  <zeebe:taskHeaders>
+                    <zeebe:header key="attributeHeader" value="attributeValue"/>
+                    <zeebe:header key="elementHeader" value="elementValue"/>
+                  </zeebe:taskHeaders>
+                </zeebe:taskListener>
                 <zeebe:taskListener eventType="assigning" type="com.camunda.consulting.TaskListenerExample" />
                 <zeebe:taskListener eventType="completing" type="com.camunda.consulting.TaskListenerExample" />
                 <zeebe:taskListener eventType="canceling" type="com.camunda.consulting.TaskListenerExample" />
@@ -669,6 +679,8 @@ categories:
           </bpmn:userTask>
         expectedMessages: |
           <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="INFO">Task listener field 'attributeHeader' was mapped to a task header.</conversion:message>
+          <conversion:message severity="INFO">Task listener field 'elementHeader' was mapped to a task header.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'assignment' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'complete' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'delete' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>

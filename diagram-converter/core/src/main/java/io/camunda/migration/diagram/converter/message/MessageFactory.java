@@ -246,6 +246,11 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message taskListenerField(String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field", ContextBuilder.builder().entry("fieldName", fieldName).build());
+  }
+
   public static Message resultVariableBusinessRule(
       String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(

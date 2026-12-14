@@ -7,6 +7,7 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl.element;
 
+import static io.camunda.migration.diagram.converter.NamespaceUri.CAMUNDA;
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.DELEGATE_NAME_EXTRACT;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
@@ -20,6 +21,7 @@ import io.camunda.migration.diagram.converter.visitor.AbstractListenerVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractListenerVisitor.ListenerImplementation.DelegateExpressionImplementation;
 import java.util.Optional;
 import java.util.regex.Matcher;
+import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class TaskListenerVisitor extends AbstractListenerVisitor {
   @Override
@@ -41,6 +43,7 @@ public class TaskListenerVisitor extends AbstractListenerVisitor {
       } else {
         taskListener.setListenerType(implementation.implementation());
       }
+      addStaticTaskHeaders(context, taskListener);
       context.addConversion(UserTaskConvertible.class, c -> c.addZeebeTaskListener(taskListener));
       return MessageFactory.taskListenerSupported(event, implementation.implementation());
     }
@@ -55,6 +58,18 @@ public class TaskListenerVisitor extends AbstractListenerVisitor {
     return (semanticVersion.ordinal() >= SemanticVersion._8_8.ordinal())
         && eventType.isPresent()
         && eventType.get().isMapped();
+  }
+
+  private void addStaticTaskHeaders(
+      DomElementVisitorContext context, ZeebeTaskListener taskListener) {
+    for (DomElement field : context.getElement().getChildElementsByNameNs(CAMUNDA, "field")) {
+      if (FieldContentVisitor.isStaticListenerField(field)) {
+        String name = field.getAttribute("name");
+        taskListener.addZeebeTaskHeader(
+            name, FieldContentVisitor.getStaticListenerFieldValue(field));
+        context.addMessage(MessageFactory.taskListenerField(name));
+      }
+    }
   }
 
   @Override

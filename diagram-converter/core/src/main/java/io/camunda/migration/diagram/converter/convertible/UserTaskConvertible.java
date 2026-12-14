@@ -162,6 +162,7 @@ public class UserTaskConvertible extends AbstractActivityConvertible
     private String listenerType;
     private String retries;
     private EventType eventType;
+    private final List<ZeebeTaskHeader> zeebeTaskHeaders = new ArrayList<>();
 
     public String getListenerType() {
       return listenerType;
@@ -186,6 +187,16 @@ public class UserTaskConvertible extends AbstractActivityConvertible
     public void setEventType(EventType eventType) {
       this.eventType = eventType;
     }
+
+    public List<ZeebeTaskHeader> getZeebeTaskHeaders() {
+      return zeebeTaskHeaders;
+    }
+
+    public void addZeebeTaskHeader(String key, String value) {
+      zeebeTaskHeaders.add(new ZeebeTaskHeader(key, value));
+    }
+
+    public record ZeebeTaskHeader(String key, String value) {}
 
     public enum EventType {
       CREATE("creating"),
