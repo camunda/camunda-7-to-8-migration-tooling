@@ -1744,6 +1744,40 @@ describe("voice and tone", () => {
     expect(alert.textContent).toContain(parserError);
   });
 
+  it("shows a fallback alert when reading a plain-text ZIP download error fails", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 500,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: vi.fn().mockRejectedValue(new Error("Body stream failed")),
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Download failed. Try again.");
+  });
+
   it("spells out 'for example' instead of 'e.g.' in the JSON download hint", async () => {
     configureUpload({
       fileName: "process.bpmn",

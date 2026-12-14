@@ -994,8 +994,12 @@ function App() {
           // Keep the generic message when a JSON error body cannot be read.
         }
       } else {
-        const responseMessage = (await response.text()).trim();
-        if (responseMessage) errorMessage = responseMessage;
+        try {
+          const responseMessage = (await response.text()).trim();
+          if (responseMessage) errorMessage = responseMessage;
+        } catch {
+          // Keep the generic message when a plain-text error body cannot be read.
+        }
       }
       setDownloadErrorTitle(title);
       setDownloadError(errorMessage);
