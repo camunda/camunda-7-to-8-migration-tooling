@@ -22,6 +22,7 @@ import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.M
 import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.MustacheResultContext.MustacheElementResultContext.MustacheSeverityContext.MustacheMessageContext;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext.DefaultDomElementVisitorContext;
 import io.camunda.migration.diagram.converter.conversion.Conversion;
+import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
 import io.camunda.migration.diagram.converter.visitor.AbstractDecisionElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractFilteringVisitor;
@@ -62,6 +63,7 @@ import org.w3c.dom.Node;
 
 public class DiagramConverter {
   private static final Logger LOG = LoggerFactory.getLogger(DiagramConverter.class);
+  public static final String EXECUTION_PLATFORM_VERSION_HEADER = "executionPlatformVersion";
   private static final Template MARKDOWN_TEMPLATE;
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final Set<String> CAMUNDA_NAMESPACES = Set.of(CAMUNDA, CAMUNDA_DMN);
@@ -102,6 +104,11 @@ public class DiagramConverter {
   private DiagramCheckResult check(
       String filename, DomElement rootElement, ConverterProperties properties) {
     LOG.info("Start checking " + filename);
+    String executionPlatformVersion =
+        rootElement.getAttribute(MODELER, EXECUTION_PLATFORM_VERSION_HEADER);
+    if (executionPlatformVersion != null && executionPlatformVersion.startsWith("8")) {
+      throw new DiagramAlreadyConvertedException(executionPlatformVersion);
+    }
     DiagramCheckResult result = new DiagramCheckResult();
     result.setFilename(filename);
     result.setConverterVersion(getClass().getPackage().getImplementationVersion());
