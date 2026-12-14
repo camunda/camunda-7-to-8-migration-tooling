@@ -985,6 +985,27 @@ class RequiredDecisionOutputReferenceVisitorTest {
   }
 
   @Test
+  void shouldKeepTaskWhenFilterPredicateHasCompactNumericInOperator() {
+    String expression = "count(contextItems[0in0..limit])";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @Test
   void shouldKeepTaskWhenBacktickQuotedListImmediatelyFollowsKeyword() {
     String expression = "if true then`items`[limit > 0] else null";
     String drd =
@@ -1010,9 +1031,17 @@ class RequiredDecisionOutputReferenceVisitorTest {
         "for `Base`in [3] return limit",
         "for`Base` in [3] return limit",
         "for`Base`in [3] return limit",
+        "for`Base`initems return limit",
+        "for Base initems return limit",
         "for x in [1],`Base`in [3] return limit",
+        "for x in [1],`Base`initems return limit",
+        "for x in [1],Base initems return limit",
         "some`Base`in [1] satisfies limit > 0",
-        "every `Base`in [1] satisfies limit > 0"
+        "some`Base`initems satisfies limit > 0",
+        "some Base initems satisfies limit > 0",
+        "every `Base`in [1] satisfies limit > 0",
+        "every`Base`initems satisfies limit > 0",
+        "every Base initems satisfies limit > 0"
       })
   void shouldKeepTaskWhenBacktickedIteratorHasNoSurroundingWhitespace(String expression) {
     String drd =

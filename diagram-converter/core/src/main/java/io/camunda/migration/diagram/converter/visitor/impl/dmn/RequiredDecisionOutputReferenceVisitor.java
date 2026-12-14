@@ -68,6 +68,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   // Java counts some FEEL whitespace (e.g. U+200B, U+FEFF) as identifier-ignorable characters.
   private static final String NAME_PART_CLASS =
       "[\\p{javaJavaIdentifierPart}?&&[^" + FEEL_WHITESPACE_CHARS + "]]";
+  private static final String NON_NUMERIC_NAME_PART_CLASS =
+      "[\\p{javaJavaIdentifierPart}?&&[^0-9" + FEEL_WHITESPACE_CHARS + "]]";
   private static final String NAME_PART_OR_BACKTICK_CLASS =
       "[\\p{javaJavaIdentifierPart}?`&&[^" + FEEL_WHITESPACE_CHARS + "]]";
   private static final Pattern FEEL_WHITESPACE = Pattern.compile(FEEL_WHITESPACE_CLASS);
@@ -85,7 +87,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               + ")(?:[0-9]*\\.?[0-9]+|\\?)?"
               + PREDICATE_KEYWORDS
               + "(?!"
-              + NAME_PART_CLASS
+              + NON_NUMERIC_NAME_PART_CLASS
               + ")|[=<>]");
   private static final Pattern FILTER_START =
       Pattern.compile(
@@ -445,9 +447,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
                       + "*"
                       + iteratorToken
                       + keywordSeparator
-                      + "in(?!"
-                      + NAME_PART_CLASS
-                      + ")")
+                      + "in")
               .matcher(code)
               .find()
           // function(..., x, ...)
