@@ -74,12 +74,16 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   // FEEL allows an operator keyword immediately after a numeric literal, e.g. `0in`.
   private static final Pattern COMPACT_NUMBER_OPERATOR =
       Pattern.compile("[0-9]+(?:and|between|else|if|in|not|of|or|return|satisfies|then)");
+  private static final String PREDICATE_KEYWORDS =
+      "(?:and|or|in|between|instance|of|not|if|then|else|for|some|every|satisfies|return)";
+  // A keyword may also directly follow a numeric literal, e.g. `1in item..10`.
   private static final Pattern RANGE_FILTER_PREDICATE_OPERATOR =
       Pattern.compile(
           "(?<!"
               + NAME_PART_CLASS
-              + ")(?:and|or|in|between|instance|of|not|if|then|else|"
-              + "for|some|every|satisfies|return)(?!"
+              + ")(?:[0-9]*\\.?[0-9]+)?"
+              + PREDICATE_KEYWORDS
+              + "(?!"
               + NAME_PART_CLASS
               + ")|[=<>]");
   private static final Pattern FILTER_START =

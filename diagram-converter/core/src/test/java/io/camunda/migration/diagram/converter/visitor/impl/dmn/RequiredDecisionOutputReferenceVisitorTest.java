@@ -931,6 +931,35 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
   }
 
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "item|count(items[1in item..10])",
+        "item|count(items[0in 0..item])",
+        "item|count(items[1.5in item..10])",
+        "limit|count(contextItems[1in limit..10])",
+        "limit|count(contextItems[-1in limit..10])"
+      })
+  void shouldKeepTaskWhenFilterPredicateUsesCompactNumberKeyword(String output, String expression) {
+    String drd =
+        provider("Base", output)
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
   @Test
   void shouldKeepTaskWhenInputFilterUsesImplicitItem() {
     String drd =
