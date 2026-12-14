@@ -755,6 +755,80 @@ class RequiredDecisionOutputReferenceVisitorTest {
   }
 
   @Test
+  void shouldKeepTaskWhenFilterBoundaryIsAmbiguousForHalfOpenRange() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[item in [0..10)]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("items[item in [0..10)]");
+  }
+
+  @Test
+  void shouldKeepTaskWhenFilterItemShadowsProviderBindingWithoutExplicitUse() {
+    String drd =
+        providerWithVariable("Base", "limit", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[limit > 0]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("items[limit > 0]");
+  }
+
+  @Test
+  void shouldKeepTaskWhenBacktickContextKeyContainsRangeOperator() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[`region..code` = "x" and item > 0]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le"))
+        .isEqualTo("items[`region..code` = \"x\" and item > 0]");
+  }
+
+  @Test
+  void shouldKeepTaskWhenBacktickContextKeyContainsFilterDelimiter() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items[`region]..code` = "x" and item > 0]</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le"))
+        .isEqualTo("items[`region]..code` = \"x\" and item > 0]");
+  }
+
+  @Test
   void shouldRewriteItemUsedAsRangeBound() {
     String drd =
         provider("Base", "item")

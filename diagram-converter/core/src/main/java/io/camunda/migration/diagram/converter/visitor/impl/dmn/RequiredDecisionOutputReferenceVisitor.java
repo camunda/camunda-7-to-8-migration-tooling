@@ -402,10 +402,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       int openBracket = matcher.end() - 1;
       int closeBracket = matchingCloseBracket(code, openBracket);
       if (closeBracket < 0) {
-        continue;
+        // A half-open range can prevent this scan from finding the filter's closing bracket.
+        return true;
       }
       String filter = code.substring(openBracket + 1, closeBracket);
-      if (!containsTopLevelRange(filter) && isReferenced(filter, name)) {
+      if (!containsTopLevelRange(filter)) {
         return true;
       }
     }
@@ -413,11 +414,12 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   private static int matchingCloseBracket(String expression, int openBracket) {
+    String code = blankMatches(BACKTICK_NAME, expression);
     int depth = 0;
-    for (int i = openBracket; i < expression.length(); i++) {
-      if (expression.charAt(i) == '[') {
+    for (int i = openBracket; i < code.length(); i++) {
+      if (code.charAt(i) == '[') {
         depth++;
-      } else if (expression.charAt(i) == ']') {
+      } else if (code.charAt(i) == ']') {
         depth--;
         if (depth == 0) {
           return i;
@@ -428,16 +430,13 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   }
 
   private static boolean containsTopLevelRange(String expression) {
+    String code = blankMatches(BACKTICK_NAME, expression);
     int square = 0;
     int round = 0;
     int curly = 0;
-    for (int i = 0; i + 1 < expression.length(); i++) {
-      char current = expression.charAt(i);
-      if (current == '.'
-          && expression.charAt(i + 1) == '.'
-          && square == 0
-          && round == 0
-          && curly == 0) {
+    for (int i = 0; i + 1 < code.length(); i++) {
+      char current = code.charAt(i);
+      if (current == '.' && code.charAt(i + 1) == '.' && square == 0 && round == 0 && curly == 0) {
         return true;
       }
       switch (current) {
