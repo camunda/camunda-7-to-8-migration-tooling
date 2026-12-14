@@ -12,11 +12,26 @@ public record ExpressionTransformationResult(
     String juelExpression,
     String result,
     Boolean hasMethodInvocation,
-    Boolean hasExecutionOnly) {
+    Boolean hasExecutionOnly,
+    Boolean hasUnsupportedSyntax) {
+
+  public ExpressionTransformationResult(
+      String context,
+      String juelExpression,
+      String result,
+      Boolean hasMethodInvocation,
+      Boolean hasExecutionOnly) {
+    this(context, juelExpression, result, hasMethodInvocation, hasExecutionOnly, false);
+  }
+
+  /** The result is the unchanged JUEL expression and must be migrated manually. */
+  public boolean requiresManualReview() {
+    return Boolean.TRUE.equals(hasMethodInvocation)
+        || Boolean.TRUE.equals(hasExecutionOnly)
+        || Boolean.TRUE.equals(hasUnsupportedSyntax);
+  }
 
   public boolean isExpressionValue() {
-    return (result != null && result.startsWith("="))
-        || Boolean.TRUE.equals(hasMethodInvocation)
-        || Boolean.TRUE.equals(hasExecutionOnly);
+    return (result != null && result.startsWith("=")) || requiresManualReview();
   }
 }

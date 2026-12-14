@@ -40,7 +40,7 @@ final class UserTaskPriorityWriter {
       return MessageFactory.priorityInvalid(context.getElement().getLocalName(), attribute);
     }
 
-    if (priority.hasMethodInvocation() || priority.hasExecutionOnly()) {
+    if (priority.requiresManualReview()) {
       return ExpressionTransformationResultMessageFactory.getMessage(priority, LINK);
     }
 
@@ -51,7 +51,7 @@ final class UserTaskPriorityWriter {
   }
 
   private static boolean isInvalidLiteral(ExpressionTransformationResult priority) {
-    if (priority.hasMethodInvocation() || priority.hasExecutionOnly()) {
+    if (priority.requiresManualReview()) {
       return false;
     }
 

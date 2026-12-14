@@ -84,8 +84,7 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
       return false;
     }
     // Keep original JUEL wrapper intact for unconvertible expressions to support manual follow-up.
-    return staticValue
-        || !(transformationResult.hasMethodInvocation() || transformationResult.hasExecutionOnly());
+    return staticValue || !transformationResult.requiresManualReview();
   }
 
   private boolean isStaticValue(String expression) {

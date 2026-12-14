@@ -72,27 +72,34 @@ public class ExpressionTransformer {
 
   public static ExpressionTransformationResult transformToFeel(
       final String context, final String juelExpression) {
-    if (juelExpression == null) {
-      return null;
-    }
-    String transform = INSTANCE.doTransform(juelExpression, false);
-    boolean hasMethodInvocation = transform != null && INSTANCE.hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && INSTANCE.hasExecutionOnly(transform);
-    if (hasMethodInvocation || hasExecutionOnly) {
-      transform = juelExpression;
-    }
-    return new ExpressionTransformationResult(
-        context, juelExpression, transform, hasMethodInvocation, hasExecutionOnly);
+    return INSTANCE.transform(context, juelExpression, false);
   }
 
   public static ExpressionTransformationResult transformToFeelDmn(
       final String context, final String juelExpression) {
+    return INSTANCE.transform(context, juelExpression, true);
+  }
+
+  private ExpressionTransformationResult transform(
+      String context, String juelExpression, boolean dmnMode) {
     if (juelExpression == null) {
       return null;
     }
-    String transform = INSTANCE.doTransform(juelExpression, true);
-    boolean hasMethodInvocation = transform != null && INSTANCE.hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && INSTANCE.hasExecutionOnly(transform);
+    String transform;
+    try {
+      transform = doTransform(juelExpression, dmnMode);
+    } catch (UnconvertibleExpressionException exception) {
+      LOG.debug("Unable to convert JUEL expression to FEEL: {}", exception.getMessage());
+      return new ExpressionTransformationResult(
+          context,
+          juelExpression,
+          juelExpression,
+          hasMethodInvocation(juelExpression),
+          hasExecutionOnly(juelExpression),
+          true);
+    }
+    boolean hasMethodInvocation = transform != null && hasMethodInvocation(transform);
+    boolean hasExecutionOnly = transform != null && hasExecutionOnly(transform);
     if (hasMethodInvocation || hasExecutionOnly) {
       transform = juelExpression;
     }
@@ -153,9 +160,10 @@ public class ExpressionTransformer {
         return (dmnMode ? "" : "=") + spinTransformation;
       }
     }
-    List<ExpressionSegment> segments = splitInterpolatedExpression(juelExpression);
+    // Outer whitespace is markup indentation (Camunda 7 trims it); inner static text is kept.
+    List<ExpressionSegment> segments = splitInterpolatedExpression(juelExpression.strip());
     if (segments == null) {
-      return juelExpression;
+      throw new UnconvertibleExpressionException("unclosed expression boundary");
     }
     if (segments.size() > 1
         && segments.stream()
@@ -173,12 +181,14 @@ public class ExpressionTransformer {
     }
     List<String> expressions = new ArrayList<>();
     for (ExpressionSegment segment : segments) {
+      if (!segment.expression()) {
+        // Static text is emitted verbatim; its surrounding whitespace is part of the value.
+        expressions.add(quoteFeelString(segment.value()));
+        continue;
+      }
       String value = segment.value().trim();
       if (!value.isEmpty()) {
-        if (segment.expression() && hasUnsupportedQuotedPropertyAccess(value)) {
-          return juelExpression;
-        }
-        expressions.add(segment.expression() ? handleExpression(value) : quoteFeelString(value));
+        expressions.add(handleExpression(value));
       }
     }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
@@ -199,7 +209,6 @@ public class ExpressionTransformer {
 
       int expressionEnd = findExpressionEnd(expression, index + 2);
       if (expressionEnd < 0) {
-        LOG.debug("Unable to split JUEL expression with an unclosed expression boundary");
         return null;
       }
       if (textStart < index) {
@@ -358,7 +367,7 @@ public class ExpressionTransformer {
       String literal = expression.substring(literalStart, index);
       String rawValue = expression.substring(contentStart, contentEnd);
       String value = closed ? decodeJuelStringLiteral(rawValue, quote) : null;
-      String feelValue = value == null ? literal : quoteFeelString(value);
+      String feelValue = value == null ? literal : null;
       String placeholder = stringLiteralPlaceholder(stringLiterals.size());
       stringLiterals.add(new JuelStringLiteral(placeholder, quote, rawValue, feelValue, value));
       protectedExpression.append(placeholder);
@@ -368,29 +377,34 @@ public class ExpressionTransformer {
 
   private String replaceQuotedPropertyAccesses(
       String expression, List<JuelStringLiteral> stringLiterals) {
-    for (JuelStringLiteral stringLiteral : stringLiterals) {
+    for (int index = 0; index < stringLiterals.size(); index++) {
+      JuelStringLiteral stringLiteral = stringLiterals.get(index);
+      String access = "[" + stringLiteral.placeholder() + "]";
+      if (!expression.contains(access)) {
+        continue;
+      }
       String key = stringLiteral.value();
       if (key != null && isFeelDotAccessKey(key)) {
-        expression = expression.replace("[" + stringLiteral.placeholder() + "]", "." + key);
+        expression = expression.replace(access, "." + key);
+      } else if (key != null && isFeelBacktickName(key)) {
+        // Keep the placeholder until the end so operator rewrites cannot touch the key text.
+        expression = expression.replace(access, "." + stringLiteral.placeholder());
+        stringLiterals.set(index, stringLiteral.withFeelValue("`" + key + "`"));
+      } else {
+        throw new UnconvertibleExpressionException("unsupported quoted property key");
       }
     }
     return expression;
   }
 
-  private boolean hasUnsupportedQuotedPropertyAccess(String expression) {
-    List<JuelStringLiteral> stringLiterals = new ArrayList<>();
-    String protectedExpression = maskStringLiterals(expression, stringLiterals);
-    for (JuelStringLiteral stringLiteral : stringLiterals) {
-      if (protectedExpression.contains("[" + stringLiteral.placeholder() + "]")
-          && (stringLiteral.value() == null || !isFeelDotAccessKey(stringLiteral.value()))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private boolean isFeelDotAccessKey(String key) {
     return key.matches("[A-Za-z_][A-Za-z0-9_]*") && !FeelReservedWords.isReservedWord(key);
+  }
+
+  private boolean isFeelBacktickName(String key) {
+    return !key.isEmpty()
+        && key.indexOf('`') < 0
+        && key.chars().noneMatch(character -> character < 0x20);
   }
 
   private String replaceExecutionGetVariableCalls(
@@ -408,7 +422,14 @@ public class ExpressionTransformer {
 
   private String restoreStringLiterals(String expression, List<JuelStringLiteral> stringLiterals) {
     for (JuelStringLiteral stringLiteral : stringLiterals) {
-      expression = expression.replace(stringLiteral.placeholder(), stringLiteral.feelValue());
+      if (!expression.contains(stringLiteral.placeholder())) {
+        continue;
+      }
+      String feelValue =
+          stringLiteral.feelValue() != null
+              ? stringLiteral.feelValue()
+              : quoteFeelString(stringLiteral.value());
+      expression = expression.replace(stringLiteral.placeholder(), feelValue);
     }
     return expression;
   }
@@ -434,6 +455,9 @@ public class ExpressionTransformer {
   }
 
   private String quoteFeelString(String value) {
+    if (!isFeelRepresentable(value)) {
+      throw new UnconvertibleExpressionException("string contains unsupported control characters");
+    }
     try {
       return JSON_MAPPER.writeValueAsString(value);
     } catch (JsonProcessingException exception) {
@@ -459,16 +483,23 @@ public class ExpressionTransformer {
     return false;
   }
 
+  // FEEL decodes the short escapes for backspace, tab, newline, form feed and carriage return,
+  // but not the unicode escapes the JSON serializer emits for other control characters.
+  private boolean isFeelRepresentable(String value) {
+    return value
+        .chars()
+        .noneMatch(character -> character < 0x20 && "\b\t\n\f\r".indexOf(character) < 0);
+  }
+
   private boolean containsUnsupportedFeelControlCharacter(JsonNode jsonValue) {
-    if (jsonValue.isTextual()
-        && jsonValue.textValue().chars().anyMatch(character -> character < 0x20)) {
+    if (jsonValue.isTextual() && !isFeelRepresentable(jsonValue.textValue())) {
       return true;
     }
     if (jsonValue.isObject()) {
       var fields = jsonValue.fields();
       while (fields.hasNext()) {
         var field = fields.next();
-        if (field.getKey().chars().anyMatch(character -> character < 0x20)
+        if (!isFeelRepresentable(field.getKey())
             || containsUnsupportedFeelControlCharacter(field.getValue())) {
           return true;
         }
@@ -510,12 +541,13 @@ public class ExpressionTransformer {
         expressionWithoutStringLiterals.setCharAt(i, ' ');
         if (escaped) {
           escaped = false;
-        } else if (character == '\\') {
+        } else if (character == '\\' && quote != '`') {
           escaped = true;
         } else if (character == quote) {
           quote = 0;
         }
-      } else if (character == '\'' || character == '"') {
+      } else if (character == '\'' || character == '"' || character == '`') {
+        // Backticks delimit FEEL names produced for quoted property keys; they have no escapes.
         quote = character;
         expressionWithoutStringLiterals.setCharAt(i, ' ');
       }
@@ -526,5 +558,16 @@ public class ExpressionTransformer {
   private record ExpressionSegment(String value, boolean expression) {}
 
   private record JuelStringLiteral(
-      String placeholder, char quote, String rawValue, String feelValue, String value) {}
+      String placeholder, char quote, String rawValue, String feelValue, String value) {
+    private JuelStringLiteral withFeelValue(String newFeelValue) {
+      return new JuelStringLiteral(placeholder, quote, rawValue, newFeelValue, value);
+    }
+  }
+
+  /** Signals that the expression has no safe FEEL equivalent and must be reviewed manually. */
+  private static final class UnconvertibleExpressionException extends RuntimeException {
+    private UnconvertibleExpressionException(String reason) {
+      super(reason, null, false, false);
+    }
+  }
 }

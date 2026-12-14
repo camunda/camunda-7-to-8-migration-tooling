@@ -153,6 +153,21 @@ class RequiredDecisionOutputReferenceCamunda8Test {
     assertThat(evaluateFeelExpression(feelExpression)).isEqualTo("prefix\" value");
   }
 
+  @Test
+  void shouldReadQuotedKeysConvertedToBacktickNamesWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn(
+                "text", "${customer[\"O'Brien\"] + customer['a gt b'] + customer['a.b']}")
+            .result();
+
+    assertThat(
+            evaluateFeelExpression(
+                "{customer: {\"O'Brien\": \"1\", \"a gt b\": \"2\", \"a.b\": \"3\"}, result: "
+                    + feelExpression
+                    + "}.result"))
+        .isEqualTo("123");
+  }
+
   private record Conversion(
       String convertedXml,
       Map<String, List<String>> findingsByElement,
