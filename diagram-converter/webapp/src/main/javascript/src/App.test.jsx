@@ -1176,6 +1176,37 @@ describe("target platform version", () => {
       "false",
     ]);
   });
+
+  it("sends the selected version to the check and convert endpoints", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(
+      screen.getByRole("radio", { name: "8.9 Earlier stable" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    await screen.findByRole("button", { name: "Download process.bpmn" });
+
+    const checkCall = fetchMock.mock.calls.find(([url]) => url.endsWith("/check"));
+    const convertCall = fetchMock.mock.calls.find(([url]) =>
+      url.endsWith("/convert")
+    );
+    expect(checkCall).toBeTruthy();
+    expect(convertCall).toBeTruthy();
+    expect(checkCall[1].body.get("platformVersion")).toBe("8.9");
+    expect(convertCall[1].body.get("platformVersion")).toBe("8.9");
+  });
 });
 
 describe("upload onboarding guidance", () => {

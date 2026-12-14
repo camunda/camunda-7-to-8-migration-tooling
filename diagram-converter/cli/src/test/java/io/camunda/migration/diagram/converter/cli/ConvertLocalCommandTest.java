@@ -29,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import picocli.CommandLine;
 
 public class ConvertLocalCommandTest {
   private void setupDir(String filename, File tempDir) {
@@ -230,6 +231,46 @@ public class ConvertLocalCommandTest {
     JsonNode converted = new ObjectMapper().readTree(new File(tempDir, "converted-c8-simple.form"));
     assertThat(converted.get("executionPlatformVersion").asText())
         .isEqualTo(platformVersion + ".0");
+  }
+
+  @Test
+  void shouldApplyPlatformVersionToBpmnConversion(@TempDir File tempDir) throws IOException {
+    String bpmn =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+            xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+            xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+            targetNamespace="http://camunda.org/schema/1.0/bpmn">
+          <bpmn:process id="process" isExecutable="true">
+            <bpmn:serviceTask id="priorityTask" camunda:jobPriority="90" />
+          </bpmn:process>
+        </bpmn:definitions>
+        """;
+    File olderTargetInput = new File(tempDir, "priority-before-8.10.bpmn");
+    File currentTargetInput = new File(tempDir, "priority-from-8.10.bpmn");
+    Files.writeString(olderTargetInput.toPath(), bpmn);
+    Files.writeString(currentTargetInput.toPath(), bpmn);
+
+    assertThat(
+            new CommandLine(new ConvertLocalCommand())
+                .execute(
+                    "--platform-version", "8.9", olderTargetInput.getAbsolutePath()))
+        .isZero();
+    assertThat(
+            new CommandLine(new ConvertLocalCommand())
+                .execute(
+                    "--platform-version", "8.10", currentTargetInput.getAbsolutePath()))
+        .isZero();
+
+    String olderTargetOutput =
+        Files.readString(new File(tempDir, "converted-c8-priority-before-8.10.bpmn").toPath());
+    String currentTargetOutput =
+        Files.readString(new File(tempDir, "converted-c8-priority-from-8.10.bpmn").toPath());
+    assertThat(olderTargetOutput).doesNotContain("jobPriorityDefinition");
+    assertThat(currentTargetOutput)
+        .contains("jobPriorityDefinition")
+        .contains("priority=\"90\"");
   }
 
   @Test
