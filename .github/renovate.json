@@ -54,13 +54,22 @@
       "enabled": false
     },
     {
-      "description": "On any maintenance branch, restrict C8 updates to patch updates only (no minor or major).",
+      "description": "On maintenance branches, raise patch updates separately from minor updates, so blocking minor updates does not also hide the patch.",
       "matchBaseBranches": ["/^maintenance\\//"],
-      "matchUpdateTypes": ["minor", "major"],
+      "matchPackageNames": ["*"],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "On any maintenance branch, allow patch updates only: no minor, major, or replacement updates (for example zeebe-bom to a camunda-bom SNAPSHOT). Vulnerability alerts still apply.",
+      "matchBaseBranches": ["/^maintenance\\//"],
+      "matchUpdateTypes": ["minor", "major", "replacement"],
       "enabled": false,
-      "matchPackageNames": [
-        "io.camunda**{/,}**"
-      ]
+      "matchPackageNames": ["*"]
+    },
+    {
+      "description": "rewrite-recipe-bom 3.38.0 imports rewrite-bom 8.91.0, which is not on Maven Central; later versions are not published there (openrewrite/rewrite-recipe-bom#68).",
+      "matchPackageNames": ["org.openrewrite.recipe:rewrite-recipe-bom"],
+      "allowedVersions": "<3.38.0"
     },
     {
       "description": "Automerge all updates with green CI.",
@@ -71,10 +80,19 @@
       "addLabels": [
         "automerge"
       ]
+    },
+    {
+      "description": "Do not automerge Camunda updates on maintenance branches; they change the supported C8 line and need human review.",
+      "matchBaseBranches": ["/^maintenance\\//"],
+      "matchPackageNames": ["io.camunda**{/,}**"],
+      "automerge": false
     }
   ],
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
   "vulnerabilityAlerts": {
     "enabled": true,
+    "minimumReleaseAge": null,
     "addLabels": ["security"]
   }
 }
