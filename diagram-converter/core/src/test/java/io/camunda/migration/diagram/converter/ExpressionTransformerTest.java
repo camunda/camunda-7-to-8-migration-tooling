@@ -121,6 +121,24 @@ public class ExpressionTransformerTest {
             expressionToFeel("${input != 'what the F***'}")
                 .isMappedTo("=input != \"what the F***\""),
             expressionToFeel("${array[index]}").isMappedTo("=array[index]"),
+            expressionToFeel(
+                    "${validation ? \"service_and_location_onboarding_dry_run\" : \"service_and_location_onboarding\"}")
+                .isMappedTo(
+                    "=if validation then \"service_and_location_onboarding_dry_run\" else \"service_and_location_onboarding\""),
+            expressionToFeel("${x > 5 && y ? 'a' : 'b'}")
+                .isMappedTo("=if x > 5 and y then \"a\" else \"b\""),
+            expressionToFeel("${a ? b ? 1 : 2 : c ? 3 : 4}")
+                .isMappedTo("=if a then if b then 1 else 2 else if c then 3 else 4"),
+            expressionToFeel("${(x ? 1 : 2) + 3}").isMappedTo("=(if x then 1 else 2) + 3"),
+            expressionToFeel("${x ? \"a?b\" : \"c:d\"}")
+                .isMappedTo("=if x then \"a?b\" else \"c:d\""),
+            expressionToFeel("${x ? list[0] : map[\"key\"]}")
+                .isMappedTo("=if x then list[1] else map.key"),
+            expressionToFeel("Mode: ${dryRun ? 'test' : 'live'}")
+                .isMappedTo("=\"Mode:\" + (if dryRun then \"test\" else \"live\")"),
+            expressionToFeel("${x ? a.getB() : c}")
+                .isMappedTo("${x ? a.getB() : c}")
+                .hasMethodInvocation(true),
             expressionToJobType("${myDelegate}").isMappedTo("myDelegate"),
             expressionToJobType("${myDelegate.doSomething()}")
                 .isMappedTo("myDelegateDoSomething")
@@ -142,6 +160,7 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("").isMappedTo(null),
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
+            expressionToFeelDmn("${x ? 1 : 2}").isMappedTo("if x then 1 else 2"),
             expressionToFeelDmn("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),

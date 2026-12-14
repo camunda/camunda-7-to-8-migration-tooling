@@ -139,6 +139,10 @@ public class ExpressionTransformer {
             .filter(s -> !s.isEmpty())
             .map(s -> nonExpressions.contains(s) ? "\"" + s + "\"" : handleExpression(s))
             .collect(Collectors.toList());
+    if (expressions.size() > 1) {
+      // a FEEL if-expression extends as far right as possible, so isolate it when concatenating
+      expressions = expressions.stream().map(s -> s.startsWith("if ") ? "(" + s + ")" : s).toList();
+    }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
   }
 
@@ -176,6 +180,120 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
-    return replaced;
+    return transformConditionalOperator(replaced);
+  }
+
+  /**
+   * Transforms the JUEL conditional operator {@code cond ? a : b} into the FEEL expression {@code
+   * if cond then a else b}. Handles nested and parenthesized conditional operators and ignores
+   * {@code ?} and {@code :} inside string literals.
+   */
+  private String transformConditionalOperator(String expression) {
+    int questionMark = findTopLevel(expression, 0, '?');
+    if (questionMark < 0) {
+      return transformConditionalOperatorInParentheses(expression);
+    }
+    int colon = findMatchingColon(expression, questionMark + 1);
+    if (colon < 0) {
+      return expression;
+    }
+    return "if "
+        + transformConditionalOperator(expression.substring(0, questionMark).trim())
+        + " then "
+        + transformConditionalOperator(expression.substring(questionMark + 1, colon).trim())
+        + " else "
+        + transformConditionalOperator(expression.substring(colon + 1).trim());
+  }
+
+  private String transformConditionalOperatorInParentheses(String expression) {
+    StringBuilder result = new StringBuilder();
+    int depth = 0;
+    int groupStart = -1;
+    char quote = 0;
+    for (int i = 0; i < expression.length(); i++) {
+      char c = expression.charAt(i);
+      if (quote != 0) {
+        if (depth == 0) {
+          result.append(c);
+        }
+        if (c == '\\') {
+          if (depth == 0 && i + 1 < expression.length()) {
+            result.append(expression.charAt(i + 1));
+          }
+          i++;
+        } else if (c == quote) {
+          quote = 0;
+        }
+        continue;
+      }
+      if (c == '"' || c == '\'') {
+        quote = c;
+      } else if (c == '(') {
+        if (depth == 0) {
+          groupStart = i + 1;
+          result.append(c);
+        }
+        depth++;
+        continue;
+      } else if (c == ')' && depth > 0) {
+        depth--;
+        if (depth == 0) {
+          result.append(transformConditionalOperator(expression.substring(groupStart, i)));
+        }
+      }
+      if (depth == 0) {
+        result.append(c);
+      }
+    }
+    if (depth > 0) {
+      // unbalanced parentheses, leave the expression as is
+      return expression;
+    }
+    return result.toString();
+  }
+
+  private int findMatchingColon(String expression, int from) {
+    int nested = 0;
+    int index = from;
+    while (true) {
+      int colon = findTopLevel(expression, index, ':');
+      if (colon < 0) {
+        return -1;
+      }
+      int questionMark = findTopLevel(expression, index, '?');
+      if (questionMark >= 0 && questionMark < colon) {
+        nested++;
+        index = questionMark + 1;
+      } else if (nested > 0) {
+        nested--;
+        index = colon + 1;
+      } else {
+        return colon;
+      }
+    }
+  }
+
+  private int findTopLevel(String expression, int from, char target) {
+    int depth = 0;
+    char quote = 0;
+    for (int i = from; i < expression.length(); i++) {
+      char c = expression.charAt(i);
+      if (quote != 0) {
+        if (c == '\\') {
+          i++;
+        } else if (c == quote) {
+          quote = 0;
+        }
+      } else if (c == '"' || c == '\'') {
+        quote = c;
+      } else if (c == '(' || c == '[' || c == '{') {
+        depth++;
+      } else if (c == ')' || c == ']' || c == '}') {
+        depth--;
+      } else if (c == target && depth == 0) {
+        return i;
+      }
+    }
+    return -1;
   }
 }
