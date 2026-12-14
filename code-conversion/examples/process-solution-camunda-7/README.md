@@ -33,7 +33,7 @@ The default migration target is Spring Boot 3.5 with the Camunda Spring Boot 3 s
 mvn -Pcamunda-sb4 rewrite:run
 ```
 
-The profile sets the Spring Boot BOM and Maven plugin to 4.0.0. The shared prepare recipes detect that BOM and select the matching Camunda Spring Boot starter and process-test dependency. Spring Boot 4 migrations may also require manual Jackson 3 updates; the recipes do not automatically migrate application code that depends on Jackson 2 APIs.
+The profile sets the Spring Boot BOM and Maven plugin to 4.0.0, and aligns the inherited Spring Framework dependency pins with each Boot version. The shared prepare recipes detect that BOM and select the matching Camunda Spring Boot starter and process-test dependency. Spring Boot 4 migrations may also require manual Jackson 3 updates; the recipes do not automatically migrate application code that depends on Jackson 2 APIs.
 
 ## What to Expect in the Console Output
 
