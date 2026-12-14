@@ -39,6 +39,12 @@ camunda:
     #  - class-name: io.camunda.migration.data.impl.interceptor.ByteArrayVariableValidator
     #    # Disable built-in interceptors by setting enabled to false
     #    enabled: false
+    #  # Opt-in: convert XML variables (XML Object and Spin XML) to JSON instead of migrating them as strings
+    #  - class-name: io.camunda.migration.data.impl.interceptor.XmlToJsonVariableTransformer
+    #    properties:
+    #      include-root-element: true # Keep the root element as the top-level key (default: true)
+    #      attribute-prefix: "@"      # Prefix for keys created from XML attributes (default: "@")
+    #      text-key: "#text"          # Key for text of elements that also have attributes or children (default: "#text")
     #  # Entity transformers
     #  - class-name: io.camunda.migration.data.impl.interceptor.history.entity.ProcessInstanceTransformer
     #    enabled: false
