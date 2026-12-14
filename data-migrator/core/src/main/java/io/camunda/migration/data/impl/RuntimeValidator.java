@@ -9,8 +9,10 @@ package io.camunda.migration.data.impl;
 
 import static io.camunda.migration.data.constants.MigratorConstants.LEGACY_ID_VAR_NAME;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ACTIVE_JOINING_PARALLEL_GATEWAY_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.EMBEDDED_SUBPROCESS_SCOPE;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_C8_TENANT_DEPLOYMENT_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.PROCESS_SCOPE;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.TENANT_ID_ERROR;
 import static io.camunda.migration.data.impl.util.C7Utils.MULTI_INSTANCE_BODY_SUFFIX;
 import static io.camunda.migration.data.impl.util.C7Utils.PARALLEL_GATEWAY_ACTIVITY_TYPE;
@@ -233,7 +235,7 @@ public class RuntimeValidator {
       Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
 
-      validateActiveJoiningParallelGateways(activityInstanceMap.values(), processInstanceId);
+      validateActiveJoiningParallelGateways(activityInstanceMap.values(), PROCESS_SCOPE, processInstanceId);
 
       for (FlowNode flowNode : activityInstanceMap.values()) {
         if (isNotActivatedInC8(flowNode)) {
@@ -255,12 +257,12 @@ public class RuntimeValidator {
 
   /**
    * Ensures that a process instance is not migrated when its active joining parallel gateways would be its only
-   * activated flow nodes in C8, since such a process instance would be completed right after its creation.
+   * activated flow nodes in C8 within the given scope, since the scope would be completed right after its creation.
    */
-  protected void validateActiveJoiningParallelGateways(Collection<FlowNode> flowNodes, String processInstanceId) {
+  protected void validateActiveJoiningParallelGateways(Collection<FlowNode> flowNodes, String scope, String processInstanceId) {
     if (!flowNodes.isEmpty() && flowNodes.stream().allMatch(this::isNotActivatedInC8)) {
       List<String> gatewayIds = flowNodes.stream().map(FlowNode::activityId).distinct().sorted().toList();
-      throw new IllegalStateException(String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, gatewayIds, processInstanceId));
+      throw new IllegalStateException(String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, gatewayIds, scope, processInstanceId));
     }
   }
 
@@ -268,7 +270,8 @@ public class RuntimeValidator {
     for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
       if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
         Map<String, FlowNode> subprocessFlowNodes = getActiveActivityIdsById(child, new HashMap<>());
-        validateActiveJoiningParallelGateways(subprocessFlowNodes.values(), processInstanceId);
+        validateActiveJoiningParallelGateways(subprocessFlowNodes.values(),
+            String.format(EMBEDDED_SUBPROCESS_SCOPE, child.getActivityId()), processInstanceId);
         validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId);
       }
     }

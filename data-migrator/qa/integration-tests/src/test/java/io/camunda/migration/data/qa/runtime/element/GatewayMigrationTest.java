@@ -13,7 +13,9 @@ import static io.camunda.migration.data.config.property.JoiningParallelGatewaySt
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY;
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ACTIVE_JOINING_PARALLEL_GATEWAY_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.EMBEDDED_SUBPROCESS_SCOPE;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.PROCESS_SCOPE;
 import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static io.camunda.process.test.api.CamundaAssert.assertThat;
 import static io.camunda.process.test.api.assertions.ElementSelectors.byId;
@@ -144,7 +146,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
 
     // then
     logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
-        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", instance.getId())));
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", PROCESS_SCOPE, instance.getId())));
     assertThatProcessInstanceCountIsEqualTo(0);
   }
 
@@ -160,7 +162,8 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
 
     // then
     logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
-        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", instance.getId())));
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]",
+            formatMessage(EMBEDDED_SUBPROCESS_SCOPE, "subProcess"), instance.getId())));
     assertThatProcessInstanceCountIsEqualTo(0);
   }
 
