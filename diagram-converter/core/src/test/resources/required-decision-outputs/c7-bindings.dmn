@@ -165,6 +165,18 @@
     <informationRequirement id="Compact_Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
     <literalExpression id="Compact_Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0in]limit..10[])</text></literalExpression>
   </decision>
+  <!-- A nested list can start with an interval opener, which does not close the filter. -->
+  <decision id="Nested_Interval_Filter_Report" name="Nested interval filter report">
+    <variable id="Nested_Interval_Filter_Report_Var" name="Nested_Interval_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Nested_Interval_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Nested_Interval_Filter_Report_Expr"><text>count(contextItems[1 in [ ]0..10] ][1] and limit &gt; 0])</text></literalExpression>
+  </decision>
+  <!-- Compact conjunctions can precede an open-left interval. -->
+  <decision id="Compact_Chain_Range_Filter_Report" name="Compact chain range filter report">
+    <variable id="Compact_Chain_Range_Filter_Report_Var" name="Compact_Chain_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Compact_Chain_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Compact_Chain_Range_Filter_Report_Expr"><text>count(contextItems[0in[0..1]and0in]limit..10[])</text></literalExpression>
+  </decision>
   <!-- A backtick-quoted list name can immediately follow a FEEL keyword. -->
   <decision id="Backtick_Keyword_Filter_Report" name="Backtick keyword filter report">
     <variable id="Backtick_Keyword_Filter_Report_Var" name="Backtick_Keyword_Filter_Report" typeRef="number"/>

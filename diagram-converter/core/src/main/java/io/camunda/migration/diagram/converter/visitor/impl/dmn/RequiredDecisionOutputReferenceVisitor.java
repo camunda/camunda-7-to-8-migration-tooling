@@ -472,10 +472,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static boolean isFilterLocallyBound(String expression, String name) {
     String code = blankCommentsAndStringLiterals(expression);
     String delimiterCode = delimiterCode(expression);
+    boolean[] intervalOpeners = possibleIntervalOpeners(delimiterCode);
     Matcher matcher = FILTER_START.matcher(code);
     while (matcher.find()) {
       int openBracket = matcher.end() - 1;
-      int closeBracket = matchingCloseBracket(delimiterCode, openBracket);
+      int closeBracket = matchingCloseBracket(delimiterCode, intervalOpeners, openBracket);
       if (closeBracket < 0) {
         // A range delimiter or mismatched delimiter can obscure the filter boundary.
         return true;
@@ -520,8 +521,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         .find();
   }
 
-  /** Expects {@code code} prepared once per expression by {@link #delimiterCode(String)}. */
-  private static int matchingCloseBracket(String code, int openBracket) {
+  /**
+   * Expects {@code code} prepared once per expression by {@link #delimiterCode(String)} and {@code
+   * intervalOpeners} by {@link #possibleIntervalOpeners(String)}.
+   */
+  private static int matchingCloseBracket(String code, boolean[] intervalOpeners, int openBracket) {
     List<Character> closingDelimiters = new ArrayList<>();
     closingDelimiters.add(']');
     for (int i = openBracket + 1; i < code.length(); i++) {
@@ -534,7 +538,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         closingDelimiters.add('}');
       } else if (current == ']' || current == ')' || current == '}') {
         if (current == ']'
-            && (expectsOperandBefore(code, i)
+            && (intervalOpeners[i]
+                || expectsOperandBefore(code, i)
                 // a filter can't be empty, so its leading `]` opens an interval
                 || (closingDelimiters.size() == 1
                     && FEEL_WHITESPACE_ONLY
@@ -553,6 +558,34 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       }
     }
     return -1;
+  }
+
+  /**
+   * Marks every {@code ]} that a {@code ..} follows on the same nesting level before a {@code ,} or
+   * an unbalanced closing delimiter: only such a {@code ]} can open a FEEL interval such as {@code
+   * ]0..10]}, whatever precedes it. A single backwards pass keeps this linear in the expression.
+   */
+  private static boolean[] possibleIntervalOpeners(String code) {
+    boolean[] result = new boolean[code.length()];
+    List<Boolean> enclosingRangeAhead = new ArrayList<>();
+    boolean rangeAhead = false;
+    for (int i = code.length() - 1; i >= 0; i--) {
+      char current = code.charAt(i);
+      if (current == ']' || current == ')' || current == '}') {
+        result[i] = current == ']' && rangeAhead;
+        enclosingRangeAhead.add(rangeAhead);
+        rangeAhead = false;
+      } else if (current == '[' || current == '(' || current == '{') {
+        rangeAhead =
+            !enclosingRangeAhead.isEmpty()
+                && enclosingRangeAhead.remove(enclosingRangeAhead.size() - 1);
+      } else if (current == ',') {
+        rangeAhead = false;
+      } else if (current == '.' && i + 1 < code.length() && code.charAt(i + 1) == '.') {
+        rangeAhead = true;
+      }
+    }
+    return result;
   }
 
   private static String delimiterCode(String expression) {

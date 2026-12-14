@@ -910,7 +910,11 @@ class RequiredDecisionOutputReferenceVisitorTest {
       strings = {
         "count(contextItems[0in]limit..10[])",
         "count(contextItems[0.5in]limit..10[])",
-        "count(contextItems[-1in]limit..10[])"
+        "count(contextItems[-1in]limit..10[])",
+        "count(contextItems[0in0..1and0in]limit..10[])",
+        "count(contextItems[0in0..1or0in]limit..10[])",
+        "count(contextItems[0in[0..1]and0in]limit..10[])",
+        "count(contextItems[0in[1][1]and0in]limit..10[])"
       })
   void shouldKeepTaskWhenOpenLeftRangeUsesCompactNumberKeyword(String expression) {
     String drd =
@@ -1066,6 +1070,40 @@ class RequiredDecisionOutputReferenceVisitorTest {
   @ValueSource(strings = {"", " ", "\t", "\u00A0", "\u200B", "\uFEFF"})
   void shouldKeepTaskWhenFilterStartsWithIntervalOpener(String whitespace) {
     String entry = "count(contextItems[" + whitespace + "]0..10[ and limit > 0]) = 1";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <decisionTable id="table" hitPolicy="FIRST">
+                <input id="i"><inputExpression id="ie"><text>items</text></inputExpression></input>
+                <output id="o" name="top" typeRef="boolean"/>
+                <rule id="r">
+                  <inputEntry id="entry"><text>%s</text></inputEntry>
+                  <outputEntry id="oe"><text>true</text></outputEntry>
+                </rule>
+              </decisionTable>
+            </decision>
+            """
+                .formatted(entry);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("entry");
+    assertThat(textOf(conversion.model(), "entry")).isEqualTo(entry);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "count(contextItems[[]0..10]][1] and limit > 0]) = 1",
+        "count(contextItems[1 in [[]0..10]][1] and limit > 0]) = 1",
+        "count(contextItems[1 in [ ]0..10] ][1] and limit > 0]) = 1",
+        "count(contextItems[1 in [{a: 1}, ]0..10]][2] and limit > 0]) = 1",
+        "count(contextItems[1 in [([]0..10])][1] and limit > 0]) = 1"
+      })
+  void shouldKeepTaskWhenNestedListStartsWithIntervalOpener(String entry) {
     String drd =
         provider("Base", "limit")
             + """
