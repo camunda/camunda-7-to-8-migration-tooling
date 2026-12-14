@@ -40,8 +40,8 @@ test('fails and names every source file without the header', () => {
 	const { exitCode, output } = runIn(root);
 
 	assert.equal(exitCode, 1);
-	assert.match(output, new RegExp(`${path.join('src', 'App.jsx')}: missing`));
-	assert.match(output, new RegExp(`${path.join('scripts', 'tool.mjs')}: missing`));
+	assert.ok(output.includes(`${path.join('src', 'App.jsx')}: missing`));
+	assert.ok(output.includes(`${path.join('scripts', 'tool.mjs')}: missing`));
 	assert.doesNotMatch(output, /ok\.ts|styles\.css/);
 	assert.match(output, /2 of 3 file\(s\)/);
 });
