@@ -36,6 +36,7 @@ public class VariableServiceLogs {
   public static final String FILE_TYPE_UNSUPPORTED_ERROR = "Variable of type 'file' is unsupported in C8.";
   public static final String JAVA_SERIALIZED_UNSUPPORTED_ERROR = "Objects serialized as 'application/x-java-serialized-object' are unsupported in C8.";
   public static final String JSON_DESERIALIZATION_ERROR = "Error while deserializing JSON into Map type.";
+  public static final String XML_TO_JSON_CONVERSION_ERROR = "Error while converting XML into JSON.";
 
   /**
    * Logs a debug message for variable interceptor failure.
