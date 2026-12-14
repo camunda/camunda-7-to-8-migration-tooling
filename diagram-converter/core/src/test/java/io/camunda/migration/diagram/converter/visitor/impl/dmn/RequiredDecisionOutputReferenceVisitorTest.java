@@ -67,8 +67,9 @@ class RequiredDecisionOutputReferenceVisitorTest {
       """;
 
   @Test
-  void shouldReportEveryBareReferenceOfTheIssueDrd() {
-    Map<String, List<String>> messages = taskMessages(ISSUE_DRD);
+  void shouldRewriteEveryBareReferenceOfTheIssueDrd() {
+    Conversion conversion = convert(ISSUE_DRD);
+    Map<String, List<String>> messages = reviewMessages(conversion.result());
 
     assertThat(messages)
         .containsOnlyKeys("e2", "f", "e3", "h")
@@ -77,40 +78,51 @@ class RequiredDecisionOutputReferenceVisitorTest {
             List.of(
                 "Expression 'rate' references 'rate', an output of the required decision 'Base'."
                     + " Camunda 8 does not expose the outputs of required decisions by their output"
-                    + " name, so this reference evaluates to null. Use 'Base.rate' instead."))
+                    + " name, so the reference was rewritten to 'Base.rate'. Please review the"
+                    + " change."))
         .containsEntry(
             "e3",
             List.of(
                 "Expression 'factor' references 'factor', an output of the required decision"
                     + " 'Middle'. Camunda 8 does not expose the outputs of required decisions by"
-                    + " their output name, so this reference evaluates to null. Use 'Middle'"
-                    + " instead."));
-    assertThat(messages.get("f")).singleElement().asString().contains("Use 'Base.rate' instead.");
+                    + " their output name, so the reference was rewritten to 'Middle'. Please"
+                    + " review the change."));
+    assertThat(messages.get("f"))
+        .singleElement()
+        .asString()
+        .contains("the reference was rewritten to 'Base.rate'.");
     assertThat(messages.get("h"))
         .containsExactlyInAnyOrder(
             "Expression 'rateId + \":\" + string(factor)' references 'rateId', an output of the"
                 + " decision 'Base', which this decision does not require directly. Camunda 7"
                 + " evaluates all decisions of a requirement tree in one context, but Camunda 8"
                 + " only exposes the results of direct requirements, and not by their output name,"
-                + " so this reference evaluates to null. Add a requirement on 'Base' and use"
-                + " 'Base.rateId' instead.",
+                + " so a requirement on 'Base' was added and the reference now reads"
+                + " 'Base.rateId'. Please review the change.",
             "Expression 'rateId + \":\" + string(factor)' references 'factor', an output of the"
                 + " required decision 'Middle'. Camunda 8 does not expose the outputs of required"
-                + " decisions by their output name, so this reference evaluates to null. Use"
-                + " 'Middle' instead.");
+                + " decisions by their output name, so the reference was rewritten to 'Middle'."
+                + " Please review the change.");
+    assertThat(taskMessages(conversion.result())).isEmpty();
+
+    assertThat(textOf(conversion.model(), "e2")).isEqualTo("Base.rate");
+    assertThat(textOf(conversion.model(), "f")).isEqualTo("Base.rate * 2");
+    assertThat(textOf(conversion.model(), "e3")).isEqualTo("Middle");
+    assertThat(textOf(conversion.model(), "h")).isEqualTo("Base.rateId + \":\" + string(Middle)");
+    assertThat(requirementsOf(conversion.model(), "Top")).containsExactly("#Middle", "#Base");
   }
 
   @Test
   void shouldLinkToRequiredDecisionDocs() {
     assertThat(check(ISSUE_DRD).getResults())
         .flatExtracting(DiagramCheckResult.ElementCheckResult::getMessages)
-        .filteredOn(m -> m.getMessage().contains("required decision"))
+        .filteredOn(m -> LINK.equals(m.getLink()))
         .isNotEmpty()
-        .allSatisfy(m -> assertThat(m.getLink()).isEqualTo(LINK));
+        .allSatisfy(m -> assertThat(m.getSeverity()).isEqualTo(Severity.REVIEW));
   }
 
   @Test
-  void shouldReportReferenceInInputEntryAndLiteralExpression() {
+  void shouldRewriteReferenceInInputEntryAndLiteralExpression() {
     String drd =
         provider("Base", "limit")
             + """
@@ -129,15 +141,24 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """;
 
-    Map<String, List<String>> messages = taskMessages(drd);
+    Conversion conversion = convert(drd);
+    Map<String, List<String>> messages = reviewMessages(conversion.result());
 
     assertThat(messages).containsOnlyKeys("ie", "le");
-    assertThat(messages.get("ie")).singleElement().asString().contains("Use 'Base' instead.");
-    assertThat(messages.get("le")).singleElement().asString().contains("Use 'Base' instead.");
+    assertThat(messages.get("ie"))
+        .singleElement()
+        .asString()
+        .contains("the reference was rewritten to 'Base'.");
+    assertThat(messages.get("le"))
+        .singleElement()
+        .asString()
+        .contains("the reference was rewritten to 'Base'.");
+    assertThat(textOf(conversion.model(), "ie")).isEqualTo("<= Base");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("Base * 2");
   }
 
   @Test
-  void shouldSuggestVariableNameOfLiteralExpressionProvider() {
+  void shouldAddRequirementForLiteralExpressionProviderWithoutRewriting() {
     String drd =
         """
         <decision id="Base" name="Base">
@@ -156,7 +177,8 @@ class RequiredDecisionOutputReferenceVisitorTest {
         </decision>
         """;
 
-    Map<String, List<String>> messages = taskMessages(drd);
+    Conversion conversion = convert(drd);
+    Map<String, List<String>> messages = reviewMessages(conversion.result());
 
     // baseRate in Middle and middle in Top are visible in Camunda 8 under the variable name
     assertThat(messages).containsOnlyKeys("le3");
@@ -164,7 +186,10 @@ class RequiredDecisionOutputReferenceVisitorTest {
         .singleElement()
         .asString()
         .contains("does not require directly")
-        .contains("Add a requirement on 'Base' and use 'baseRate' instead.");
+        .contains("a requirement on 'Base' was added and the reference now reads 'baseRate'.");
+    // Camunda 8 binds the literal expression to its variable name: adding the requirement is enough
+    assertThat(textOf(conversion.model(), "le3")).isEqualTo("baseRate + middle");
+    assertThat(requirementsOf(conversion.model(), "Top")).containsExactly("#Middle", "#Base");
   }
 
   /**
@@ -172,7 +197,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
    * order and the later output overwrites the earlier one.
    */
   @Test
-  void shouldSuggestLastEvaluatedOfSeveralProviders() {
+  void shouldRewriteToLastEvaluatedOfSeveralProviders() {
     String drd =
         provider("A", "score")
             + provider("B", "score")
@@ -185,11 +210,14 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """;
 
-    assertThat(taskMessages(drd).get("le"))
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
         .singleElement()
         .asString()
         .contains("an output of the required decision 'B'")
-        .contains("Use 'B' instead.");
+        .contains("the reference was rewritten to 'B'.");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("B");
   }
 
   /**
@@ -198,7 +226,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
    * (siblings in the tree).
    */
   @Test
-  void shouldReportReferenceToOutputOfSiblingDecision() {
+  void shouldRewriteReferenceToOutputOfSiblingDecision() {
     String drd =
         provider("A", "x")
             + """
@@ -214,11 +242,15 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """;
 
-    assertThat(taskMessages(drd).get("le"))
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
         .singleElement()
         .asString()
         .contains("references 'x', an output of the decision 'A'")
-        .contains("Add a requirement on 'A' and use 'A' instead.");
+        .contains("a requirement on 'A' was added and the reference now reads 'A'.");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("A + 1");
+    assertThat(requirementsOf(conversion.model(), "B")).containsExactly("#A");
   }
 
   /** A sibling listed later is evaluated later, so its outputs aren't visible yet. */
@@ -239,7 +271,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """;
 
-    assertThat(taskMessages(drd)).doesNotContainKey("le");
+    assertThat(findings(drd)).doesNotContainKey("le");
   }
 
   /**
@@ -248,7 +280,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
    */
   @ParameterizedTest
   @CsvSource({"Final,Sub,Final", "Sub,Final,Base"})
-  void shouldSuggestDecisionThatCamunda7EvaluatedLast(
+  void shouldRewriteToDecisionThatCamunda7EvaluatedLast(
       String firstSibling, String secondSibling, String expectedProvider) {
     String drd =
         provider("Base", "uid")
@@ -274,11 +306,15 @@ class RequiredDecisionOutputReferenceVisitorTest {
             """
                 .formatted(firstSibling, secondSibling);
 
-    assertThat(taskMessages(drd).get("le"))
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
         .singleElement()
         .asString()
         .contains("decision '" + expectedProvider + "'")
-        .containsPattern("[Uu]se '" + expectedProvider + "' instead\\.");
+        .containsPattern(
+            "now reads '" + expectedProvider + "'|rewritten to '" + expectedProvider + "'");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expectedProvider);
   }
 
   /** A decision shared by two top-level decisions can see different providers in each tree. */
@@ -313,6 +349,38 @@ class RequiredDecisionOutputReferenceVisitorTest {
         .contains("'B' (when evaluating 'Top2')");
   }
 
+  /** An ambiguous reference has no single rewrite: the expression and the requirements stay. */
+  @Test
+  void shouldNotRewriteAmbiguousReference() {
+    String drd =
+        provider("A", "score")
+            + provider("B", "score")
+            + """
+            <decision id="Shared" name="Shared">
+              <variable id="vs" name="Shared"/>
+              <literalExpression id="le"><text>score</text></literalExpression>
+            </decision>
+            <decision id="Top1" name="Top1">
+              <variable id="v1" name="Top1"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#Shared"/></informationRequirement>
+              <literalExpression id="l1"><text>Shared</text></literalExpression>
+            </decision>
+            <decision id="Top2" name="Top2">
+              <variable id="v2" name="Top2"/>
+              <informationRequirement id="q3"><requiredDecision href="#B"/></informationRequirement>
+              <informationRequirement id="q4"><requiredDecision href="#Shared"/></informationRequirement>
+              <literalExpression id="l2"><text>Shared</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("score");
+    assertThat(requirementsOf(conversion.model(), "Shared")).isEmpty();
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -343,7 +411,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
             """
                 .formatted(expression.replace("\"", "&quot;"));
 
-    assertThat(taskMessages(drd)).doesNotContainKey("le");
+    assertThat(findings(drd)).doesNotContainKey("le");
   }
 
   @ParameterizedTest
@@ -368,21 +436,95 @@ class RequiredDecisionOutputReferenceVisitorTest {
             """
                 .formatted(expression.replace("\"", "&quot;"));
 
-    assertThat(taskMessages(drd).get("le"))
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
         .singleElement()
         .asString()
         .contains("references 'limit'")
+        .contains("the reference was rewritten to 'Base'.");
+    assertThat(textOf(conversion.model(), "le")).doesNotContain("limit").contains("Base");
+  }
+
+  /** A backtick-quoted simple name is the same variable in FEEL; the rewrite drops the quotes. */
+  @Test
+  void shouldRewriteBacktickQuotedNameWithoutQuotes() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>`limit` + 1</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
+        .singleElement()
+        .asString()
+        .contains("references 'limit'");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("Base + 1");
+  }
+
+  /** A name with spaces is only referenceable backtick-quoted; that occurrence is rewritten. */
+  @Test
+  void shouldRewriteSpaceyNameOccurringOnlyQuoted() {
+    String drd =
+        provider("Base", "my rate")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>`my rate` + 1</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
+        .singleElement()
+        .asString()
+        .contains("references 'my rate'")
+        .contains("the reference was rewritten to 'Base'.");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("Base + 1");
+  }
+
+  /** An unquoted name with spaces parses on neither engine and can't be rewritten: stays a task. */
+  @Test
+  void shouldKeepTaskForSpaceyNameOccurringUnquoted() {
+    String drd =
+        provider("Base", "my rate")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>my rate + 1</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result()).get("le"))
+        .singleElement()
+        .asString()
+        .contains("references 'my rate'")
         .contains("Use 'Base' instead.");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("my rate + 1");
   }
 
   /** Camunda 8 binds a decision table's result to its variable name, if it has one. */
   @ParameterizedTest
   @CsvSource({"rate, baseResult", "'rate,rateId', baseResult.rate"})
-  void shouldSuggestVariableNameOfDecisionTable(String outputs, String expectedReference) {
-    assertThat(taskMessages(tableAndTop("baseResult", outputs, "rate")).get("le"))
+  void shouldRewriteToVariableNameOfDecisionTable(String outputs, String expectedReference) {
+    Conversion conversion = convert(tableAndTop("baseResult", outputs, "rate"));
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
         .singleElement()
         .asString()
-        .contains("Use '" + expectedReference + "' instead.");
+        .contains("the reference was rewritten to '" + expectedReference + "'.");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expectedReference);
   }
 
   /**
@@ -392,22 +534,23 @@ class RequiredDecisionOutputReferenceVisitorTest {
    */
   @ParameterizedTest
   @CsvSource({"Base, ''", "'Base,other', Base.Base"})
-  void shouldReportNameBoundToDifferentValueInCamunda8(String outputs, String expectedReference) {
-    var messages = taskMessages(tableAndTop(null, outputs, "Base + 1"));
+  void shouldRewriteNameBoundToDifferentValueInCamunda8(String outputs, String expectedReference) {
+    Conversion conversion = convert(tableAndTop(null, outputs, "Base + 1"));
 
     if (expectedReference.isEmpty()) {
-      assertThat(messages).doesNotContainKey("le");
+      assertThat(findings(conversion.result())).doesNotContainKey("le");
     } else {
-      assertThat(messages.get("le"))
+      assertThat(reviewMessages(conversion.result()).get("le"))
           .singleElement()
           .asString()
-          .contains("Use '" + expectedReference + "' instead.");
+          .contains("the reference was rewritten to '" + expectedReference + "'.");
+      assertThat(textOf(conversion.model(), "le")).isEqualTo(expectedReference + " + 1");
     }
   }
 
   /** In Camunda 8, 'score' is the result of 'Other'; Camunda 7 read the output of 'Base'. */
   @Test
-  void shouldReportNameBoundToAnotherDecisionInCamunda8() {
+  void shouldRewriteNameBoundToAnotherDecisionInCamunda8() {
     String drd =
         provider("Base", "score")
             + """
@@ -426,11 +569,14 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """;
 
-    assertThat(taskMessages(drd).get("le"))
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
         .singleElement()
         .asString()
         .contains("an output of the required decision 'Base'")
-        .contains("Use 'Base' instead.");
+        .contains("the reference was rewritten to 'Base'.");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("Base");
   }
 
   /** The check must not keep the checked document reachable, e.g. from a thread-local cache. */
@@ -490,7 +636,7 @@ class RequiredDecisionOutputReferenceVisitorTest {
             </decision>
             """;
 
-    assertThat(taskMessages(drd)).doesNotContainKey("le");
+    assertThat(findings(drd)).doesNotContainKey("le");
   }
 
   /**
@@ -519,7 +665,358 @@ class RequiredDecisionOutputReferenceVisitorTest {
         </decision>
         """;
 
-    assertThat(taskMessages(drd)).containsOnlyKeys("e1");
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("e1");
+    assertThat(textOf(conversion.model(), "e1")).isEqualTo("B");
+  }
+
+  /**
+   * A decision shared by two top-level decisions, of which only one evaluates the provider: under
+   * the other, Camunda 7 reads a variable with that name. A rewrite would change that evaluation,
+   * so the reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenProviderDoesNotCoverEveryEvaluation() {
+    String drd =
+        provider("A", "score")
+            + """
+            <decision id="Shared" name="Shared">
+              <variable id="vs" name="Shared"/>
+              <literalExpression id="le"><text>score</text></literalExpression>
+            </decision>
+            <decision id="Top1" name="Top1">
+              <variable id="v1" name="Top1"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#Shared"/></informationRequirement>
+              <literalExpression id="l1"><text>Shared</text></literalExpression>
+            </decision>
+            <decision id="Top2" name="Top2">
+              <variable id="v2" name="Top2"/>
+              <informationRequirement id="q3"><requiredDecision href="#Shared"/></informationRequirement>
+              <literalExpression id="l2"><text>Shared</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("score");
+    assertThat(requirementsOf(conversion.model(), "Shared")).isEmpty();
+  }
+
+  /**
+   * A name bound locally — an iteration variable, a function parameter or a context key — resolves
+   * to the local value, not the decision output: rewriting it would corrupt the expression.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "for limit in [1, 2] return limit",
+        "some limit in [1, 2] satisfies limit > 0",
+        "every limit in [1, 2] satisfies limit > 0",
+        "function(limit) limit * 2",
+        "{limit: 1, total: limit + 1}.total"
+      })
+  void shouldKeepTaskWhenNameIsBoundLocally(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  /** A decision called like a FEEL keyword, such as 'true', can't be referenced by that name. */
+  @Test
+  void shouldKeepTaskWhenProviderNameIsFeelKeyword() {
+    String drd =
+        provider("true", "score")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#true"/></informationRequirement>
+              <literalExpression id="le"><text>score</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("score");
+  }
+
+  /** A bare name inside a longer backtick-quoted name is not a reference and stays untouched. */
+  @Test
+  void shouldOnlyRewriteOutsideQuotedNames() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>`my limit name` + limit</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("`my limit name` + Base");
+  }
+
+  /** A bare FEEL keyword is a literal, not a reference, so it can't be rewritten. */
+  @Test
+  void shouldKeepTaskWhenNameIsFeelKeyword() {
+    String drd =
+        provider("Base", "true")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>if true then 1 else 0</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("if true then 1 else 0");
+  }
+
+  /** The Camunda 8 name must not be captured by a local binding either. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "for Base in [1, 2] return limit",
+        // further iterators of the same expression bind too
+        "for x in [1, 2], Base in [3] return limit"
+      })
+  void shouldKeepTaskWhenReplacementIsBoundLocally(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  /**
+   * An output name with a dot would become a nested path access instead of the output key, so the
+   * reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenOutputNameContainsDot() {
+    String drd =
+        """
+        <decision id="Base" name="Base">
+          <decisionTable id="t_Base">
+            <input id="i_Base"><inputExpression id="e_Base"><text>in</text></inputExpression></input>
+            <output id="o_1" name="rate.value" typeRef="number"/>
+            <output id="o_2" name="other" typeRef="string"/>
+          </decisionTable>
+        </decision>
+        <decision id="Top" name="Top">
+          <variable id="v1" name="top"/>
+          <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+          <literalExpression id="le"><text>`rate.value` + 1</text></literalExpression>
+        </decision>
+        """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("`rate.value` + 1");
+  }
+
+  /**
+   * Camunda 8 merges the results of required decisions by binding name. Another requirement whose
+   * variable name equals the provider's binding makes the rewritten reference read that decision
+   * instead, so the reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenRequirementBindingCollides() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Other" name="Other">
+              <variable id="vo" name="Base"/>
+              <decisionTable id="t_o">
+                <input id="i_o"><inputExpression id="e_o"><text>in</text></inputExpression></input>
+                <output id="o_o" name="other" typeRef="string"/>
+              </decisionTable>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#Other"/></informationRequirement>
+              <literalExpression id="le"><text>limit</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("limit");
+  }
+
+  /** A context key can be a string literal; it binds the name locally just the same. */
+  @Test
+  void shouldKeepTaskWhenNameIsStringLiteralContextKey() {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>{&quot;limit&quot;: 1, total: limit + 1}.total</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le"))
+        .isEqualTo("{\"limit\": 1, total: limit + 1}.total");
+  }
+
+  /**
+   * Adding a requirement binds the provider under its Camunda 8 name. If the decision reads an
+   * input variable with that name, the new binding would shadow it, so the reference stays a task.
+   */
+  @Test
+  void shouldKeepTaskWhenAddedRequirementShadowsInputVariable() {
+    String drd =
+        provider("Base", "rate")
+            + """
+            <decision id="Middle" name="Middle">
+              <variable id="vm" name="Middle"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="lm"><text>rate</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q2"><requiredDecision href="#Middle"/></informationRequirement>
+              <literalExpression id="le"><text>Base + rate</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    // 'Base' reads an input variable; adding Top -> Base would turn it into the decision's result
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("Base + rate");
+    assertThat(requirementsOf(conversion.model(), "Top")).containsExactly("#Middle");
+    // the direct reference in Middle is still rewritten
+    assertThat(textOf(conversion.model(), "lm")).isEqualTo("Base");
+  }
+
+  /** A reference in input values is rewritten too; the requirement must not fail the conversion. */
+  @Test
+  void shouldRewriteReferenceInInputValues() {
+    String drd =
+        provider("A", "x")
+            + """
+            <decision id="B" name="B">
+              <variable id="vb" name="B"/>
+              <decisionTable id="tb">
+                <input id="ib"><inputExpression id="eb"><text>in</text></inputExpression><inputValues id="iv"><text>x</text></inputValues></input>
+                <output id="ob" name="b"/>
+              </decisionTable>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="lt"><text>B</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("iv");
+    assertThat(textOf(conversion.model(), "iv")).isEqualTo("A");
+    assertThat(requirementsOf(conversion.model(), "B")).containsExactly("#A");
+  }
+
+  /** New information requirements follow extension elements in the schema. */
+  @Test
+  void shouldInsertRequirementAfterExtensionElements() {
+    String drd =
+        provider("A", "x")
+            + """
+            <decision id="B" name="B">
+              <description>doc</description>
+              <extensionElements><custom xmlns="http://example.com"/></extensionElements>
+              <variable id="vb" name="B"/>
+              <literalExpression id="le"><text>x + 1</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="lt"><text>B</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(childNamesOf(conversion.model(), "B"))
+        .containsExactly(
+            "description",
+            "extensionElements",
+            "variable",
+            "informationRequirement",
+            "literalExpression");
+  }
+
+  /** New information requirements precede knowledge and authority requirements in the schema. */
+  @Test
+  void shouldInsertRequirementBeforeKnowledgeAndAuthorityRequirements() {
+    String drd =
+        provider("A", "x")
+            + """
+            <decision id="B" name="B">
+              <variable id="vb" name="B"/>
+              <knowledgeRequirement id="kr"><requiredKnowledge href="#K"/></knowledgeRequirement>
+              <authorityRequirement id="ar"><requiredAuthority href="#Auth"/></authorityRequirement>
+              <literalExpression id="le"><text>x + 1</text></literalExpression>
+            </decision>
+            <decision id="Top" name="Top">
+              <variable id="vt" name="Top"/>
+              <informationRequirement id="q1"><requiredDecision href="#A"/></informationRequirement>
+              <informationRequirement id="q2"><requiredDecision href="#B"/></informationRequirement>
+              <literalExpression id="lt"><text>B</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(childNamesOf(conversion.model(), "B"))
+        .containsExactly(
+            "variable",
+            "informationRequirement",
+            "knowledgeRequirement",
+            "authorityRequirement",
+            "literalExpression");
   }
 
   /**
@@ -538,7 +1035,11 @@ class RequiredDecisionOutputReferenceVisitorTest {
             """
                 .formatted("x".repeat(100_000));
 
-    assertThat(taskMessages(drd)).containsOnlyKeys("le");
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le"))
+        .isEqualTo("Base + \"%s\"".formatted("x".repeat(100_000)));
   }
 
   private static String provider(String id, String outputName) {
@@ -554,10 +1055,21 @@ class RequiredDecisionOutputReferenceVisitorTest {
   }
 
   private static DiagramCheckResult check(String decisions) {
-    return DiagramConverterFactory.getInstance()
-        .get()
-        .check("test.dmn", model(decisions), ConverterPropertiesFactory.getInstance().get());
+    return convert(decisions).result();
   }
+
+  /** The converted model. Printing it validates the result against the DMN schema. */
+  private static Conversion convert(String decisions) {
+    DmnModelInstance model = model(decisions);
+    io.camunda.migration.diagram.converter.DiagramConverter converter =
+        DiagramConverterFactory.getInstance().get();
+    DiagramCheckResult result =
+        converter.check("test.dmn", model, ConverterPropertiesFactory.getInstance().get());
+    converter.printXml(model.getDocument(), false, new java.io.StringWriter());
+    return new Conversion(result, model);
+  }
+
+  private record Conversion(DiagramCheckResult result, DmnModelInstance model) {}
 
   private static DmnModelInstance model(String decisions) {
     String xml =
@@ -571,23 +1083,75 @@ class RequiredDecisionOutputReferenceVisitorTest {
     return Dmn.readModelFromStream(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
   }
 
-  /** Required-decision TASK messages, grouped by the element they are reported on. */
+  /** The content of the {@code text} child of the element with the given id. */
+  private static String textOf(DmnModelInstance model, String elementId) {
+    return byId(model, elementId).getChildElements().stream()
+        .filter(c -> "text".equals(c.getLocalName()))
+        .findFirst()
+        .orElseThrow()
+        .getTextContent();
+  }
+
+  /** The hrefs of the decision's requirements, in document order. */
+  private static List<String> requirementsOf(DmnModelInstance model, String decisionId) {
+    return byId(model, decisionId).getChildElements().stream()
+        .filter(c -> "informationRequirement".equals(c.getLocalName()))
+        .flatMap(r -> r.getChildElements().stream())
+        .filter(c -> "requiredDecision".equals(c.getLocalName()))
+        .map(c -> c.getAttribute("href"))
+        .toList();
+  }
+
+  /** The local names of the element's children, in document order. */
+  private static List<String> childNamesOf(DmnModelInstance model, String elementId) {
+    return byId(model, elementId).getChildElements().stream()
+        .map(org.camunda.bpm.model.xml.instance.DomElement::getLocalName)
+        .toList();
+  }
+
+  private static org.camunda.bpm.model.xml.instance.DomElement byId(
+      DmnModelInstance model, String id) {
+    org.camunda.bpm.model.xml.instance.DomElement element = model.getDocument().getElementById(id);
+    assertThat(element).as("element '%s'", id).isNotNull();
+    return element;
+  }
+
+  /** Required-decision findings of any severity, grouped by the element they are reported on. */
+  private static Map<String, List<String>> findings(String decisions) {
+    return findings(check(decisions));
+  }
+
+  private static Map<String, List<String>> findings(DiagramCheckResult result) {
+    return messagesByElement(result, m -> LINK.equals(m.getLink()));
+  }
+
+  /** Findings the conversion already fixed. */
+  private static Map<String, List<String>> reviewMessages(DiagramCheckResult result) {
+    return messagesByElement(
+        result, m -> LINK.equals(m.getLink()) && m.getSeverity() == Severity.REVIEW);
+  }
+
   private static Map<String, List<String>> taskMessages(String decisions) {
-    return check(decisions).getResults().stream()
-        .filter(r ->
-            r.getMessages().stream()
-                .anyMatch(RequiredDecisionOutputReferenceVisitorTest::isRequiredDecisionTask))
+    return taskMessages(check(decisions));
+  }
+
+  /** Findings that still need manual work. */
+  private static Map<String, List<String>> taskMessages(DiagramCheckResult result) {
+    return messagesByElement(
+        result, m -> LINK.equals(m.getLink()) && m.getSeverity() == Severity.TASK);
+  }
+
+  private static Map<String, List<String>> messagesByElement(
+      DiagramCheckResult result, java.util.function.Predicate<ElementCheckMessage> filter) {
+    return result.getResults().stream()
+        .filter(r -> r.getMessages().stream().anyMatch(filter))
         .collect(
             Collectors.toMap(
                 DiagramCheckResult.ElementCheckResult::getElementId,
                 r ->
                     r.getMessages().stream()
-                        .filter(RequiredDecisionOutputReferenceVisitorTest::isRequiredDecisionTask)
+                        .filter(filter)
                         .map(ElementCheckMessage::getMessage)
                         .toList()));
-  }
-
-  private static boolean isRequiredDecisionTask(ElementCheckMessage message) {
-    return message.getSeverity() == Severity.TASK && LINK.equals(message.getLink());
   }
 }
