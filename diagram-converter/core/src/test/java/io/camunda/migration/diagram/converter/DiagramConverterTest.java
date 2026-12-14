@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMessage;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.Severity;
+import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
 import java.io.ByteArrayInputStream;
 import java.io.StringWriter;
 import java.util.List;
@@ -98,15 +99,47 @@ public class DiagramConverterTest {
     }
   }
 
-  @Test
-  public void shouldNotConvertC8() {
+  @ParameterizedTest
+  @CsvSource(value = {"c8_simple.bpmn", "c8_simple.dmn"})
+  public void shouldNotConvertC8(String file) {
     DiagramConverter converter = DiagramConverterFactory.getInstance().get();
     ConverterProperties properties = ConverterPropertiesFactory.getInstance().get();
-    BpmnModelInstance modelInstance =
-        Bpmn.readModelFromStream(
-            this.getClass().getClassLoader().getResourceAsStream("c8_simple.bpmn"));
+    ModelInstance modelInstance = readModel(file);
     Assertions.assertThrows(
-        RuntimeException.class, () -> converter.convert(modelInstance, properties));
+        DiagramAlreadyConvertedException.class, () -> converter.convert(modelInstance, properties));
+  }
+
+  @ParameterizedTest
+  @CsvSource(value = {"c8_simple.bpmn", "c8_simple.dmn"})
+  public void shouldFailPreFlightAndLeaveC8DiagramUnmodified(String file) {
+    DiagramConverter converter = DiagramConverterFactory.getInstance().get();
+    ConverterProperties properties = ConverterPropertiesFactory.getInstance().get();
+    ModelInstance modelInstance = readModel(file);
+    String xmlBefore = toXml(converter, modelInstance);
+
+    DiagramAlreadyConvertedException thrown =
+        Assertions.assertThrows(
+            DiagramAlreadyConvertedException.class,
+            () -> converter.convert(modelInstance, properties));
+
+    assertThat(thrown).hasMessageContaining("already a Camunda 8 diagram");
+    String xmlAfter = toXml(converter, modelInstance);
+    assertThat(xmlAfter)
+        .as("pre-flight check must reject the diagram before any modification")
+        .isEqualTo(xmlBefore);
+  }
+
+  private ModelInstance readModel(String file) {
+    if (file.endsWith(".dmn")) {
+      return Dmn.readModelFromStream(getClass().getClassLoader().getResourceAsStream(file));
+    }
+    return Bpmn.readModelFromStream(getClass().getClassLoader().getResourceAsStream(file));
+  }
+
+  private String toXml(DiagramConverter converter, ModelInstance modelInstance) {
+    StringWriter writer = new StringWriter();
+    converter.printXml(modelInstance.getDocument(), true, writer);
+    return writer.toString();
   }
 
   @Test
