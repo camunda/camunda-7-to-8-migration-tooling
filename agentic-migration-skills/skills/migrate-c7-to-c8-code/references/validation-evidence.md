@@ -6,6 +6,12 @@ Every instruction in this reference is mandatory. "Never" means MUST NOT. A pref
 The recorder runs commands and saves their arguments, exit codes, and output. The gate compares
 those records with the Step 2 scope. It writes the result in `MIGRATION_REPORT.md`.
 
+This gate applies only when Code or Models are in scope. It requires at least one module or model.
+For Data-only scope, do not initialize this gate. Follow `data-migration.md` and report application
+readiness as `not assessed`.
+When Data is combined with Code or Models, this gate covers Code and Models only. Record Data
+Migrator results separately as `data-migration.md` describes.
+
 ## Prepare the scope
 
 When the user approves a full migration, save the in-scope Step 2 paths in

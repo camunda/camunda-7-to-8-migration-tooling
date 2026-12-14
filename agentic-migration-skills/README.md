@@ -1,6 +1,11 @@
 # Agentic Migration Skills
 
-[Agent Skills](https://agentskills.io/) for migrating Camunda 7 projects to Camunda 8. The skill inventories Camunda 7 process and decision tests during Step 2. It covers Java and Spring code, process-test migration to Camunda Process Test (CPT), BPMN/DMN models, project documentation, and migration-readiness checks for CI. It uses platform-agnostic instructions for compatible agents on Windows, macOS, and Linux.
+[Agent Skills](https://agentskills.io/) for migrating Camunda 7 projects to Camunda 8. The skill
+inventories Camunda 7 process and decision tests during Step 2. It covers Java and Spring code,
+process-test migration to Camunda Process Test (CPT), BPMN/DMN models, project documentation, and
+migration-readiness checks for CI. When requested, it resolves and runs the compatible published
+Data Migrator for runtime, history, and identity data. It uses platform-agnostic instructions for
+compatible agents on Windows, macOS, and Linux.
 
 ## Install
 
@@ -96,14 +101,16 @@ From your Camunda 7 project directory:
 /camunda-migration:migrate-c7-to-c8-code
 ```
 
-The skill asks what to migrate — **code**, **models**, or **both** — then guides you through the approaches for each.
+The skill asks whether to migrate **code**, **models**, **Data**, or any combination. For Data, the
+user selects runtime, history, and/or identity modes.
 
 Camunda 8.10 is the latest stable version and the default target. Camunda 8.9 and 8.8
 remain available as earlier target choices.
 
 ### Scope and modes
 
-The skill separates assessment, model analysis, model conversion, and complete migration.
+The skill separates assessment, model analysis, model conversion, data migration, and complete
+migration.
 
 | Goal | Select or ask for | Result |
 |---|---|---|
@@ -112,12 +119,15 @@ The skill separates assessment, model analysis, model conversion, and complete m
 | Convert BPMN/DMN models | **Models only** | Select the Diagram Converter CLI (recommended), Agentic AI, or Online Converter. Each path preserves source models and produces reviewable converted copies. |
 | Migrate Java/Spring code | **Code only** | The skill uses a pattern-guided AI-first approach, or a recipe-assisted OpenRewrite + AI approach. |
 | Migrate code and models | **Code + models** | The skill converts models, migrates code, then cross-checks their integration. |
+| Migrate runtime, history, or identity data | **Data only**, or add **Data** to Code and/or Models | The skill checks Java 21+, resolves the compatible published Data Migrator, and runs only approved modes. |
 
 Analyze-only is available only with **Models only** and the Diagram Converter CLI or Agentic AI.
 Select **Assessment only** to inspect code and models without editing source code or models.
 Assessment-only and analyze-only runs write `MIGRATION_REPORT.md` but do not edit any other project files.
 Every assessment also inventories project documentation and existing CI workflows.
-Full migrations update only approved in-scope documentation and assess project readiness.
+Code or Models migrations update only approved in-scope documentation and assess project readiness.
+A Data-only run does not require local Java source or BPMN/DMN files. It reports Data migration
+separately and does not claim overall code/model readiness.
 
 The Diagram Converter CLI needs Java 21 or later, with no upper bound.
 Issue #2424 records a successful release 0.3.6 conversion under Java 26.
@@ -126,8 +136,14 @@ M1 and E1 use the CLI range, not OpenRewrite's Java 25 maximum.
 The JSON report option requires CLI release 0.3.7 or later.
 Release 0.3.6 does not support `--json`. See the
 [Diagram Converter guide](https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/)
-for its installation and CLI options. Runtime, history, and identity data migration are outside this
-skill's scope.
+for its installation and CLI options.
+
+The Data Migrator requires Java 21 or later. Runtime migration supports SaaS targets. History and
+Identity require a self-managed target, and History requires relational database storage. The skill
+checks the selected target and release before downloading the published archive. It does not rebuild
+or repackage the Data Migrator. See the
+[Data migration reference](skills/migrate-c7-to-c8-code/references/data-migration.md) and the
+[Data Migrator guide](https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/data-migrator/).
 
 ### Process tests
 
@@ -319,6 +335,9 @@ selected converter JAR against start-listener findings and a no-listener control
 The `fixtures/java-runtime-compatibility` fixture checks phase-specific Java requirements and CLI
 error attribution. The start-event listener fixture can run the released CLI on Java 21 and a newer
 JDK when both runtimes are available.
+The `fixtures/data-migrator-artifact` regression checks target-compatible release resolution, the
+Java 21 preflight, selected modes, and use of the bundled launcher. Run it with
+`python3 agentic-migration-skills/fixtures/data-migrator-artifact/test_data_migrator_guidance.py`.
 The `fixtures/spring-boot-web-topology` walkthrough checks an application on
 port `8081` while its Camunda 8 cluster uses port `8080`. It tests application
 health, process start through an application endpoint, and the absence of the

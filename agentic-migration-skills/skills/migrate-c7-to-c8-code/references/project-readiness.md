@@ -106,8 +106,9 @@ List every workflow that builds, tests, packages, publishes, or deploys migrated
 Use a table with these columns: Check, Command or workflow, Runtime, Result, Evidence.
 Record every applicable packaging, configuration, BPMN lint, and process-test result.
 Record a CI run link only when it does not expose private endpoints or credentials.
-While the user selects assessment-only or analyze-only, record checks as `not run`.
-Set the readiness verdict to `not assessed`.
+While the user selects assessment-only, analyze-only, or Data-only, record code/model checks as
+`not run`.
+Set application readiness to `not assessed`.
 
 Use this readiness verdict table:
 
@@ -116,7 +117,7 @@ Use this readiness verdict table:
 | `ready` | Every required check passes, and each in-scope document matches migrated assets and configuration. |
 | `needs review` | A migrated run has an unrun required check, including tests declined in Question 8, a deferred or stale document, unclear scope, or a missing user decision. No required check has failed, and no required runtime dependency is unavailable. |
 | `blocked` | A required check fails or a required runtime dependency is unavailable. |
-| `not assessed` | The user selects assessment-only or analyze-only and the migration checks do not run. |
+| `not assessed` | Assessment-only, analyze-only, or Data-only scope with code/model checks not run. |
 
 Set the verdict to `ready` only after every required CI or approved manual check passes.
 Keep failed, unavailable, and not-run checks visible in the report.

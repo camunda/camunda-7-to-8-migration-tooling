@@ -36,8 +36,11 @@ Confirm the detected project root. Provide two options:
 
 Options (user cannot select anything else):
 - 8.10 (latest stable, default) - includes all features from 8.8 and 8.9
-- 8.9 (earlier stable) - adds Business ID (business key successor), BPMN conditional events, global user task listeners, batch delete, History/Identity Data Migrator
-- 8.8 - first version with unified Orchestration Cluster API, CamundaClient, and Camunda Process Test. No Business ID (use tags), no conditional events.
+- 8.9 (earlier stable) - adds Business ID (business key successor), BPMN conditional events, global
+  user task listeners, batch delete, and History/Identity Data Migrator
+- 8.8 - first version with unified Orchestration Cluster API, CamundaClient, and Camunda Process
+  Test. Runtime Data Migrator is available; history is experimental and identity is unavailable. No
+  Business ID (use tags), no conditional events.
 
 Record the concrete major.minor and use it throughout. Also pass to Diagram Converter as `--platform-version`.
 
@@ -46,12 +49,22 @@ Record the concrete major.minor and use it throughout. Also pass to Diagram Conv
 ## Question 3 - Migration Scope
 
 Tailor wording to the detection. Options:
-- Code + models (recommended when both present, default)
-- Code only - Java/Spring code, runs Part A
-- Models only - BPMN/DMN diagrams, runs Part B
-- Assessment only - scan and report, no changes
+The user can select any combination of Code, Models, and Data. Assessment only is exclusive.
 
-When no local model files found: keep Code only as default recommendation. Offer C7 engine source only if user explicitly selects Code + models or Models only.
+| Scope | Work |
+|---|---|
+| Code | Java/Spring code and tests. Run Part A. |
+| Models | BPMN/DMN diagrams. Run Part B. |
+| Data | Runtime, history, and identity data. Ask for the modes and run Part D. |
+| Assessment only | Scan and report. Do not migrate Code, Models, or Data. |
+
+Recommend Code + Models when both are present. Recommend Data only when the user requests it.
+When Data is selected, ask which modes the user wants: runtime, history, and/or identity.
+Do not infer modes from a general request to migrate data.
+
+When no local model files are found, recommend Code only when Code files exist and the user has
+not selected Data. Preserve every explicit Data selection.
+Offer the C7 engine source only when the user selects Models, with or without Code or Data.
 
 ---
 

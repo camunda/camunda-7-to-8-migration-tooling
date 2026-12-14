@@ -13,12 +13,14 @@ license: Camunda License 1.0
 
 # Camunda 7 to 8 Migration
 
-Migrate a Camunda 7 project to Camunda 8. A project holds two independent kinds of assets:
+Migrate a Camunda 7 project to Camunda 8. A project holds three independent kinds of assets:
 
 - **Code** — Java/Spring glue and client code, config, tests. Migrated with a pattern-guided
   AI-first approach or OpenRewrite recipes plus AI cleanup.
 - **Models** — BPMN/DMN diagrams in the `camunda:` namespace. Migrated with the Diagram Converter
   (deterministic) or agentically.
+- **Data** — runtime, history, and identity records. Migrated with the published Data Migrator when
+  the user selects this scope.
 
 Every instruction here is mandatory. "Never" means MUST NOT. A preference is marked (SHOULD) and an
 option is marked (MAY).
@@ -58,11 +60,15 @@ model in `MIGRATION_REPORT.md`.
 
 ## Entry Criteria
 
-1. The project declares Camunda 7 (camunda-bpm) dependencies in Maven or Gradle.
-2. The project contains one or more of: JavaDelegate implementations, ExternalTaskWorkers,
-   ProcessEngine/RuntimeService client code, execution/task listeners, implementations of
-   `org.camunda.bpm.engine.impl.incident.IncidentHandler`, `ProcessEnginePlugin` registrations,
-   BPMN/DMN files with the `camunda:` namespace, or application config with `camunda.*` keys.
+The skill accepts a Data-only request even when the project has no local code or model files.
+
+1. For Code or Models scope, the project declares Camunda 7 (camunda-bpm) dependencies in Maven
+   or Gradle.
+2. For Code or Models scope, the project contains one or more of these:
+   JavaDelegate implementations, ExternalTaskWorkers, ProcessEngine/RuntimeService client code,
+   execution/task listeners, `org.camunda.bpm.engine.impl.incident.IncidentHandler`
+   implementations, `ProcessEnginePlugin` registrations, BPMN/DMN files with the `camunda:`
+   namespace, or application config with `camunda.*` keys.
 3. The target is Camunda 8 version 8.8, 8.9, or 8.10.
 4. Where the user selects OpenRewrite, require Maven or Gradle.
 5. Where the user selects M1 or E1, require Java 21 or later for the Diagram Converter CLI.
@@ -94,9 +100,10 @@ These rules apply to every later step and every reference.
 
 **Assets and tools**
 
-- Route each asset kind to the selected Part A or Part B approach.
+- Route Code to Part A, Models to Part B, and Data to Part D.
 - For code, use the selected Part A approach: OpenRewrite plus AI, AI only, or assessment only.
 - For models, use the Diagram Converter in M1, M3, or E1, or agentic editing in M2.
+- For runtime, history, and identity data, use `references/data-migration.md`.
 - Only M2 edits BPMN/DMN agentically, and only on a converted copy.
 - Never hand-edit BPMN or DMN in the code flow.
 - Use project-local models first. While local models exist, never offer or request Camunda 7 engine
@@ -182,6 +189,7 @@ at all.
 | Migration phase | Java requirement | Action |
 |---|---|---|
 | M1 or E1, Diagram Converter CLI | Java 21 or later. No upper bound applies. | Use the validated CLI runtime. |
+| Data Migrator | Java 21 or later. The documentation states no upper bound. | Use the validated runtime with the bundled launcher. |
 | Approach A, OpenRewrite | Java 21-25 (`[21,26)`) or a narrower project range. | Use a separate code-phase runtime. |
 | Approach B, M2, M3, or assessment-only | No Java requirement for that selected path. | Do not block it on Java. Check any separate M1 or E1 phase independently. |
 
@@ -224,9 +232,13 @@ Do not describe a converter execution failure as an incompatible JDK unless the 
 ### Step 2: Assessment (always runs)
 
 Scan the project and produce the inventories that the chosen scope needs.
-When the user confirms a full migration, prepare the validation scope with
-`references/validation-evidence.md` before conversion. Never prepare it for assessment-only or
+When Data is selected, follow `references/data-migration.md` for its preflight.
+Do not download or run the Data Migrator during assessment.
+When the user confirms a full migration that includes Code or Models, prepare the validation scope
+with `references/validation-evidence.md` before conversion. Never prepare it for assessment-only or
 analyze-only.
+For Data-only scope, follow `references/data-migration.md` instead of preparing the code/model
+validation scope.
 
 Where the confirmed root is a Git repository, record `git rev-parse HEAD` and the complete
 `git status --porcelain` output in `MIGRATION_REPORT.md` as the change baseline.
@@ -309,7 +321,10 @@ State whether recipes help, hurt, or are neutral. Present project documentation 
 Present the test counts, CPT eligibility, `Report only` findings, and Camunda 8.8 handling that
 `references/test-migration.md` defines.
 Present blockers that need a manual decision. Include the Step 0 preflight result and any user acknowledgment.
-State that running instances, history, and audit data are out of scope. Point the user to the Data Migrator.
+When Data is not selected, state that runtime, history, and identity data were not migrated. Link the
+Data Migrator documentation.
+When Data is selected, report the requested modes, Java preflight, release resolution status, and
+prerequisites.
 When the Test Inventory includes a test with handling **Migrate**, **Migrate to CPT**, or
 **Migrate (lower priority)**, apply the Question 8 decision table in
 `references/interview-questions.md`. Present its test and runtime context even when an early choice
@@ -332,6 +347,7 @@ Exit after it presents findings. Do not run conversion, form follow-up, Step 4, 
 When models are in scope outside the Models-only Analyze-only path, run Part B.
 When code is in scope, run Part A.
 When code and models are in scope, see `references/composing-code-and-models.md`.
+When Data is in scope, run Part D after any required code and model work is complete.
 
 #### Part A - Code Migration
 
@@ -365,16 +381,37 @@ When the skill pairs each original BPMN with its converted copy, run
 
 #### Part C - Project Documentation and CI
 
-When the user approves the migration plan, follow `references/project-readiness.md` for in-scope
-documentation and CI gaps.
+When Code or Models are in scope and the user approves the migration plan, follow
+`references/project-readiness.md` for in-scope documentation and CI gaps.
+For Data-only scope, the skill does not change project documentation or CI unless the user separately
+requests those changes.
+
+#### Part D - Data Migration
+
+When the user selects Data, follow `references/data-migration.md`.
+The skill runs only the modes that the user selects.
+The skill runs no Data Migrator command until the user approves the plan and every preflight passes.
+If a preflight fails, the skill marks the data phase blocked and explains how to proceed.
+The skill never silently skips a requested data migration mode.
 
 ### Step 4: Validation (always runs)
 
-Follow `references/validation-evidence.md` to record command results and audit required checks.
-Never write a passing command result by hand. Run the gate only after a full migration.
+When Code or Models are in scope, follow `references/validation-evidence.md` to record command
+results and audit required checks. Never write a passing command result by hand.
+Run that gate only after a full Code or Models migration.
+For Data-only scope, do not initialize the code/model validation gate. Record application readiness
+as `not assessed` and follow the Data Migrator checks below.
+When Data is combined with Code or Models, the validation gate covers Code and Models only. Record
+the Data Migrator checks separately.
 Assessment-only and analyze-only runs do not claim readiness.
 When `test_run_mode` is `run`, follow `references/test-migration.md` for test parity, freeze,
 repeat-run, and coverage checks.
+
+#### Data migration checks
+
+When Data is in scope, follow the verification steps in `references/data-migration.md`.
+Record the selected release, Java runtime, requested modes, command, exit code, and reported results.
+Keep the data phase incomplete until the user reviews reported skips and failures.
 
 #### Code checks, when code was migrated
 
@@ -527,10 +564,14 @@ the declined candidates in `MIGRATION_REPORT.md`.
 
 ## Exit Criteria
 
-When reporting a full migration as complete, require every pass condition in Step 4, a `READY`
-evidence-gate result, and a `ready` project-readiness verdict.
+When Code or Models are in scope, report the full migration as complete only after every Step 4
+condition passes, the evidence gate returns `READY`, and project readiness is `ready`.
 Also require no unresolved migration TODO, finding, compilation issue, deletion candidate, or
 project-readiness blocker.
+For Data-only scope, report only the Data phase as complete after its checks pass. Set application
+readiness to `not assessed` and do not claim an overall `READY` result.
+When Data is in scope with any other asset type, require a successful Data Migrator run and a
+user-reviewed disposition for every reported skip or failure.
 Keep complete inventories, decisions, open items, and validation results in `MIGRATION_REPORT.md`.
 No item can have `deferred` or `blocked` status.
 An open item is a team decision. If an open item prevents an in-scope documentation change or a
