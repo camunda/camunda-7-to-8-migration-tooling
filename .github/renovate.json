@@ -18,7 +18,7 @@
       "enabled": true
     },
     {
-      "description": "Disable updates for unavailable Camunda 7 starter artifacts",
+      "description": "Disable updates for unavailable Camunda 7 starter artifacts (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "org.camunda.bpm.springboot:camunda-bpm-spring-boot-starter-4-external-task-client",
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "description": "Pin internal modules to current version",
+      "description": "Pin internal modules to current version (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "io.camunda:camunda-7-to-8-data-migrator{/,}**",
@@ -34,33 +34,27 @@
       ]
     },
     {
-      "description": "Disable updates for code-conversion modules",
+      "description": "Disable updates for code-conversion modules (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "io.camunda:camunda-7-to-8-code-conversion{/,}**"
       ]
     },
     {
-      "description": "Pin internal diagram-converter modules to current version",
+      "description": "Pin internal diagram-converter modules to current version (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "io.camunda:camunda-7-to-8-diagram-converter{/,}**"
       ]
     },
     {
-      "description": "Do not update C8 on main",
-      "matchBaseBranches": ["main"],
-      "matchPackageNames": ["io.camunda**"],
-      "enabled": false
-    },
-    {
-      "description": "On maintenance branches, raise patch updates separately from minor updates, so blocking minor updates does not also hide the patch.",
+      "description": "On maintenance branches, raise patch updates separately from minor updates, so blocking minor updates does not also hide the patch (owner: @bojtospeter; review by: 2027-06-14).",
       "matchBaseBranches": ["/^maintenance\\//"],
       "matchPackageNames": ["*"],
       "separateMinorPatch": true
     },
     {
-      "description": "On any maintenance branch, allow patch updates only: no minor, major, or replacement updates (for example zeebe-bom to a camunda-bom SNAPSHOT). Vulnerability alerts still apply.",
+      "description": "On maintenance branches, allow patch updates only: no minor, major, or replacement updates (for example zeebe-bom to a camunda-bom SNAPSHOT). Vulnerability alerts still apply (owner: @bojtospeter; review by: 2027-06-14).",
       "matchBaseBranches": ["/^maintenance\\//"],
       "matchUpdateTypes": ["minor", "major", "replacement"],
       "enabled": false,
@@ -93,6 +87,8 @@
   "vulnerabilityAlerts": {
     "enabled": true,
     "minimumReleaseAge": null,
-    "addLabels": ["security"]
+    "addLabels": ["security"],
+    "assignees": ["bojtospeter"],
+    "assignAutomerge": true
   }
 }
