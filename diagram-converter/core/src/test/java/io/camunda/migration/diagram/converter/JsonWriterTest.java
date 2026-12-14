@@ -54,6 +54,7 @@ public class JsonWriterTest {
     assertThat(entry.get("messageId").asText()).isEqualTo(MESSAGE_ID);
     assertThat(entry.get("message").asText()).isEqualTo(MESSAGE);
     assertThat(entry.get("link").asText()).isEqualTo(LINK);
+    assertThat(entry.get("plannedTargetVersion").asText()).isEqualTo("8.6.0");
   }
 
   @Test
@@ -106,6 +107,7 @@ public class JsonWriterTest {
             entry.get("severity").asText(),
             entry.get("messageId").asText(),
             entry.get("message").asText(),
+            entry.get("plannedTargetVersion").asText(),
             entry.get("link").asText());
   }
 
@@ -149,6 +151,7 @@ public class JsonWriterTest {
     message.setMessage(MESSAGE);
     message.setLink(LINK);
     message.setId(MESSAGE_ID);
+    message.setPlannedTargetVersion("8.6.0");
     return message;
   }
 }

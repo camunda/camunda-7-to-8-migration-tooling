@@ -41,7 +41,7 @@ describe('buildFindingsRows', () => {
             elementName: 'Task One',
             elementType: 'bpmn:ServiceTask',
             messages: [
-              { severity: 'WARNING', message: 'first', link: 'https://example.com/1' },
+              { severity: 'WARNING', message: 'first', plannedTargetVersion: '8.11.0', link: 'https://example.com/1' },
               { severity: 'INFO', message: 'second', link: null },
             ],
           },
@@ -67,6 +67,7 @@ describe('buildFindingsRows', () => {
       elementName: 'Task One',
       elementType: 'bpmn:ServiceTask',
       severity: 'WARNING',
+      plannedTargetVersion: '8.11.0',
       link: 'https://example.com/1',
     });
     // ids are unique across items, elements and messages
@@ -110,6 +111,7 @@ describe('FINDINGS_TABLE_HEADER', () => {
       'elementName',
       'severity',
       'message',
+      'plannedTargetVersion',
       'link',
     ]);
   });
@@ -121,6 +123,7 @@ describe('FINDINGS_TABLE_HEADER', () => {
       'Element name',
       'Severity',
       'Message',
+      'Planned target version',
       'Link',
     ]);
   });
