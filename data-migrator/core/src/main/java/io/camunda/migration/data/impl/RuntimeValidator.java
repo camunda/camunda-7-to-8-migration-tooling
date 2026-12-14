@@ -14,6 +14,7 @@ import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ONLY_A
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.TENANT_ID_ERROR;
 import static io.camunda.migration.data.impl.util.C7Utils.MULTI_INSTANCE_BODY_SUFFIX;
 import static io.camunda.migration.data.impl.util.C7Utils.PARALLEL_GATEWAY_ACTIVITY_TYPE;
+import static io.camunda.migration.data.impl.util.C7Utils.SUB_PROCESS_ACTIVITY_TYPE;
 import static io.camunda.migration.data.impl.util.C7Utils.getActiveActivityIdsById;
 import static io.camunda.migration.data.impl.util.ExceptionUtils.callApi;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.FAILED_TO_PARSE_BPMN_MODEL;
@@ -42,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
+import org.camunda.bpm.engine.runtime.ActivityInstance;
 import org.camunda.bpm.model.bpmn.BpmnModelInstance;
 import org.camunda.bpm.model.bpmn.instance.Activity;
 import org.camunda.bpm.model.bpmn.instance.FlowElement;
@@ -225,6 +227,8 @@ public class RuntimeValidator {
 
       validateC8Process(c8XmlString, c8ProcessDefinition);
 
+      validateActiveJoiningParallelGatewaysInSubprocesses(activityInstanceTree, processInstanceId);
+
       RuntimeValidatorLogs.collectingActiveDescendantActivitiesValidation(processInstanceId);
       Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
@@ -257,6 +261,16 @@ public class RuntimeValidator {
     if (!flowNodes.isEmpty() && flowNodes.stream().allMatch(this::isNotActivatedInC8)) {
       List<String> gatewayIds = flowNodes.stream().map(FlowNode::activityId).distinct().sorted().toList();
       throw new IllegalStateException(String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, gatewayIds, processInstanceId));
+    }
+  }
+
+  protected void validateActiveJoiningParallelGatewaysInSubprocesses(ActivityInstance activityInstance, String processInstanceId) {
+    for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
+      if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
+        Map<String, FlowNode> subprocessFlowNodes = getActiveActivityIdsById(child, new HashMap<>());
+        validateActiveJoiningParallelGateways(subprocessFlowNodes.values(), processInstanceId);
+        validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId);
+      }
     }
   }
 
