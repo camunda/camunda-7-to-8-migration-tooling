@@ -15,8 +15,8 @@ cd diagram-converter && mvn clean install
 # Build without tests
 cd diagram-converter && mvn clean install -DskipTests
 
-# Format check only (CI mode — fails on violations)
-mvn verify -PcheckFormat
+# Format check only (CI mode — fails on violations); keep -Pdistro, see below
+mvn verify -Pdistro,checkFormat
 
 # Full CI build (what CI runs)
 mvn verify -Pdistro,checkFormat --batch-mode
@@ -25,7 +25,8 @@ mvn verify -Pdistro,checkFormat --batch-mode
 cd diagram-converter/webapp/src/main/javascript && npm install && npm run build
 ```
 
-Key profiles: `autoFormat` (default, auto-fixes formatting), `checkFormat` (CI, fails on violations), `distro` (default, all modules), `central-release` (excludes extension-example and camunda8-oracle).
+Key profiles: `autoFormat` (default, auto-fixes formatting), `checkFormat` (CI, fails on violations), `distro` (default, adds extension-example and camunda8-oracle), `central-release` (only the published core, webapp, and cli modules, which are always built).
+Activating `checkFormat` alone deactivates the default `distro` profile. The `require-module-set` enforcer rule then fails the build instead of silently skipping modules, so always pass `-Pdistro` or `-Pcentral-release` with it.
 
 ## Architecture: Two-Phase Conversion
 
