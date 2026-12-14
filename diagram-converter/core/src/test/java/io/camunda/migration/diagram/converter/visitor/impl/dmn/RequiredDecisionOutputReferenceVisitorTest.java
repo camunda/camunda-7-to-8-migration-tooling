@@ -802,6 +802,51 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("数据[item > 0]");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"数据limit", "limit数据"})
+  void shouldNotRewriteRequiredOutputSubstringOfUnicodeIdentifier(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).isEmpty();
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @Test
+  void shouldNotTreatUnicodeIteratorNameAsOutputShadow() {
+    String expression = "for 数据limit in [1] return limit";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result()).get("le"))
+        .singleElement()
+        .asString()
+        .contains("the reference was rewritten to 'Base'.");
+    assertThat(taskMessages(conversion.result())).isEmpty();
+    assertThat(textOf(conversion.model(), "le")).isEqualTo("for 数据limit in [1] return Base");
+  }
+
   // Vertical tab and form feed are FEEL whitespace, but cannot appear in XML 1.0 text.
   @ParameterizedTest
   @ValueSource(
@@ -856,6 +901,32 @@ class RequiredDecisionOutputReferenceVisitorTest {
 
     Conversion conversion = convert(drd);
 
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "count(contextItems[0in]limit..10[])",
+        "count(contextItems[0.5in]limit..10[])",
+        "count(contextItems[-1in]limit..10[])"
+      })
+  void shouldKeepTaskWhenOpenLeftRangeUsesCompactNumberKeyword(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
     assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
   }

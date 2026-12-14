@@ -1,5 +1,6 @@
 # What Camunda 7 returns for each top-level decision of the fixtures, evaluated with the variables
-# customerId = "C1", auditId = "X", customer = {limit: 3}, points = 4.
+# customerId = "C1", auditId = "X", customer = {limit: 3}, points = 4,
+# contextItems = [{limit: -1}, {limit: 2}].
 #
 # Checked against the Camunda 7 DMN engine by RequiredDecisionOutputReferenceReportTest (core).
 # The Camunda 8 oracle (camunda8-oracle) checks that the converted fixture returns the same values
@@ -28,5 +29,6 @@ c7-bindings.dmn | Filter_Report | 1 | task:item
 c7-bindings.dmn | Context_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Right_Closed_Range_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Open_Left_Range_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Compact_Open_Left_Range_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Unicode_Whitespace_Filter_Report | 1 | task:item
 c7-bindings.dmn | Input_Filter_Report | true | task:item

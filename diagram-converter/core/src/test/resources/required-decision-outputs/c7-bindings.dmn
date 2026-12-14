@@ -159,6 +159,12 @@
     <informationRequirement id="Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
     <literalExpression id="Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0 in ]limit..10[])</text></literalExpression>
   </decision>
+  <!-- The number and keyword are separate FEEL tokens even without whitespace. -->
+  <decision id="Compact_Open_Left_Range_Filter_Report" name="Compact open-left range filter report">
+    <variable id="Compact_Open_Left_Range_Filter_Report_Var" name="Compact_Open_Left_Range_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Compact_Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Compact_Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0in]limit..10[])</text></literalExpression>
+  </decision>
   <!-- FEEL permits non-ASCII whitespace between a list and its filter. -->
   <decision id="Unicode_Whitespace_Filter_Report" name="Unicode whitespace filter report">
     <variable id="Unicode_Whitespace_Filter_Report_Var" name="Unicode_Whitespace_Filter_Report" typeRef="number"/>

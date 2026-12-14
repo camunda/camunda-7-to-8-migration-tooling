@@ -58,7 +58,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   // possessive, so long literals don't recurse once per character and overflow the stack
   private static final Pattern STRING_LITERAL = Pattern.compile("\"(?:[^\"\\\\]++|\\\\.)*+\"");
   private static final Pattern BACKTICK_NAME = Pattern.compile("`[^`]++`");
-  private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z_]\\w*");
+  private static final String SIMPLE_NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";
+  private static final Pattern SIMPLE_NAME = Pattern.compile(SIMPLE_NAME_PATTERN);
   // FEEL includes whitespace characters that Java's \s does not recognize.
   private static final String FEEL_WHITESPACE_CHARS =
       "\\x{9}-\\x{D}\\x{20}\\x{85}\\x{A0}\\x{1680}\\x{180E}\\x{2000}-\\x{200B}"
@@ -67,7 +68,12 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   // Java counts some FEEL whitespace (e.g. U+200B, U+FEFF) as identifier-ignorable characters.
   private static final String NAME_PART_CLASS =
       "[\\p{javaJavaIdentifierPart}?&&[^" + FEEL_WHITESPACE_CHARS + "]]";
+  private static final String NAME_PART_OR_BACKTICK_CLASS =
+      "[\\p{javaJavaIdentifierPart}?`&&[^" + FEEL_WHITESPACE_CHARS + "]]";
   private static final Pattern FEEL_WHITESPACE = Pattern.compile(FEEL_WHITESPACE_CLASS);
+  // FEEL allows an operator keyword immediately after a numeric literal, e.g. `0in`.
+  private static final Pattern COMPACT_NUMBER_OPERATOR =
+      Pattern.compile("[0-9]+(?:and|between|else|if|in|not|of|or|return|satisfies|then)");
   private static final Pattern RANGE_FILTER_PREDICATE_OPERATOR =
       Pattern.compile(
           "(?<!"
@@ -116,7 +122,15 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    */
   private static final Pattern NAME_REFERENCE =
       Pattern.compile(
-          "(?<![\\w?`])(`[^`]+`|[A-Za-z_]\\w*)(?![\\w?`])(?!" + FEEL_WHITESPACE_CLASS + "*[(:])");
+          "(?<!"
+              + NAME_PART_OR_BACKTICK_CLASS
+              + ")(`[^`]+`|"
+              + SIMPLE_NAME_PATTERN
+              + ")(?!"
+              + NAME_PART_OR_BACKTICK_CLASS
+              + ")(?!"
+              + FEEL_WHITESPACE_CLASS
+              + "*[(:])");
 
   /**
    * The resolution of the {@code definitions} element visited last on this thread. Elements are
@@ -401,18 +415,29 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     }
     forms.add("`" + Pattern.quote(name) + "`");
     for (String form : forms) {
-      String token = "(?<![\\w?`])" + form + "(?![\\w?`])";
+      String token =
+          "(?<!"
+              + NAME_PART_OR_BACKTICK_CLASS
+              + ")"
+              + form
+              + "(?!"
+              + NAME_PART_OR_BACKTICK_CLASS
+              + ")";
       if ( // for x in ..., some x in ... satisfies ..., every x in ... satisfies ...,
       // including further iterators: for a in ..., x in ...; FEEL allows no space after the comma
       Pattern.compile(
-                  "(?:(?<![\\w?])(?:for|some|every)"
+                  "(?:(?<!"
+                      + NAME_PART_CLASS
+                      + ")(?:for|some|every)"
                       + FEEL_WHITESPACE_CLASS
                       + "+|,)"
                       + FEEL_WHITESPACE_CLASS
                       + "*"
                       + token
                       + FEEL_WHITESPACE_CLASS
-                      + "+in(?![\\w?])")
+                      + "+in(?!"
+                      + NAME_PART_CLASS
+                      + ")")
               .matcher(code)
               .find()
           // function(..., x, ...)
@@ -460,12 +485,26 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static boolean containsNameReference(String expression, String name) {
     String bareCode = blankMatches(BACKTICK_NAME, expression);
     if (SIMPLE_NAME.matcher(name).matches()
-        && Pattern.compile("(?<![\\w?])" + Pattern.quote(name) + "(?![\\w?])")
+        && Pattern.compile(
+                "(?<!"
+                    + NAME_PART_CLASS
+                    + ")"
+                    + Pattern.quote(name)
+                    + "(?!"
+                    + NAME_PART_CLASS
+                    + ")")
             .matcher(bareCode)
             .find()) {
       return true;
     }
-    return Pattern.compile("(?<![\\w?`])`" + Pattern.quote(name) + "`(?![\\w?`])")
+    return Pattern.compile(
+            "(?<!"
+                + NAME_PART_OR_BACKTICK_CLASS
+                + ")`"
+                + Pattern.quote(name)
+                + "`(?!"
+                + NAME_PART_OR_BACKTICK_CLASS
+                + ")")
         .matcher(expression)
         .find();
   }
@@ -533,10 +572,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         && !isFeelWhitespace(expression.charAt(start - 1))) {
       start--;
     }
-    return switch (expression.substring(start, end)) {
+    String token = expression.substring(start, end);
+    return switch (token) {
       case "and", "between", "else", "if", "in", "not", "of", "or", "return", "satisfies", "then" ->
           true;
-      default -> false;
+      default -> COMPACT_NUMBER_OPERATOR.matcher(token).matches();
     };
   }
 
@@ -624,9 +664,13 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     }
     Matcher matcher =
         Pattern.compile(
-                "(?<![\\w?`])("
+                "(?<!"
+                    + NAME_PART_OR_BACKTICK_CLASS
+                    + ")("
                     + alternatives
-                    + ")(?![\\w?`])(?!"
+                    + ")(?!"
+                    + NAME_PART_OR_BACKTICK_CLASS
+                    + ")(?!"
                     + FEEL_WHITESPACE_CLASS
                     + "*[(:])")
             .matcher(code);
@@ -1088,9 +1132,13 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static boolean isReferenced(String expression, String name) {
     Pattern reference =
         Pattern.compile(
-            "(?<![\\w?])"
+            "(?<!"
+                + NAME_PART_CLASS
+                + ")"
                 + Pattern.quote(name)
-                + "(?![\\w?])(?!"
+                + "(?!"
+                + NAME_PART_CLASS
+                + ")(?!"
                 + FEEL_WHITESPACE_CLASS
                 + "*[(:])");
     Matcher matcher = reference.matcher(expression);
