@@ -14,11 +14,11 @@ to listener task headers, and dynamic DMN decision version-tag expressions to FE
 
 The Diagram Converter is available online at [https://diagram-converter.camunda.io/](https://diagram-converter.camunda.io/), hosted by Camunda. Your diagrams are transiently processed - we don't store any of your data.
 
-The results view provides searchable, sortable tables for batch files and per-file findings, with severity filters and clear action categories in per-file severity cells.
+The results view provides searchable, sortable tables for batch files and per-file findings, with severity filters and clear action categories in per-file severity cells. Findings that are unavailable in the selected target but supported in a later release include a planned target version.
 
 ## Excel analysis reports
 
-Downloaded XLSX reports and CLI exports keep the current findings on the `AnalysisResults` tab. The `AnalysisSummary` and `PivotTable` tabs use pivot tables and charts; in Excel Protected View, they may appear blank because Excel cannot refresh them. Select **Enable Editing** to display the current summaries, or inspect `AnalysisResults` while the workbook remains read-only.
+Analyzer results and CSV, JSON, XLSX, and CLI exports include `plannedTargetVersion` when a finding has a known later supported release. This value comes from the same feature availability metadata used during analysis. The XLSX report keeps the current findings on the `AnalysisResults` tab. Its `AnalysisSummary` and `PivotTable` tabs use pivot tables and charts; in Excel Protected View, they may appear blank because Excel cannot refresh them. Select **Enable Editing** to display the current summaries, or inspect `AnalysisResults` while the workbook remains read-only.
 
 ## Documentation
 

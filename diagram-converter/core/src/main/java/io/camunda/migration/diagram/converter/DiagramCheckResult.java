@@ -341,6 +341,7 @@ public class DiagramCheckResult {
     private String message;
     private String link;
     private String id;
+    private String plannedTargetVersion;
 
     public Severity getSeverity() {
       return severity;
@@ -374,6 +375,14 @@ public class DiagramCheckResult {
       this.id = id;
     }
 
+    public String getPlannedTargetVersion() {
+      return plannedTargetVersion;
+    }
+
+    public void setPlannedTargetVersion(String plannedTargetVersion) {
+      this.plannedTargetVersion = plannedTargetVersion;
+    }
+
     @Override
     public String toString() {
       return "ElementCheckMessage{"
@@ -387,6 +396,9 @@ public class DiagramCheckResult {
           + '\''
           + ", id='"
           + id
+          + '\''
+          + ", plannedTargetVersion='"
+          + plannedTargetVersion
           + '\''
           + '}';
     }

@@ -17,4 +17,8 @@ public interface Message {
   String getLink();
 
   String getId();
+
+  default String getPlannedTargetVersion() {
+    return null;
+  }
 }

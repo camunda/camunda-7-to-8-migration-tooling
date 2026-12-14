@@ -100,6 +100,29 @@ class ExcelWriterTest {
     }
   }
 
+  @Test
+  void reportIncludesPlannedTargetVersion() throws Exception {
+    DiagramConverterResultDTO result =
+        new DiagramConverterResultDTO(
+            "future.bpmn",
+            "Gateway",
+            "gateway",
+            "inclusiveGateway",
+            "WARNING",
+            "element-available-in-future-version",
+            "It is available in version '8.11.0'.",
+            "8.11.0",
+            "https://example.com");
+
+    try (XSSFWorkbook workbook =
+        new XSSFWorkbook(new ByteArrayInputStream(generateReport(List.of(result))))) {
+      XSSFSheet sheet = workbook.getSheet("AnalysisResults");
+      assertThat(sheet.getRow(0).getCell(8).getStringCellValue())
+          .isEqualTo("plannedTargetVersion");
+      assertThat(sheet.getRow(1).getCell(8).getStringCellValue()).isEqualTo("8.11.0");
+    }
+  }
+
   private static byte[] generateReport(List<DiagramConverterResultDTO> results) {
     ByteArrayOutputStream output = new ByteArrayOutputStream();
     new ExcelWriter().writeResultsToExcel(results, output);

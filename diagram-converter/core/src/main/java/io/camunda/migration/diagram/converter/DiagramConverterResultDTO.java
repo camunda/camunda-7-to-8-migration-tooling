@@ -15,6 +15,7 @@ public class DiagramConverterResultDTO {
   private String severity;
   private String messageId;
   private String message;
+  private String plannedTargetVersion;
   private String link;
 
   // Constructor
@@ -26,6 +27,7 @@ public class DiagramConverterResultDTO {
       String severity,
       String messageId,
       String message,
+      String plannedTargetVersion,
       String link) {
     this.filename = filename;
     this.elementName = elementName;
@@ -34,7 +36,29 @@ public class DiagramConverterResultDTO {
     this.severity = severity;
     this.messageId = messageId;
     this.message = message;
+    this.plannedTargetVersion = plannedTargetVersion;
     this.link = link;
+  }
+
+  public DiagramConverterResultDTO(
+      String filename,
+      String elementName,
+      String elementId,
+      String elementType,
+      String severity,
+      String messageId,
+      String message,
+      String link) {
+    this(
+        filename,
+        elementName,
+        elementId,
+        elementType,
+        severity,
+        messageId,
+        message,
+        null,
+        link);
   }
 
   // Getters
@@ -64,6 +88,10 @@ public class DiagramConverterResultDTO {
 
   public String getMessage() {
     return message;
+  }
+
+  public String getPlannedTargetVersion() {
+    return plannedTargetVersion;
   }
 
   public String getLink() {
