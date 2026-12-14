@@ -2365,7 +2365,10 @@ describe("linking a finding row to its diagram element", () => {
       .mockImplementation(() => linkBounds.shift());
 
     act(() => viewer.eventBus.fireViewboxChanged());
-    expect(detailsLink.style.transform).toBe("translate(-40px)");
+    // jsdom 30 keeps the zero Y offset when serializing the transform
+    expect(detailsLink.style.transform).toMatch(
+      /^translate\(-40px(?:, 0px)?\)$/
+    );
 
     act(() => viewer.eventBus.fireViewboxChanged());
     expect(detailsLink.style.transform).toBe("translate(20px, -10px)");
