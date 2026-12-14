@@ -14,6 +14,7 @@ Please see the official documentation for more details: [Camunda 7 to 8 Migratio
 - [Supported Camunda 8 Versions](#supported-camunda-8-versions)
 - [Prerequisites](#prerequisites)
 - [Installation & Setup](#installation--setup)
+- [Auto-deployment of Camunda 8 Resources](#auto-deployment-of-camunda-8-resources)
 - [Development](#development)
 - [Contributing](#contributing)
 - [License](#license)
@@ -26,6 +27,41 @@ Please see the official documentation for more details: [Camunda 7 to 8 Migratio
 - **Skip and retry capabilities**: Handle problematic instances gracefully with retry options
 - **Detailed logging and reporting**: Comprehensive logging for monitoring migration progress
 - **Database flexibility**: Support for multiple database vendors (H2, PostgreSQL, Oracle, MySQL, MariaDB, SQL Server)
+
+### Converting XML Variables to JSON
+
+By default, XML Object variables (`application/xml`) and Spin XML variables are migrated as strings.
+To migrate them as JSON objects instead, so they can be accessed with FEEL in Camunda 8, register the
+opt-in `XmlToJsonVariableTransformer` in your `application.yml`:
+
+```yaml
+camunda:
+  migrator:
+    interceptors:
+      - class-name: io.camunda.migration.data.impl.interceptor.XmlToJsonVariableTransformer
+        properties:                  # optional, defaults shown
+          include-root-element: true
+          attribute-prefix: "@"
+          text-key: "#text"
+```
+
+The transformer applies to runtime and history migration and uses these conversion rules:
+
+- Element local names become keys; namespace prefixes and declarations are dropped.
+- Attributes become keys with the `attribute-prefix`.
+- Repeated sibling elements become an array.
+- Elements without attributes and child elements become their trimmed text.
+- Text of elements with attributes or child elements is stored under `text-key`.
+- All values are strings because XML carries no type information.
+- With `include-root-element: false`, the content of the root element becomes the variable value.
+- If distinct XML values map to the same JSON key (for example, namespaced attributes with the same local name), conversion is rejected rather than losing data.
+
+For example, `<customer name="Jonny"><phone>111</phone><phone>222</phone></customer>` is migrated as
+`{"customer": {"@name": "Jonny", "phone": ["111", "222"]}}`.
+
+Malformed XML, XML with a DOCTYPE declaration, and XML whose values collide under the configured key
+mapping are not converted. Runtime migration skips the process instance, and history migration skips the
+affected variable or decision instance.
 
 ## Supported Camunda 8 Versions
 
@@ -72,6 +108,29 @@ cd assembly/target
 # On Windows
 start.bat --help
 ```
+
+## Auto-deployment of Camunda 8 Resources
+
+The Data Migrator can deploy your migrated Camunda 8 resources (for example BPMN, DMN, and form files) before it starts migrating data. In the distribution, place the files into the `configuration/resources` folder. The start scripts pass this folder to the migrator through the `camunda.migrator.c8.deployment-dir` property.
+
+How it works:
+
+- The deployment runs on every start of the Data Migrator, before any migration mode (`--runtime`, `--history`, `--identity`) and before listing or retrying skipped entities.
+- The folder is scanned recursively, so files in subfolders are deployed as well.
+- All files are sent to Camunda 8 in a single deployment. If Camunda 8 rejects any file (for example an invalid model or an unsupported file type), the whole deployment fails and the Data Migrator stops without migrating data. Only put deployable Camunda 8 resources into the folder.
+- Camunda 8 does not create a new version for a resource whose content is unchanged, so restarting the migrator with the same files does not create duplicate versions.
+- If the folder is empty, nothing is deployed. To skip the auto-deployment, leave the folder empty and deploy your resources manually.
+
+Limitations:
+
+- **Hidden files are ignored.** Files that the operating system reports as hidden are not deployed: on Linux and macOS, files whose names start with a dot (for example `.process.bpmn`); on Windows, files with the hidden attribute. Only the file itself is checked, so regular files inside a hidden folder are still deployed.
+- **No multi-tenancy support.** Resources are deployed without an explicit tenant ID, so they end up in the Camunda client's default tenant (`<default>` unless configured otherwise). If you use multi-tenancy, deploy your resources manually to the target tenants (for example with Camunda Modeler or the Orchestration Cluster REST API) and leave the folder empty.
+- **The folder must exist.** If `camunda.migrator.c8.deployment-dir` points to a folder that does not exist, the Data Migrator fails on start-up. The distribution ships with an empty `configuration/resources` folder; do not delete it.
+- Runtime migration requires each migrated model to contain the `migrator` execution listener on its blank start event. Auto-deployment does not add it. Convert your models with the [Diagram Converter](../diagram-converter/) with the data migration execution listener enabled before placing them in the folder: this option is disabled by default (CLI flag `--add-data-migration-execution-listener`, property `flag.add-data-migration-execution-listener=true`, or `addDataMigrationExecutionListener` in the webapp API).
+
+When you run the Data Migrator application outside the distribution (for example from source), set `camunda.migrator.c8.deployment-dir` to enable the auto-deployment. If the property is not set or is blank, nothing is deployed.
+
+The auto-deployment is triggered only by the Data Migrator application's entry point (`MigratorApp`), which is what the distribution's start scripts launch. If you embed the Data Migrator as a library in your own Spring Boot application, setting `camunda.migrator.c8.deployment-dir` alone does not deploy anything: deploy your resources to Camunda 8 yourself (for example with Camunda Modeler, the Camunda Java client, or the Orchestration Cluster REST API) before starting a migration.
 
 ## Development
 

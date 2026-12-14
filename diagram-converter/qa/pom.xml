@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.camunda</groupId>
+    <artifactId>camunda-7-to-8-diagram-converter-parent</artifactId>
+    <version>8.11.0-SNAPSHOT</version>
+    <relativePath>../</relativePath>
+  </parent>
+
+  <artifactId>camunda-7-to-8-diagram-converter-qa</artifactId>
+  <name>Camunda 7 to 8 Migration Tooling - Diagram - QA Integration Tests</name>
+  <description>Integration tests that run the packaged CLI JAR against a real Camunda 7 engine and deploy
+    converted models to a real Camunda 8 engine, both started with Testcontainers. The main sources are a
+    minimal Camunda 7 engine application that is started inside a container. Not published.</description>
+
+  <properties>
+    <encoding>UTF-8</encoding>
+    <project.build.sourceEncoding>${encoding}</project.build.sourceEncoding>
+    <project.build.resourceEncoding>${encoding}</project.build.resourceEncoding>
+    <version.testcontainers>2.0.5</version.testcontainers>
+    <!-- Camunda 8 version the converted models are deployed to; keep in line with the converter's default target version -->
+    <camunda8.docker.image>camunda/camunda:${version.camunda-8.previous}</camunda8.docker.image>
+    <java.docker.image>eclipse-temurin:21-jre-alpine</java.docker.image>
+  </properties>
+
+  <dependencies>
+    <!-- Camunda 7 engine application started inside a container by the integration tests -->
+    <dependency>
+      <groupId>org.camunda.bpm.springboot</groupId>
+      <artifactId>camunda-bpm-spring-boot-starter-4-rest</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+
+    <!-- Only orders the reactor and resolves the packaged CLI JAR (see dependency:properties below).
+         It is kept off the test classpath because the tests invoke it via 'java -jar'. -->
+    <dependency>
+      <groupId>io.camunda</groupId>
+      <artifactId>camunda-7-to-8-diagram-converter-cli</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <version>${version.testcontainers}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-junit-jupiter</artifactId>
+      <version>${version.testcontainers}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>repackage-camunda7-engine</id>
+            <goals>
+              <goal>repackage</goal>
+            </goals>
+            <configuration>
+              <classifier>camunda7-engine</classifier>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>resolve-cli-jar-path</id>
+            <goals>
+              <goal>properties</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <redirectTestOutputToFile>true</redirectTestOutputToFile>
+          <classpathDependencyExcludes>
+            <classpathDependencyExclude>io.camunda:camunda-7-to-8-diagram-converter-cli</classpathDependencyExclude>
+          </classpathDependencyExcludes>
+          <systemPropertyVariables>
+            <cli.jar>${io.camunda:camunda-7-to-8-diagram-converter-cli:jar}</cli.jar>
+            <cli.version>${project.version}</cli.version>
+            <camunda7.engine.jar>${project.build.directory}/${project.build.finalName}-camunda7-engine.jar</camunda7.engine.jar>
+            <camunda8.docker.image>${camunda8.docker.image}</camunda8.docker.image>
+            <java.docker.image>${java.docker.image}</java.docker.image>
+          </systemPropertyVariables>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-deploy-plugin</artifactId>
+        <configuration>
+          <skip>true</skip>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
