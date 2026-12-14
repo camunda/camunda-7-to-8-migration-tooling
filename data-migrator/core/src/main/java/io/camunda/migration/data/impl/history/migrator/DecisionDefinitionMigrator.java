@@ -15,7 +15,7 @@ import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTOR
 import io.camunda.db.rdbms.write.domain.DecisionDefinitionDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
-import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.logging.HistoryMigratorLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.search.entities.DecisionRequirementsEntity;
@@ -75,14 +75,18 @@ public class DecisionDefinitionMigrator extends HistoryEntityMigrator<DecisionDe
       var creationTime = c7Client.getDefinitionDeploymentTime(c7DecisionDefinition.getDeploymentId());
 
       var builder = new DecisionDefinitionDbModelBuilder();
+      var skipReasons = new SkipReasons();
 
       String drdId = c7DecisionDefinition.getDecisionRequirementsDefinitionId();
       if (drdId != null) {
         Long decisionRequirementsKey = dbClient.findC8KeyByC7IdAndType(drdId, HISTORY_DECISION_REQUIREMENT);
         if (decisionRequirementsKey != null) {
           builder.decisionRequirementsKey(decisionRequirementsKey);
-          DecisionRequirementsEntity c8Drd = c8Client.findDecisionRequirementsOrThrow(decisionRequirementsKey);
-          builder.decisionRequirementsName(c8Drd.name()).decisionRequirementsVersion(c8Drd.version());
+          DecisionRequirementsEntity c8Drd = findC8EntityOrAddSkipReason(
+              () -> c8Client.findDecisionRequirementsOrThrow(decisionRequirementsKey), skipReasons);
+          if (c8Drd != null) {
+            builder.decisionRequirementsName(c8Drd.name()).decisionRequirementsVersion(c8Drd.version());
+          }
         }
       } else {
         // For single c7 decisions (no DRD), generate a C8 DecisionRequirementsDefinition to store the DMN XML
@@ -97,11 +101,13 @@ public class DecisionDefinitionMigrator extends HistoryEntityMigrator<DecisionDe
             .decisionRequirementsVersion(c7DecisionDefinition.getVersion());
       }
 
-      DecisionDefinitionDbModel dbModel = convert(C7Entity.of(c7DecisionDefinition, creationTime), builder);
+      var c7Entity = C7Entity.of(c7DecisionDefinition, creationTime);
+      DecisionDefinitionDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (dbModel.decisionRequirementsKey() == null || dbModel.decisionRequirementsId() == null) {
-        throw new EntitySkippedException(c7DecisionDefinition, creationTime, SKIP_REASON_MISSING_DECISION_REQUIREMENTS);
-      }
+      skipReasons.addIf(dbModel.decisionRequirementsKey() == null || dbModel.decisionRequirementsId() == null,
+          SKIP_REASON_MISSING_DECISION_REQUIREMENTS);
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertDecisionDefinition(dbModel);
 

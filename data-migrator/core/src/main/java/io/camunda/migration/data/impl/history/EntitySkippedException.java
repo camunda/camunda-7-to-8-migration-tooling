@@ -7,7 +7,9 @@
  */
 package io.camunda.migration.data.impl.history;
 
+import io.camunda.migration.data.impl.util.SkipReasons;
 import java.util.Date;
+import java.util.List;
 import org.camunda.bpm.engine.history.HistoricActivityInstance;
 import org.camunda.bpm.engine.history.HistoricDecisionInstance;
 import org.camunda.bpm.engine.history.HistoricExternalTaskLog;
@@ -22,11 +24,15 @@ import org.camunda.bpm.engine.repository.DecisionDefinition;
 public class EntitySkippedException extends RuntimeException {
 
   protected C7Entity<?> c7Entity;
-  protected String message;
+  protected List<String> skipReasons;
 
   public EntitySkippedException(C7Entity<?> c7Entity, String message) {
+    this(c7Entity, new SkipReasons().add(message));
+  }
+
+  public EntitySkippedException(C7Entity<?> c7Entity, SkipReasons skipReasons) {
     this.c7Entity = c7Entity;
-    this.message = message;
+    this.skipReasons = skipReasons.getAll();
   }
 
   public EntitySkippedException(UserOperationLogEntry userOperationLogEntry, String message) {
@@ -69,9 +75,16 @@ public class EntitySkippedException extends RuntimeException {
     this(C7Entity.of(c7Variable), message);
   }
 
+  /**
+   * @return all skip reasons joined with {@link SkipReasons#DELIMITER}
+   */
   @Override
   public String getMessage() {
-    return message;
+    return SkipReasons.join(skipReasons);
+  }
+
+  public List<String> getSkipReasons() {
+    return skipReasons;
   }
 
   public C7Entity<?> getC7Entity() {

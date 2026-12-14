@@ -14,13 +14,13 @@ import org.camunda.bpm.engine.history.HistoricActivityInstance;
 
 /**
  * Test interceptor that clears a single, configurable required field on the flow node builder after
- * the built-in {@code FlowNodeTransformer} has populated it. Used to verify that the migrator skips
- * flow nodes whose required fields are nulled by a custom interceptor.
+ * the built-in {@code FlowNodeTransformer} has populated it, and can fail after modifying the model.
  */
 public class RequiredFieldNullingInterceptor
     implements EntityInterceptor<HistoricActivityInstance, FlowNodeInstanceDbModelBuilder> {
 
   protected String fieldToNull;
+  protected boolean failAfterNull;
 
   @Override
   public Set<Class<?>> getTypes() {
@@ -41,9 +41,16 @@ public class RequiredFieldNullingInterceptor
       case "tenantId" -> builder.tenantId(null);
       default -> throw new IllegalArgumentException("Unknown field: " + fieldToNull);
     }
+    if (failAfterNull) {
+      throw new IllegalStateException("Configured interceptor failure");
+    }
   }
 
   public void setFieldToNull(String fieldToNull) {
     this.fieldToNull = fieldToNull;
+  }
+
+  public void setFailAfterNull(boolean failAfterNull) {
+    this.failAfterNull = failAfterNull;
   }
 }
