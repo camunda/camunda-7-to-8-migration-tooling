@@ -108,6 +108,10 @@ public class MessageFactory {
     return INSTANCE.staticMessage("out-all-hint");
   }
 
+  public static Message outAllMappingConflict() {
+    return INSTANCE.staticMessage("out-all-mapping-conflict");
+  }
+
   public static Message inOutBusinessKeyNotSupported(String elementLocalName) {
     return INSTANCE.composeMessage(
         "in-out-business-key-not-supported",

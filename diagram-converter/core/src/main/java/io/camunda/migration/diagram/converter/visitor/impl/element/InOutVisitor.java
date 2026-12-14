@@ -99,6 +99,10 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
           return MessageFactory.inAllHint();
         }
       } else if (isOut(context.getElement())) {
+        if (isOnBpmnElement(context, BPMN, "callActivity")
+            && hasDedicatedOutputMapping(context.getElement())) {
+          return MessageFactory.outAllMappingConflict();
+        }
         context.addConversion(
             CallActivityConvertible.class,
             conversion -> conversion.getZeebeCalledElement().setPropagateAllChildVariables(true));
@@ -148,6 +152,20 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
 
   private boolean isAll(DomElement element) {
     return "all".equals(element.getAttribute("variables"));
+  }
+
+  private boolean hasDedicatedOutputMapping(DomElement allMapping) {
+    DomElement parent = allMapping.getParentElement();
+    return parent != null
+        && parent.getChildElements().stream()
+            .anyMatch(
+                element ->
+                    CAMUNDA.equals(element.getNamespaceURI())
+                        && isOut(element)
+                        && !isAll(element)
+                        && element.getAttribute("target") != null
+                        && (element.getAttribute("source") != null
+                            || element.getAttribute("sourceExpression") != null));
   }
 
   private boolean isBusinessKey(DomElement element) {
