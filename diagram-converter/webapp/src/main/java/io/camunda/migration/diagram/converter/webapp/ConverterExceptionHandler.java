@@ -31,7 +31,9 @@ public class ConverterExceptionHandler {
   @ExceptionHandler(DiagramAlreadyConvertedException.class)
   public ResponseEntity<String> handleDiagramAlreadyConverted(DiagramAlreadyConvertedException ex) {
     LOG.warn("Rejecting diagram that is already a Camunda 8 model: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(ex.getMessage());
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(ex.getMessage());
   }
 
   @ExceptionHandler(MultipartException.class)

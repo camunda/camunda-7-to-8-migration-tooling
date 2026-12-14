@@ -7,7 +7,7 @@
  */
 package io.camunda.migration.diagram.converter.exception;
 
-public class DiagramAlreadyConvertedException extends DiagramConverterException {
+public class DiagramAlreadyConvertedException extends RuntimeException {
 
   public DiagramAlreadyConvertedException(String executionPlatformVersion) {
     super(
