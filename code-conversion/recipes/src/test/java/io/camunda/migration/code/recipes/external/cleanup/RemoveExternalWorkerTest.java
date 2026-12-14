@@ -98,4 +98,141 @@ class Helper {
 """));
   }
 
+  @Test
+  void customSubinterfaceKeepsRequiredCallback() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+
+public interface PaymentHandler extends ExternalTaskHandler {
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import io.camunda.client.annotation.JobWorker;
+import io.camunda.client.api.response.ActivatedJob;
+import org.camunda.bpm.client.spring.annotation.ExternalTaskSubscription;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Component
+@ExternalTaskSubscription("retrievePaymentAdapter")
+public class RetrievePaymentAdapter implements PaymentHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
+    public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+        Map<String, Object> resultMap = new HashMap<>();
+        return resultMap;
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import io.camunda.client.annotation.JobWorker;
+import io.camunda.client.api.response.ActivatedJob;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Component
+public class RetrievePaymentAdapter implements PaymentHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
+    public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+        Map<String, Object> resultMap = new HashMap<>();
+        return resultMap;
+    }
+}
+"""));
+  }
+
+  @Test
+  void unrelatedExecuteOverloadsArePreserved() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import io.camunda.client.annotation.JobWorker;
+import io.camunda.client.api.response.ActivatedJob;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+import java.util.HashMap;
+import java.util.Map;
+
+public class RetrievePaymentAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    public String execute(String paymentId) {
+        return paymentId;
+    }
+
+    public void execute(ExternalTask externalTask, String reason) {
+    }
+
+    @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
+    public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+        Map<String, Object> resultMap = new HashMap<>();
+        return resultMap;
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import io.camunda.client.annotation.JobWorker;
+import io.camunda.client.api.response.ActivatedJob;
+import org.camunda.bpm.client.task.ExternalTask;
+
+import java.util.HashMap;
+import java.util.Map;
+
+public class RetrievePaymentAdapter {
+
+    public String execute(String paymentId) {
+        return paymentId;
+    }
+
+    public void execute(ExternalTask externalTask, String reason) {
+    }
+
+    @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
+    public Map<String, Object> executeJob(ActivatedJob job) throws Exception {
+        Map<String, Object> resultMap = new HashMap<>();
+        return resultMap;
+    }
+}
+"""));
+  }
 }

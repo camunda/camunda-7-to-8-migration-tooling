@@ -58,7 +58,7 @@ public class CleanupExternalWorkerRecipe extends Recipe {
             }
 
             if (!RecipeUtils.isAssignableTo(
-                classDecl.getType(), "org.camunda.bpm.client.task.ExternalTaskHandler")) {
+                classDecl.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER)) {
               return classDecl;
             }
 
@@ -68,21 +68,39 @@ public class CleanupExternalWorkerRecipe extends Recipe {
                     .filter(
                         id ->
                             !TypeUtils.isOfClassType(
-                                id.getType(), "org.camunda.bpm.client.task.ExternalTaskHandler"))
+                                id.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER))
                     .collect(Collectors.toList());
 
+            // Custom subinterfaces are left untouched, so their callback contract must be kept
+            boolean callbackStillRequired =
+                updatedImplements.stream()
+                    .anyMatch(
+                        id ->
+                            RecipeUtils.isAssignableTo(
+                                id.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER));
+
             List<Statement> filteredStatements =
-                classDecl.getBody().getStatements().stream()
-                    .filter(
-                        (statement ->
-                            !(statement instanceof J.MethodDeclaration methDecl
-                                && methDecl.getSimpleName().equals("execute"))))
-                    .toList();
+                callbackStillRequired
+                    ? classDecl.getBody().getStatements()
+                    : classDecl.getBody().getStatements().stream()
+                        .filter(
+                            statement ->
+                                !(statement instanceof J.MethodDeclaration methDecl
+                                    && ExternalTaskCallbacks.isCallback(methDecl)))
+                        .toList();
 
             List<J.Annotation> filteredAnnotations =
                 classDecl.getLeadingAnnotations().stream()
                     .filter((annotation -> !(subscription.matches(annotation))))
                     .toList();
+
+            int implementsCount =
+                classDecl.getImplements() == null ? 0 : classDecl.getImplements().size();
+            if (updatedImplements.size() == implementsCount
+                && filteredStatements.size() == classDecl.getBody().getStatements().size()
+                && filteredAnnotations.size() == classDecl.getLeadingAnnotations().size()) {
+              return classDecl;
+            }
 
             maybeRemoveImport("org.camunda.bpm.client.task.ExternalTask");
             maybeRemoveImport("org.camunda.bpm.client.task.ExternalTaskService");
