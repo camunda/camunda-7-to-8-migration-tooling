@@ -946,6 +946,25 @@ categories:
         expectedMessages: |
           <conversion:message severity="TASK">Job type for delegate of type 'delegateExpression' bound to '${myDelegate}' was intentionally left blank.</conversion:message>
           <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
+      - name: Service Task with connector
+        givenBpmn: |
+          <bpmn:serviceTask id="serviceTask" name="Service Task">
+            <bpmn:extensionElements>
+              <camunda:connector>
+                <camunda:connectorId>http-connector</camunda:connectorId>
+              </camunda:connector>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="serviceTask" implementation="##WebService" isForCompensation="false" name="Service Task" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskDefinition type="http-connector"/>
+            </extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Element 'connectorId' was transformed. Connector id is transformed to Zeebe job type.</conversion:message>
+          <conversion:message severity="INFO">Connectors will be defined as jobs in Zeebe.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
   - category: script task
     cases:
       - name: Convert Groovy inline script

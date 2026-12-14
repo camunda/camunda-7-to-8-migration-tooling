@@ -33,13 +33,22 @@ public class ServiceTaskVisitor extends AbstractActivityVisitor {
     DomElement element = context.getElement();
     if (hasCamundaAttribute(element, "class")
         || hasCamundaAttribute(element, "delegateExpression")
-        || hasCamundaAttribute(element, "expression")) {
+        || hasCamundaAttribute(element, "expression")
+        || hasCamundaConnector(element)) {
       context.addMessage(MessageFactory.synchronousServiceTask());
     }
   }
 
   private boolean hasCamundaAttribute(DomElement element, String attributeName) {
     return element.hasAttribute(NamespaceUri.CAMUNDA, attributeName);
+  }
+
+  private boolean hasCamundaConnector(DomElement element) {
+    return element.getChildElementsByNameNs(NamespaceUri.BPMN, "extensionElements").stream()
+        .anyMatch(extensionElements ->
+            !extensionElements
+                .getChildElementsByNameNs(NamespaceUri.CAMUNDA, "connector")
+                .isEmpty());
   }
 
   @Override
