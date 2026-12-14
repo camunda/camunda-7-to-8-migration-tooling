@@ -66,6 +66,15 @@ camunda:
     ## Note: This property must be set to 'true' when using the Cockpit plugin.
     ## Find more information about the Cockpit plugin here: https://docs.camunda.io/docs/next/guides/migrating-from-camunda-7/data-migrator/cockpit-plugin/
     #save-skip-reason: false
+    #
+    ## Controls how process instances with an active joining parallel gateway are migrated (default: SKIP).
+    ## A joining parallel gateway is active in C7 when some, but not all, incoming branches have reached it.
+    ## C8 can't recreate such a waiting token: activating the gateway would continue the flow too early.
+    ## - SKIP: skip such process instances.
+    ## - MIGRATE_WITHOUT_GATEWAY: migrate all other active elements but don't activate the gateway. Once the remaining
+    ##   branches reach the gateway, the C8 process instance waits there and must be resolved manually,
+    ##   e.g., via process instance modification in Operate.
+    #active-joining-parallel-gateway-strategy: SKIP
 
     ## History migration configuration
     history:

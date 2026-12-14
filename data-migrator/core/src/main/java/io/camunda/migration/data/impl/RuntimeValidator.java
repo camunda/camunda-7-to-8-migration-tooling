@@ -10,6 +10,7 @@ package io.camunda.migration.data.impl;
 import static io.camunda.migration.data.constants.MigratorConstants.LEGACY_ID_VAR_NAME;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ACTIVE_JOINING_PARALLEL_GATEWAY_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_C8_TENANT_DEPLOYMENT_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.TENANT_ID_ERROR;
 import static io.camunda.migration.data.impl.util.C7Utils.MULTI_INSTANCE_BODY_SUFFIX;
 import static io.camunda.migration.data.impl.util.C7Utils.PARALLEL_GATEWAY_ACTIVITY_TYPE;
@@ -36,6 +37,7 @@ import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersIm
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -227,11 +229,35 @@ public class RuntimeValidator {
       Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
 
+      validateActiveJoiningParallelGateways(activityInstanceMap.values(), processInstanceId);
+
       for (FlowNode flowNode : activityInstanceMap.values()) {
+        if (isNotActivatedInC8(flowNode)) {
+          continue;
+        }
         validateC7FlowNodes(c7DefinitionId, c7ProcessInstanceId, flowNode.activityId());
         validateC8FlowNodes(c8XmlString, flowNode.activityId());
       }
     }, c7ProcessInstanceId);
+  }
+
+  /**
+   * Returns whether the flow node is an active joining parallel gateway that is not activated in C8 because of the
+   * configured {@link io.camunda.migration.data.config.property.JoiningParallelGatewayStrategy}.
+   */
+  public boolean isNotActivatedInC8(FlowNode flowNode) {
+    return flowNode.isJoiningParallelGateway() && properties.isMigrateWithoutJoiningParallelGateway();
+  }
+
+  /**
+   * Ensures that a process instance is not migrated when its active joining parallel gateways would be its only
+   * activated flow nodes in C8, since such a process instance would be completed right after its creation.
+   */
+  protected void validateActiveJoiningParallelGateways(Collection<FlowNode> flowNodes, String processInstanceId) {
+    if (!flowNodes.isEmpty() && flowNodes.stream().allMatch(this::isNotActivatedInC8)) {
+      List<String> gatewayIds = flowNodes.stream().map(FlowNode::activityId).distinct().sorted().toList();
+      throw new IllegalStateException(String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, gatewayIds, processInstanceId));
+    }
   }
 
   protected void validateMultiTenancy(String tenantId) {

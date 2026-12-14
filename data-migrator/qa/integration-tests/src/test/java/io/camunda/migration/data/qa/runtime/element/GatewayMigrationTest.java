@@ -8,8 +8,12 @@
 package io.camunda.migration.data.qa.runtime.element;
 
 import static io.camunda.migration.data.constants.MigratorConstants.LEGACY_ID_VAR_NAME;
+import static io.camunda.migration.data.config.property.JoiningParallelGatewayStrategy.MIGRATE_WITHOUT_GATEWAY;
+import static io.camunda.migration.data.config.property.JoiningParallelGatewayStrategy.SKIP;
+import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY;
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ACTIVE_JOINING_PARALLEL_GATEWAY_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR;
 import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static io.camunda.process.test.api.CamundaAssert.assertThat;
 import static io.camunda.process.test.api.assertions.ElementSelectors.byId;
@@ -18,13 +22,13 @@ import static io.camunda.process.test.api.assertions.ProcessInstanceSelectors.by
 import io.camunda.migration.data.RuntimeMigrator;
 import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.qa.runtime.RuntimeMigrationAbstractTest;
+import io.camunda.process.test.api.CamundaProcessTestContext;
 import io.github.netmikey.logunit.api.LogCapturer;
 import java.util.Map;
 import org.camunda.bpm.engine.RuntimeService;
 import org.camunda.bpm.engine.runtime.ProcessInstance;
 import org.camunda.bpm.engine.variable.Variables;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,9 +47,13 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
   @Autowired
   protected MigratorProperties migratorProperties;
 
+  @Autowired
+  protected CamundaProcessTestContext processTestContext;
+
   @AfterEach
   void cleanUp() {
     migratorProperties.setSaveSkipReason(Boolean.FALSE);
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(SKIP);
   }
 
   @Test
@@ -75,19 +83,104 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
   }
   
   @Test
-  @Disabled("https://github.com/camunda/camunda-7-to-8-migration-tooling/issues/321")
-  public void shouldSkipActiveParallelGatewayActivityInstance() {
+  public void shouldSkipProcessInstanceWithActiveJoiningParallelGatewayByDefault() {
     // given
-    migratorProperties.setSaveSkipReason(true);
     deployer.deployProcessInC7AndC8("parallelGateway.bpmn");
-
     ProcessInstance instance = runtimeService.startProcessInstanceByKey("ParallelGatewayProcess");
 
     // when
     runtimeMigrator.start();
 
     // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ACTIVE_JOINING_PARALLEL_GATEWAY_ERROR, "mergingGatewayActivity", instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  @Test
+  public void shouldMigrateProcessInstanceWithActiveJoiningParallelGatewayWithoutActivatingGateway() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployer.deployProcessInC7AndC8("parallelGateway.bpmn");
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("ParallelGatewayProcess");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    assertThat(byProcessId("ParallelGatewayProcess")).isActive()
+        .hasActiveElements(byId("usertaskActivity"))
+        .hasNotActivatedElements(byId("mergingGatewayActivity"), byId("Event_1nwat0j"))
+        .hasVariables(Map.of(LEGACY_ID_VAR_NAME, instance.getProcessInstanceId()));
     logs.assertDoesNotContain(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
         formatMessage(ACTIVE_JOINING_PARALLEL_GATEWAY_ERROR, "mergingGatewayActivity", instance.getId())));
+    Long c8ProcessInstanceKey = camundaClient.newProcessInstanceSearchRequest()
+        .filter(filter -> filter.processDefinitionId("ParallelGatewayProcess"))
+        .execute()
+        .items()
+        .getFirst()
+        .getProcessInstanceKey();
+    logs.assertContains(formatMessage(NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY, "mergingGatewayActivity",
+        c8ProcessInstanceKey, instance.getId()));
+
+    // when the remaining branch reaches the gateway
+    processTestContext.completeUserTask("usertaskActivity");
+
+    // then the gateway keeps waiting for the branch that already arrived in C7
+    assertThat(byProcessId("ParallelGatewayProcess")).isActive()
+        .hasCompletedElements(byId("usertaskActivity"))
+        .hasNotActivatedElements(byId("mergingGatewayActivity"), byId("Event_1nwat0j"));
+  }
+
+  @Test
+  public void shouldSkipProcessInstanceWithOnlyActiveJoiningParallelGateway() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployOnlyJoiningGatewayRemainsActiveModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("onlyJoiningGatewayProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  protected void deployOnlyJoiningGatewayRemainsActiveModels() {
+    String process = "onlyJoiningGatewayProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .manualTask("task")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .exclusiveGateway("decide")
+        .condition("toBranchEnd", "${true}")
+        .endEvent("branchEnd")
+        .moveToNode("decide")
+        .condition("toJoin", "${false}")
+        .connectTo("join")
+        .done();
+
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .manualTask("task")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .exclusiveGateway("decide")
+        .defaultFlow()
+        .connectTo("join")
+        .moveToNode("decide")
+        .conditionExpression("true")
+        .endEvent("branchEnd")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
   }
 }
