@@ -1338,11 +1338,20 @@ describe("output filenames", () => {
       .mockImplementation(function () {
         downloadedFilenames.push(this.download);
       });
+    // jsdom 31.3+ cannot read Blobs created in Vitest's realm (vitest-dev/vitest#12288).
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
 
-    fireEvent.click(downloadButton);
+    try {
+      fireEvent.click(downloadButton);
 
-    expect(downloadedFilenames).toEqual(["original model.bpmn"]);
-    anchorClick.mockRestore();
+      expect(downloadedFilenames).toEqual(["original model.bpmn"]);
+    } finally {
+      anchorClick.mockRestore();
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    }
   });
 
   it("sends the selected filename option to individual and ZIP conversions", async () => {
