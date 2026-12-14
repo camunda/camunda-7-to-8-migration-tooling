@@ -7,11 +7,14 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl.attribute;
 
-import io.camunda.migration.diagram.converter.visitor.AbstractCurrentlyNotSupportedAttributeVisitor;
-
-public class ErrorMessageVariableVisitor extends AbstractCurrentlyNotSupportedAttributeVisitor {
+public class ErrorMessageVariableVisitor extends AbstractErrorVariableVisitor {
   @Override
   public String attributeLocalName() {
     return "errorMessageVariable";
+  }
+
+  @Override
+  protected String sourceVariableName() {
+    return "errorMessage";
   }
 }

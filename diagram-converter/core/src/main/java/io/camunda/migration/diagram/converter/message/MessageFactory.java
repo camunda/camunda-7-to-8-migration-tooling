@@ -268,6 +268,20 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message errorVariable(
+      String attributeLocalName,
+      String elementLocalName,
+      String targetVariable,
+      String sourceVariable) {
+    return INSTANCE.composeMessage(
+        "error-variable",
+        ContextBuilder.builder()
+            .context(supportedAttributePrefix(attributeLocalName, elementLocalName))
+            .entry("targetVariable", targetVariable)
+            .entry("sourceVariable", sourceVariable)
+            .build());
+  }
+
   public static Message elementVariable(String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(
         "element-variable",
