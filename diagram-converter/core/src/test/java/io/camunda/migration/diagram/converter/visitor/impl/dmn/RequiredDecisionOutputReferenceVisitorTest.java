@@ -960,6 +960,50 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
   }
 
+  @Test
+  void shouldKeepTaskWhenFilterPredicateUsesCompactUnaryTestPlaceholder() {
+    String expression = "count(contextItems[?in limit..10]) > 0";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top" typeRef="boolean"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <decisionTable id="table" hitPolicy="FIRST">
+                <input id="in"><inputExpression id="inExpr" typeRef="integer"><text>0</text></inputExpression></input>
+                <output id="out" name="top" typeRef="boolean"/>
+                <rule><inputEntry id="ie"><text>count(contextItems[?in limit..10]) &gt; 0</text></inputEntry><outputEntry id="oe"><text>true</text></outputEntry></rule>
+              </decisionTable>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("ie");
+    assertThat(textOf(conversion.model(), "ie")).isEqualTo(expression);
+  }
+
+  @Test
+  void shouldKeepTaskWhenBacktickQuotedListImmediatelyFollowsKeyword() {
+    String expression = "if true then`items`[limit > 0] else null";
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>if true then`items`[limit &gt; 0] else null</text></literalExpression>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).isEmpty();
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {

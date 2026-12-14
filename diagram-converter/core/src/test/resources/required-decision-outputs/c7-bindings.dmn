@@ -165,6 +165,12 @@
     <informationRequirement id="Compact_Open_Left_Range_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
     <literalExpression id="Compact_Open_Left_Range_Filter_Report_Expr"><text>count(contextItems[0in]limit..10[])</text></literalExpression>
   </decision>
+  <!-- A backtick-quoted list name can immediately follow a FEEL keyword. -->
+  <decision id="Backtick_Keyword_Filter_Report" name="Backtick keyword filter report">
+    <variable id="Backtick_Keyword_Filter_Report_Var" name="Backtick_Keyword_Filter_Report" typeRef="number"/>
+    <informationRequirement id="Backtick_Keyword_Filter_Report_Req"><requiredDecision href="#Limits"/></informationRequirement>
+    <literalExpression id="Backtick_Keyword_Filter_Report_Expr"><text>count(if true then`contextItems`[limit &gt; 0] else [])</text></literalExpression>
+  </decision>
   <!-- FEEL permits non-ASCII whitespace between a list and its filter. -->
   <decision id="Unicode_Whitespace_Filter_Report" name="Unicode whitespace filter report">
     <variable id="Unicode_Whitespace_Filter_Report_Var" name="Unicode_Whitespace_Filter_Report" typeRef="number"/>
