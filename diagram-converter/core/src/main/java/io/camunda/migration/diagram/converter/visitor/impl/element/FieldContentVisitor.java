@@ -99,8 +99,9 @@ public abstract class FieldContentVisitor extends AbstractCamundaElementVisitor 
     String name = field.getAttribute("name");
     return name != null
         && !name.isBlank()
-        && ((field.hasAttribute("stringValue") && !field.getAttribute("stringValue").isEmpty())
-            || hasNestedStringValue(field));
+        && (field.hasAttribute("stringValue")
+            ? !field.getAttribute("stringValue").isEmpty()
+            : hasNestedStringValue(field));
   }
 
   static String getStaticListenerFieldValue(DomElement field) {

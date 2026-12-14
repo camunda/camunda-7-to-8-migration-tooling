@@ -696,6 +696,9 @@ categories:
                 <camunda:field name="emptyElement">
                   <camunda:string />
                 </camunda:field>
+                <camunda:field name="emptyAttributeWithNestedValue" stringValue="">
+                  <camunda:string>ignoredValue</camunda:string>
+                </camunda:field>
               </camunda:taskListener>
             </bpmn:extensionElements>
           </bpmn:userTask>
@@ -711,6 +714,8 @@ categories:
         expectedMessages: |
           <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="WARNING">Element 'field' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+          <conversion:message severity="WARNING">Element 'string' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
           <conversion:message severity="WARNING">Element 'field' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
           <conversion:message severity="WARNING">Element 'string' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
       - name: User Task Listener fields shared by multiple listeners >= 8.8
