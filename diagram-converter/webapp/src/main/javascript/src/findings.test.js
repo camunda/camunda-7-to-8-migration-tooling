@@ -74,6 +74,49 @@ describe('buildFindingsRows', () => {
     expect(new Set(rows.map((r) => r.id)).size).toBe(3);
   });
 
+  it('omits unreferenced definitions but keeps referenced BPMN message findings', () => {
+    for (const elementType of [
+      'bpmn:Error',
+      'bpmn:Escalation',
+      'bpmn:Message',
+      'bpmn:Signal',
+    ]) {
+      expect(
+        buildFindingsRows([
+          {
+            results: [
+              {
+                elementId: 'unreferenced',
+                elementType,
+                messages: [{ severity: 'TASK', message: 'Reference-only finding.' }],
+              },
+            ],
+          },
+        ]),
+      ).toEqual([]);
+    }
+
+    const rows = buildFindingsRows([
+      {
+        results: [
+          {
+            elementId: 'message2',
+            elementType: 'bpmn:Message',
+            referencedBy: ['CatchEvent'],
+            messages: [{ severity: 'TASK', message: 'Define a correlation key.' }],
+          },
+          {
+            elementId: 'task1',
+            elementType: 'bpmn:ServiceTask',
+            messages: [{ severity: 'WARNING', message: 'Review the task.' }],
+          },
+        ],
+      },
+    ]);
+
+    expect(rows.map((row) => row.elementId)).toEqual(['message2', 'task1']);
+  });
+
   it('renders fallbacks for findings without element id, name or type', () => {
     const rows = buildFindingsRows([
       {
