@@ -14,6 +14,7 @@ public class ComposedMessage implements Message {
   private String message;
   private String link;
   private String id;
+  private String plannedTargetVersion;
 
   @Override
   public String getMessage() {
@@ -49,5 +50,14 @@ public class ComposedMessage implements Message {
 
   public void setId(String id) {
     this.id = id;
+  }
+
+  @Override
+  public String getPlannedTargetVersion() {
+    return plannedTargetVersion;
+  }
+
+  public void setPlannedTargetVersion(String plannedTargetVersion) {
+    this.plannedTargetVersion = plannedTargetVersion;
   }
 }

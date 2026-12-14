@@ -468,6 +468,7 @@ describe("analysis findings preview", () => {
       "Element name",
       "Severity",
       "Message",
+      "Planned target version",
       "Link",
     ]);
 
@@ -483,6 +484,7 @@ describe("analysis findings preview", () => {
       "Ship order",
       "No direct mapping (WARNING)",
       "Review the service task implementation.",
+      "-",
       "Open",
     ]);
 
@@ -522,7 +524,7 @@ describe("analysis findings preview", () => {
       within(rows[1])
         .getAllByRole("cell")
         .map((cell) => cell.textContent)
-    ).toEqual(["-", "-", "(unnamed)", "Verify after conversion (REVIEW)", "Review this form.", "-"]);
+    ).toEqual(["-", "-", "(unnamed)", "Verify after conversion (REVIEW)", "Review this form.", "-", "-"]);
   });
 
   it("shows an empty state when the analysis response has no findings", async () => {

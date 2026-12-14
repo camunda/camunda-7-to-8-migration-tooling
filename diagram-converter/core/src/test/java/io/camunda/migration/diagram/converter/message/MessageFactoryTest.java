@@ -381,6 +381,7 @@ public class MessageFactoryTest {
     assertThat(message.getMessage())
         .isEqualTo(
             "Element 'inclusiveGateway' is not supported in Zeebe version '8.0.0'. It is available in version '8.1.0'.");
+    assertThat(message.getPlannedTargetVersion()).isEqualTo("8.1.0");
   }
 
   @Test
