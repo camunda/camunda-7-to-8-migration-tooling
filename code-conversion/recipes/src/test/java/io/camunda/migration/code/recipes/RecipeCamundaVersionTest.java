@@ -15,13 +15,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
 
 /**
  * Guards against hardcoded Camunda 8 versions in the recipe descriptors (#515).
@@ -34,33 +32,53 @@ class RecipeCamundaVersionTest {
 
   private static final Path SOURCE_DIR = Path.of("src/main/resources/META-INF/rewrite");
   private static final String PLACEHOLDER = "${version.camunda-8}";
-  private static final Pattern LIST_ITEM = Pattern.compile("^(\\s*)- (.*)$");
-  private static final Pattern PROPERTY = Pattern.compile("^\\s*([\\w-]+):\\s*(.*?)\\s*$");
+  private static final String CAMUNDA_GROUP = "io.camunda";
 
   @Test
   void sourceDescriptorsTakeCamundaVersionFromThePom() throws IOException {
     int checked = 0;
     for (Path descriptor : sourceDescriptors()) {
-      for (Map<String, String> properties : listItems(Files.readAllLines(descriptor))) {
-        if (!"io.camunda".equals(properties.get("groupId"))
-            && !"io.camunda".equals(properties.get("newGroupId"))) {
-          continue;
-        }
+      for (Map<?, ?> dependency : camundaDependencies(Files.readString(descriptor))) {
         for (String key : List.of("version", "newVersion")) {
-          String value = properties.get(key);
-          if (value == null) {
+          if (!dependency.containsKey(key)) {
             continue;
           }
-          assertThat(value)
+          assertThat(String.valueOf(dependency.get(key)))
               .as(
                   "%s of io.camunda dependency %s in %s must not be hardcoded",
-                  key, properties, descriptor.getFileName())
+                  key, dependency, descriptor.getFileName())
               .isEqualTo(PLACEHOLDER);
           checked++;
         }
       }
     }
     assertThat(checked).as("descriptors must declare Camunda 8 dependency versions").isPositive();
+  }
+
+  @Test
+  void inlineCommentsDoNotHideOrBreakCamundaDependencies() {
+    String yaml =
+        """
+        recipeList:
+          - org.openrewrite.java.dependencies.ChangeDependency:
+              oldGroupId: io.camunda
+              newGroupId: io.camunda # target group
+              newVersion: 8.8.0-alpha4.1
+          - org.openrewrite.java.dependencies.AddDependency:
+              groupId: "io.camunda"
+              version: ${version.camunda-8} # resolved from the POM
+          - org.openrewrite.java.dependencies.AddDependency:
+              groupId: org.springframework.boot # not Camunda
+              version: "4.x"
+        """;
+
+    assertThat(camundaDependencies(yaml))
+        .extracting(
+            dependency ->
+                dependency.containsKey("newVersion")
+                    ? dependency.get("newVersion")
+                    : dependency.get("version"))
+        .containsExactly("8.8.0-alpha4.1", PLACEHOLDER);
   }
 
   @Test
@@ -85,48 +103,24 @@ class RecipeCamundaVersionTest {
     }
   }
 
-  /** Collects the properties of every YAML list item, e.g. one entry of a {@code recipeList}. */
-  private static List<Map<String, String>> listItems(List<String> lines) {
-    List<Map<String, String>> items = new ArrayList<>();
-    Map<String, String> current = null;
-    int itemIndent = -1;
-    for (String line : lines) {
-      if (line.isBlank() || line.strip().startsWith("#")) {
-        continue;
-      }
-      Matcher item = LIST_ITEM.matcher(line);
-      if (item.matches()) {
-        current = new HashMap<>();
-        items.add(current);
-        itemIndent = item.group(1).length();
-        continue;
-      }
-      if (current == null || indentOf(line) <= itemIndent) {
-        current = null;
-        continue;
-      }
-      Matcher property = PROPERTY.matcher(line);
-      if (property.matches()) {
-        current.put(property.group(1), unquote(property.group(2)));
-      }
-    }
-    return items;
+  /**
+   * Parses every YAML document the way OpenRewrite does and returns each mapping whose {@code
+   * groupId} or {@code newGroupId} is {@code io.camunda}, at any nesting depth.
+   */
+  private static List<Map<?, ?>> camundaDependencies(String yaml) {
+    List<Map<?, ?>> dependencies = new ArrayList<>();
+    new Yaml().loadAll(yaml).forEach(document -> collect(document, dependencies));
+    return dependencies;
   }
 
-  private static int indentOf(String line) {
-    int indent = 0;
-    while (indent < line.length() && line.charAt(indent) == ' ') {
-      indent++;
+  private static void collect(Object node, List<Map<?, ?>> dependencies) {
+    if (node instanceof Map<?, ?> map) {
+      if (CAMUNDA_GROUP.equals(map.get("groupId")) || CAMUNDA_GROUP.equals(map.get("newGroupId"))) {
+        dependencies.add(map);
+      }
+      map.values().forEach(value -> collect(value, dependencies));
+    } else if (node instanceof Iterable<?> list) {
+      list.forEach(value -> collect(value, dependencies));
     }
-    return indent;
-  }
-
-  private static String unquote(String value) {
-    if (value.length() >= 2
-        && (value.startsWith("\"") && value.endsWith("\"")
-            || value.startsWith("'") && value.endsWith("'"))) {
-      return value.substring(1, value.length() - 1);
-    }
-    return value;
   }
 }
