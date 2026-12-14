@@ -181,9 +181,10 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          cache: ""
 
       - name: Resolve dependencies
-        run: mvn validate --batch-mode
+        run: mvn validate --batch-mode -Pdistro,integration,e2e
 
   npm-audit:
     runs-on: ubuntu-latest
