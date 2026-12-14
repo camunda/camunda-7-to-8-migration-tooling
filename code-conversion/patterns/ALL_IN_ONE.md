@@ -2251,7 +2251,10 @@ TODO because dropping that metadata can change persistence behavior.
 -   C7 `getVariableLocal` reads only the current execution and returns `null` when the local variable is absent. A C8
     job can also receive an inherited variable with the same name. To preserve local-read behavior, define an input
     mapping that exposes the intended local value in the task scope and include it in `fetchVariables`; do not map
-    from an ancestor when no local C7 value exists.
+    from an ancestor when no local C7 value exists. If the local value is absent but an ancestor defines
+    `customerId`, add an input mapping with target `customerId` and no source. This creates a task-local `null` that
+    shadows the inherited value; omitting the mapping leaves the ancestor value visible to the worker. See
+    [input/output variable mappings](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings).
 -   For an optional local read, use `job.getVariablesAsMap().get("customerId")`, which returns `null` when the key is
     missing. `job.getVariable("customerId")` throws when the variable is absent.
 -   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
