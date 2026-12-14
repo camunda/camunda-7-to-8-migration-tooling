@@ -107,7 +107,8 @@ Inspect each call, its branch conditions, and downstream reads.
 
 Camunda 8 completion accepts one result map. [BPMN mappings](https://docs.camunda.io/docs/components/modeler/bpmn/data-handling/)
 control the variables' [scope and propagation](https://docs.camunda.io/docs/components/concepts/variables/).
-A worker result alone cannot preserve the separate C7 scopes.
+A worker result alone cannot preserve the separate C7 scopes. See
+[local variables](../../10-general/process-variables.md#local-variables) for how Camunda 8 propagates result variables.
 
 Test each branch's process and local visibility and its downstream consumers. If no faithful mapping
 exists, then ask the user for a BPMN/worker-scoping decision. Never discard a branch and claim

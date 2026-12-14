@@ -201,6 +201,40 @@ In Camunda 8, all common value types are stored in JSON representation. This sim
 
 The code conversion examples cover both Camunda 7 approaches to handle process variables. Naturally, both approaches are converted into the simplified JSON representation approach in Camunda 8.
 
+###### Local variables
+
+Camunda 7 code chooses the variable scope. Methods such as `setVariable` and `setVariableLocal`, or the local-variables
+argument of `ExternalTaskService#complete`, decide whether a variable is written to the current execution or to a
+higher scope.
+
+Camunda 8 job workers can't choose the scope. A job result has no separate local and process variable maps. The engine
+merges the result into the process instance by applying [variable propagation](https://docs.camunda.io/docs/components/concepts/variables/#variable-propagation):
+
+1. The engine merges each result variable into the scope of the task first.
+2. If the task scope defines a variable with the same name, for example through an input mapping, the engine updates that
+   local variable.
+3. If not, the variable propagates to higher scopes, such as an embedded subprocess or the process instance. It updates the
+   first scope that defines a variable with this name.
+4. If no scope defines the variable, the engine creates it in the root scope of the process instance.
+
+If the task has output mappings, the engine creates the job result variables as local variables of the task. Only the
+mapped variables propagate to higher scopes.
+
+The BPMN model controls variable scope in Camunda 8:
+
+* Add an [input mapping](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings) to
+  define a local variable on a task, subprocess, or call activity. A worker result with this name then updates the local
+  variable instead of a process variable.
+* Add output mappings to keep job result variables local to the task and propagate only selected variables.
+
+Client code that sets variables directly on an element instance can still create local variables. Use
+`newSetVariablesCommand(elementInstanceKey).local(true)`.
+
+As a result, migrating `setVariableLocal` to a plain worker result changes behavior unless the BPMN model has a matching
+input or output mapping. Without a mapping, the variable can overwrite a variable with the same name in a higher scope,
+or become visible to the whole process instance. For each local variable, check its readers and any variable with the same
+name in a higher scope. Then add the input or output mapping that keeps the variable in the scope the readers expect.
+
 See the detailed patterns:
 
 * [Process variables in client code](../20-client-code/10-process-engine/handle-process-variables.md)
@@ -915,6 +949,9 @@ The following patterns focus on methods how to handle variables in Camunda 7 and
 
 -   only one element instance can be updates at a time
 -   _elementInstanceKey_ can describe any process instance, scope or activity
+-   by default, the variables propagate to higher scopes like job results. Use _.local(true)_ to set them only in the given
+    scope, which matches Camunda 7 `setVariableLocal` and `setVariablesLocal`. See
+    [local variables](../../10-general/process-variables.md#local-variables)
 
 ###### Setting and Getting a Custom Object
 
@@ -2184,6 +2221,40 @@ TODO because dropping that metadata can change persistence behavior.
 -   without _.join()_, the method _.send()_ returns a non-blocking _CamundaFuture_. With _thenApply()_ and _exceptionally()_ the response can be processed
 -   this non-blocking programming style is **recommended** by Camunda
 
+###### Local variables
+
+###### JavaDelegate (Spring) - (Camunda 7)
+
+```java
+    @Override
+    public void execute(DelegateExecution execution) {
+        String customerId = (String) execution.getVariableLocal("customerId");
+        // do something...
+        execution.setVariableLocal("riskScore", 42);
+    }
+```
+
+###### Job Worker (Spring) - (Camunda 8)
+
+```java
+    @JobWorker(type = "assessRisk")
+    public Map<String, Object> handleJob(ActivatedJob job) {
+        String customerId = (String) job.getVariable("customerId");
+        // do something...
+        return Map.of("riskScore", 42);
+    }
+```
+
+-   Camunda 8 doesn't distinguish local and process variables in a job worker. `ActivatedJob` exposes all
+    variables visible to the task, and the job result has a single map. The recipe converts `getVariableLocal` to
+    `job.getVariable` and `setVariableLocal` to a result-map entry, the same as `setVariable`.
+-   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
+    through an input mapping, it propagates to higher scopes. It updates the first scope that defines the variable, or it
+    creates the variable in the process instance root scope.
+-   To keep `riskScore` local to the task, define it with an input mapping on the task, or use output mappings that don't
+    propagate it. Otherwise, it can overwrite a variable with the same name in a higher scope.
+-   See [local variables](../../10-general/process-variables.md#local-variables) for the full explanation.
+
 ---
 
 ### Expression &#8594; Job Worker (Spring)
@@ -2693,7 +2764,8 @@ Inspect each call, its branch conditions, and downstream reads.
 
 Camunda 8 completion accepts one result map. [BPMN mappings](https://docs.camunda.io/docs/components/modeler/bpmn/data-handling/)
 control the variables' [scope and propagation](https://docs.camunda.io/docs/components/concepts/variables/).
-A worker result alone cannot preserve the separate C7 scopes.
+A worker result alone cannot preserve the separate C7 scopes. See
+[local variables](../../10-general/process-variables.md#local-variables) for how Camunda 8 propagates result variables.
 
 Test each branch's process and local visibility and its downstream consumers. If no faithful mapping
 exists, then ask the user for a BPMN/worker-scoping decision. Never discard a branch and claim

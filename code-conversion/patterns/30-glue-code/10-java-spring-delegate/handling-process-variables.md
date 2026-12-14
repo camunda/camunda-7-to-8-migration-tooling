@@ -104,3 +104,37 @@ TODO because dropping that metadata can change persistence behavior.
 
 -   without _.join()_, the method _.send()_ returns a non-blocking _CamundaFuture_. With _thenApply()_ and _exceptionally()_ the response can be processed
 -   this non-blocking programming style is **recommended** by Camunda
+
+## Local variables
+
+### JavaDelegate (Spring) - (Camunda 7)
+
+```java
+    @Override
+    public void execute(DelegateExecution execution) {
+        String customerId = (String) execution.getVariableLocal("customerId");
+        // do something...
+        execution.setVariableLocal("riskScore", 42);
+    }
+```
+
+### Job Worker (Spring) - (Camunda 8)
+
+```java
+    @JobWorker(type = "assessRisk")
+    public Map<String, Object> handleJob(ActivatedJob job) {
+        String customerId = (String) job.getVariable("customerId");
+        // do something...
+        return Map.of("riskScore", 42);
+    }
+```
+
+-   Camunda 8 doesn't distinguish local and process variables in a job worker. `ActivatedJob` exposes all
+    variables visible to the task, and the job result has a single map. The recipe converts `getVariableLocal` to
+    `job.getVariable` and `setVariableLocal` to a result-map entry, the same as `setVariable`.
+-   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
+    through an input mapping, it propagates to higher scopes. It updates the first scope that defines the variable, or it
+    creates the variable in the process instance root scope.
+-   To keep `riskScore` local to the task, define it with an input mapping on the task, or use output mappings that don't
+    propagate it. Otherwise, it can overwrite a variable with the same name in a higher scope.
+-   See [local variables](../../10-general/process-variables.md#local-variables) for the full explanation.
