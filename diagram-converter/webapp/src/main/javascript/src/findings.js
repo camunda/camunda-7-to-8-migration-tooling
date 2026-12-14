@@ -63,10 +63,10 @@ export const FINDINGS_TABLE_HEADER = [
 ];
 
 const REFERENCE_ONLY_ELEMENT_TYPES = new Set([
-  'bpmn:Error',
-  'bpmn:Escalation',
-  'bpmn:Message',
-  'bpmn:Signal',
+  'Error',
+  'Escalation',
+  'Message',
+  'Signal',
 ]);
 
 function isUnreferencedDefinition(element) {

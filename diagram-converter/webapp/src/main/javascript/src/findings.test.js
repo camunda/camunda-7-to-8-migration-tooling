@@ -76,10 +76,10 @@ describe('buildFindingsRows', () => {
 
   it('omits unreferenced definitions but keeps referenced BPMN message findings', () => {
     for (const elementType of [
-      'bpmn:Error',
-      'bpmn:Escalation',
-      'bpmn:Message',
-      'bpmn:Signal',
+      'Error',
+      'Escalation',
+      'Message',
+      'Signal',
     ]) {
       expect(
         buildFindingsRows([
@@ -96,15 +96,19 @@ describe('buildFindingsRows', () => {
       ).toEqual([]);
     }
 
+    const referencedDefinitions = ['Error', 'Escalation', 'Message', 'Signal'].map(
+      (elementType) => ({
+        elementId: `referenced-${elementType}`,
+        elementType,
+        referencedBy: ['Task_1'],
+        messages: [{ severity: 'TASK', message: 'Referenced definition finding.' }],
+      }),
+    );
+
     const rows = buildFindingsRows([
       {
         results: [
-          {
-            elementId: 'message2',
-            elementType: 'bpmn:Message',
-            referencedBy: ['CatchEvent'],
-            messages: [{ severity: 'TASK', message: 'Define a correlation key.' }],
-          },
+          ...referencedDefinitions,
           {
             elementId: 'task1',
             elementType: 'bpmn:ServiceTask',
@@ -114,7 +118,13 @@ describe('buildFindingsRows', () => {
       },
     ]);
 
-    expect(rows.map((row) => row.elementId)).toEqual(['message2', 'task1']);
+    expect(rows.map((row) => row.elementId)).toEqual([
+      'referenced-Error',
+      'referenced-Escalation',
+      'referenced-Message',
+      'referenced-Signal',
+      'task1',
+    ]);
   });
 
   it('renders fallbacks for findings without element id, name or type', () => {
