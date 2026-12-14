@@ -74,11 +74,19 @@ docker compose logs -f camunda7 camunda8
 
 ## Reset
 
-The example's process data and schemas are stored in the Compose-managed
-PostgreSQL volume. To remove the local databases and start from scratch:
+The example stores its data in two Compose-managed named volumes:
+
+- `postgres-data` holds the Camunda 7 and Camunda 8 secondary-storage
+  databases, including the Migrator's ID-mapping tables.
+- `camunda8-data` holds Camunda 8's primary (Zeebe) runtime data.
+
+Both volumes survive `docker compose down` and `docker compose up`, so migrated
+runtime instances remain in Camunda 8 and stay consistent with the Migrator's
+mappings. Always reset both volumes together. To remove all local data and
+start from scratch:
 
 ```bash
 docker compose down --volumes
 ```
 
-This deletes the data in this example's local Compose volume.
+This deletes the data in both of this example's local Compose volumes.
