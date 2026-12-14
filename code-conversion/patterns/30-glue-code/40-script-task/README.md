@@ -102,7 +102,7 @@ The language is detected from the file extension (`.groovy`, `.js`, `.kt`, `.mus
 
 ## Optional: switch to the Script Connector element template
 
-The converted `script` job type relies on the Script Connector's legacy mode. For new or reworked models, prefer the [element template](https://github.com/camunda-community-hub/script-connector/blob/main/element-templates/script-connector.json) (`io.camunda.community:script-connector`). It provides a form in the Modeler, an explicit `context` that controls which variables the script sees, and support for script resources. To migrate a converted task, apply the template in the Modeler, then copy the `script` header into **Script** and the `language` header into **Script Language**.
+The converted `script` job type relies on the Script Connector's legacy mode. For new or reworked models, prefer the [element template](https://github.com/camunda-community-hub/script-connector/blob/main/element-templates/script-connector.json) (`io.camunda.community:script-connector`). It provides a form in the Modeler, an explicit `context` that limits the variables supplied to a script, and support for script resources. This is not an isolation guarantee: the connector reuses JSR-223 engines and does not clear their bindings, so a script may still access variables retained from an earlier job on the same thread, even if they are omitted from its context. Do not rely on `context` alone to protect sensitive data. To migrate a converted task, apply the template in the Modeler, then copy the `script` header into **Script** and the `language` header into **Script Language**.
 
 ## Running the Script Connector
 
