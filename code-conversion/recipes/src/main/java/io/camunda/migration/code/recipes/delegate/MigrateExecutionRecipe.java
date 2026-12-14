@@ -658,7 +658,9 @@ public class MigrateExecutionRecipe extends Recipe {
       TreeVisitor<?, ExecutionContext> check =
           Preconditions.and(
               new UsesType<>("io.camunda.client.annotation.JobWorker", true),
-              new UsesType<>("org.camunda.bpm.engine.delegate.JavaDelegate", true));
+              Preconditions.or(
+                  new UsesType<>("org.camunda.bpm.engine.delegate.JavaDelegate", true),
+                  new UsesType<>("org.camunda.bpm.engine.delegate.ExecutionListener", true)));
 
       return Preconditions.check(
           check,
@@ -786,7 +788,9 @@ public class MigrateExecutionRecipe extends Recipe {
             private boolean isInsideDelegateMethod() {
               J.MethodDeclaration enclosingMethod =
                   getCursor().firstEnclosing(J.MethodDeclaration.class);
-              return enclosingMethod != null && "execute".equals(enclosingMethod.getSimpleName());
+              return enclosingMethod != null
+                  && ("execute".equals(enclosingMethod.getSimpleName())
+                      || "notify".equals(enclosingMethod.getSimpleName()));
             }
           });
     }
