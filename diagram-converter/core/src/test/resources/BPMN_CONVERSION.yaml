@@ -1229,7 +1229,6 @@ categories:
           <bpmn:sequenceFlow id="Flow_1bmugtj" sourceRef="MultiInstanceConfigurationWithExecutionServiceTask" targetRef="MultiInstanceConfigurationWithMethodInvocationServiceTask"/>
           <bpmn:serviceTask completionQuantity="1" id="MultiInstanceConfigurationWithExecutionServiceTask" implementation="##WebService" isForCompensation="false" name="Multi-instance configuration with execution" startQuantity="1">
             <bpmn:multiInstanceLoopCharacteristics behavior="All" isSequential="true">
-              <documentation/>
               <extensionElements>
                 <zeebe:loopCharacteristics inputCollection="=myList" inputElement="theElement"/>
               </extensionElements>
@@ -1239,7 +1238,6 @@ categories:
           <bpmn:sequenceFlow id="Flow_13lx2sc" sourceRef="MultiInstanceConfigurationWithMethodInvocationServiceTask" targetRef="someGateway"/>
           <bpmn:serviceTask completionQuantity="1" id="MultiInstanceConfigurationWithMethodInvocationServiceTask" implementation="##WebService" isForCompensation="false" name="Multi-instance configuration with method invocation" startQuantity="1">
             <bpmn:multiInstanceLoopCharacteristics behavior="All" isSequential="true">
-              <documentation/>
               <extensionElements>
                 <zeebe:loopCharacteristics inputCollection="${myInput.getAdresses().getAll()}" inputElement="myElement"/>
               </extensionElements>
@@ -1425,7 +1423,6 @@ categories:
             </bpmn:extensionElements>
             <bpmn:outgoing>Flow_04gmarh</bpmn:outgoing>
             <bpmn:conditionalEventDefinition id="ConditionalEventDefinition_0pmcqvy">
-              <bpmn:documentation/>
               <bpmn:extensionElements>
                 <zeebe:conditionalFilter variableEvents="update"/>
               </bpmn:extensionElements>
@@ -1452,7 +1449,6 @@ categories:
             </bpmn:extensionElements>
             <bpmn:outgoing>Flow_04gmarh</bpmn:outgoing>
             <bpmn:conditionalEventDefinition id="ConditionalEventDefinition_0pmcqvy">
-              <bpmn:documentation/>
               <bpmn:extensionElements>
                 <zeebe:conditionalFilter variableEvents="update"/>
               </bpmn:extensionElements>
@@ -1478,7 +1474,6 @@ categories:
             </bpmn:extensionElements>
             <bpmn:outgoing>Flow_04gmarh</bpmn:outgoing>
             <bpmn:conditionalEventDefinition id="ConditionalEventDefinition_0pmcqvy">
-              <bpmn:documentation/>
               <bpmn:extensionElements>
                 <zeebe:conditionalFilter variableEvents="create,update"/>
               </bpmn:extensionElements>
@@ -1505,7 +1500,6 @@ categories:
             </bpmn:extensionElements>
             <bpmn:outgoing>Flow_04gmarh</bpmn:outgoing>
             <bpmn:conditionalEventDefinition id="ConditionalEventDefinition_0pmcqvy">
-              <bpmn:documentation/>
               <bpmn:extensionElements>
                 <zeebe:conditionalFilter variableEvents="delete"/>
               </bpmn:extensionElements>
@@ -1533,7 +1527,6 @@ categories:
             </bpmn:extensionElements>
             <bpmn:outgoing>Flow_04gmarh</bpmn:outgoing>
             <bpmn:conditionalEventDefinition id="ConditionalEventDefinition_0pmcqvy">
-              <bpmn:documentation/>
               <bpmn:extensionElements>
                 <zeebe:conditionalFilter variableEvents="create,update,delete"/>
               </bpmn:extensionElements>
