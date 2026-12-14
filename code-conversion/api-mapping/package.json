@@ -6,7 +6,9 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"build": "npm run lint && npm run typecheck && npm run check:type-escapes && vite build",
+		"build": "npm run check:mapping-indexes && npm run lint && npm run typecheck && npm run check:type-escapes && vite build",
+		"generate:mapping-indexes": "node scripts/generate-mapping-indexes.mjs",
+		"check:mapping-indexes": "node scripts/generate-mapping-indexes.mjs --check",
 		"lint": "eslint . --max-warnings 0",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"check:type-escapes": "node scripts/check-type-escapes.mjs",

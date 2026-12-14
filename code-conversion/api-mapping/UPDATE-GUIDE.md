@@ -25,6 +25,14 @@ When a new Camunda 8 minor version is released, a new mapping is added
 generally not updated. Check out the corresponding release tag
 (e.g. `8.9.0`) — patch releases do not change the endpoint surface.
 
+Mapping group structure is defined in `src/mappings/mapping-structure.json`.
+Identical detail modules are stored once in `src/mappings/mapping_details_shared/`;
+only version-specific differences remain in their corresponding version
+directory. Regenerate the version indexes with
+`npm run generate:mapping-indexes`. This also regenerates the top-level
+`mappingIndex.jsx`. The API-mapping build checks all generated indexes for
+freshness, so do not edit them directly.
+
 ## Prerequisites
 
 - Node.js (18+)

@@ -18,7 +18,7 @@
       "enabled": true
     },
     {
-      "description": "Disable updates for unavailable Camunda 7 starter artifacts",
+      "description": "Disable updates for unavailable Camunda 7 starter artifacts (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "org.camunda.bpm.springboot:camunda-bpm-spring-boot-starter-4-external-task-client",
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "description": "Pin internal modules to current version",
+      "description": "Pin internal modules to current version (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "io.camunda:camunda-7-to-8-data-migrator{/,}**",
@@ -34,27 +34,21 @@
       ]
     },
     {
-      "description": "Disable updates for code-conversion modules",
+      "description": "Disable updates for code-conversion modules (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "io.camunda:camunda-7-to-8-code-conversion{/,}**"
       ]
     },
     {
-      "description": "Pin internal diagram-converter modules to current version",
+      "description": "Pin internal diagram-converter modules to current version (owner: @bojtospeter; review by: 2027-06-14)",
       "enabled": false,
       "matchPackageNames": [
         "io.camunda:camunda-7-to-8-diagram-converter{/,}**"
       ]
     },
     {
-      "description": "Do not update C8 on main",
-      "matchBaseBranches": ["main"],
-      "matchPackageNames": ["io.camunda**"],
-      "enabled": false
-    },
-    {
-      "description": "On any maintenance branch, restrict C8 updates to patch updates only (no minor or major).",
+      "description": "On any maintenance branch, restrict C8 updates to patch updates only (no minor or major) (owner: @bojtospeter; review by: 2027-06-14).",
       "matchBaseBranches": ["/^maintenance\\//"],
       "matchUpdateTypes": ["minor", "major"],
       "enabled": false,
@@ -75,6 +69,7 @@
   ],
   "vulnerabilityAlerts": {
     "enabled": true,
-    "addLabels": ["security"]
+    "addLabels": ["security"],
+    "assignees": ["bojtospeter"]
   }
 }
