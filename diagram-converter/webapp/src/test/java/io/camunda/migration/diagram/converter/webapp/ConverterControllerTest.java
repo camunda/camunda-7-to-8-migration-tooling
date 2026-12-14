@@ -140,6 +140,22 @@ public class ConverterControllerTest {
       </bpmn:definitions>
       """;
 
+  private static final String C8_BPMN =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <bpmn:definitions
+          xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+          xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+          id="Definitions_AlreadyConverted"
+          targetNamespace="http://example.com/already-converted"
+          modeler:executionPlatform="Camunda Cloud"
+          modeler:executionPlatformVersion="8.8.0">
+        <bpmn:process id="AlreadyConvertedProcess" isExecutable="true">
+          <bpmn:startEvent id="StartEvent_1" />
+        </bpmn:process>
+      </bpmn:definitions>
+      """;
+
   @BeforeEach
   void setup() {
     RestAssured.port = port;
@@ -583,6 +599,58 @@ public class ConverterControllerTest {
         .isNotEmpty()
         .first()
         .satisfies(entry -> assertThat(entry).containsKey("messageId"));
+  }
+
+  @Test
+  void checkAlreadyConvertedBpmnReturns422() {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart(
+            "file",
+            "already-converted.bpmn",
+            C8_BPMN.getBytes(StandardCharsets.UTF_8),
+            "application/bpmn+xml")
+        .accept(ContentType.JSON)
+        .post("/check")
+        .then()
+        .statusCode(422)
+        .contentType(containsString("text/plain"))
+        .body(containsString("already a Camunda 8 diagram"))
+        .body(containsString("8.8.0"));
+  }
+
+  @Test
+  void convertAlreadyConvertedBpmnReturns422() {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart(
+            "file",
+            "already-converted.bpmn",
+            C8_BPMN.getBytes(StandardCharsets.UTF_8),
+            "application/bpmn+xml")
+        .accept("application/bpmn+xml")
+        .post("/convert")
+        .then()
+        .statusCode(422)
+        .contentType(containsString("text/plain"))
+        .body(containsString("already a Camunda 8 diagram"));
+  }
+
+  @Test
+  void convertBatchAlreadyConvertedBpmnReturns422() {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart(
+            "file",
+            "already-converted.bpmn",
+            C8_BPMN.getBytes(StandardCharsets.UTF_8),
+            "application/bpmn+xml")
+        .accept("application/zip")
+        .post("/convertBatch")
+        .then()
+        .statusCode(422)
+        .contentType(containsString("text/plain"))
+        .body(containsString("already a Camunda 8 diagram"));
   }
 
   @Test
