@@ -54,6 +54,12 @@
       "enabled": false
     },
     {
+      "description": "On maintenance branches, raise patch updates separately from minor updates, so blocking minor updates does not also hide the patch.",
+      "matchBaseBranches": ["/^maintenance\\//"],
+      "matchPackageNames": ["*"],
+      "separateMinorPatch": true
+    },
+    {
       "description": "On any maintenance branch, allow patch updates only: no minor, major, or replacement updates (for example zeebe-bom to a camunda-bom SNAPSHOT). Vulnerability alerts still apply.",
       "matchBaseBranches": ["/^maintenance\\//"],
       "matchUpdateTypes": ["minor", "major", "replacement"],
