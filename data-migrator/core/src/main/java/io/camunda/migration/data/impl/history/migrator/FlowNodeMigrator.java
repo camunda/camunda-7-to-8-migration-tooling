@@ -83,12 +83,13 @@ public class FlowNodeMigrator extends HistoryEntityMigrator<HistoricActivityInst
       HistoryMigratorLogs.migratingHistoricFlowNode(c7FlowNodeId);
 
       var flowNodeInstanceKey = getNextKey();
+      var skipReasons = new SkipReasons();
       var builder = new FlowNodeInstanceDbModel.FlowNodeInstanceDbModelBuilder();
       builder.flowNodeInstanceKey(flowNodeInstanceKey);
 
       String c7ProcessInstanceId = c7FlowNode.getProcessInstanceId();
-      builder.processDefinitionKey(findProcessDefinitionKey(c7FlowNode.getProcessDefinitionId()));
-      var processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId);
+      builder.processDefinitionKey(findProcessDefinitionKey(c7FlowNode.getProcessDefinitionId(), skipReasons));
+      var processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
       if (processInstance != null) {
         var processInstanceKey = processInstance.processInstanceKey();
 
@@ -103,16 +104,14 @@ public class FlowNodeMigrator extends HistoryEntityMigrator<HistoricActivityInst
       }
 
       String c7RootProcessInstanceId = c7FlowNode.getRootProcessInstanceId();
-      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
       if (rootProcessInstanceKey != null) {
         builder.rootProcessInstanceKey(rootProcessInstanceKey)
             .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
       }
 
       var c7Entity = C7Entity.of(c7FlowNode);
-      var skipReasons = new SkipReasons();
       FlowNodeInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
-      boolean conversionFailed = !skipReasons.isEmpty();
 
       boolean processInstanceMissing = dbModel.processInstanceKey() == null;
       skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
@@ -122,16 +121,14 @@ public class FlowNodeMigrator extends HistoryEntityMigrator<HistoricActivityInst
       skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), c7RootProcessInstanceId,
           c7ProcessInstanceId, processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
 
-      if (!conversionFailed) {
-        // The built-in FlowNodeTransformer always sets these, but a custom interceptor may null them.
-        // C8 enforces them as non-null, so skip rather than write a row Operate cannot read.
-        addIfRequiredFieldMissing(skipReasons, "flowNodeInstanceKey", dbModel.flowNodeInstanceKey());
-        addIfRequiredFieldMissing(skipReasons, "flowNodeId", dbModel.flowNodeId());
-        addIfRequiredFieldMissing(skipReasons, "type", dbModel.type());
-        addIfRequiredFieldMissing(skipReasons, "state", dbModel.state());
-        addIfRequiredFieldMissing(skipReasons, "processDefinitionId", dbModel.processDefinitionId());
-        addIfRequiredFieldMissing(skipReasons, "tenantId", dbModel.tenantId());
-      }
+      // The built-in FlowNodeTransformer always sets these, but a custom interceptor may null them.
+      // C8 enforces them as non-null, so skip rather than write a row Operate cannot read.
+      addIfRequiredFieldMissing(skipReasons, "flowNodeInstanceKey", dbModel.flowNodeInstanceKey());
+      addIfRequiredFieldMissing(skipReasons, "flowNodeId", dbModel.flowNodeId());
+      addIfRequiredFieldMissing(skipReasons, "type", dbModel.type());
+      addIfRequiredFieldMissing(skipReasons, "state", dbModel.state());
+      addIfRequiredFieldMissing(skipReasons, "processDefinitionId", dbModel.processDefinitionId());
+      addIfRequiredFieldMissing(skipReasons, "tenantId", dbModel.tenantId());
 
       throwIfSkipped(c7Entity, skipReasons);
 

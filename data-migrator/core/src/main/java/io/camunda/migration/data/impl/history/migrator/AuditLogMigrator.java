@@ -86,9 +86,10 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
       String key = String.format("%s-%s", C7_HISTORY_PARTITION_ID, getNextKey());
       auditLogDbModelBuilder.auditLogKey(key);
 
-      resolveProcessInstanceKeys(auditLogDbModelBuilder, c7AuditLog);
-      resolveProcessDefinitionKey(auditLogDbModelBuilder, c7AuditLog);
-      resolveUserTaskKey(auditLogDbModelBuilder, c7AuditLog);
+      var skipReasons = new SkipReasons();
+      resolveProcessInstanceKeys(auditLogDbModelBuilder, c7AuditLog, skipReasons);
+      resolveProcessDefinitionKey(auditLogDbModelBuilder, c7AuditLog, skipReasons);
+      resolveUserTaskKey(auditLogDbModelBuilder, c7AuditLog, skipReasons);
       resolveJobKey(auditLogDbModelBuilder, c7AuditLog);
 
       // Assign partition: inherit from root process instance, or use random if none
@@ -99,7 +100,6 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
 
       setHistoryCleanupDate(c7AuditLog, auditLogDbModelBuilder);
       var c7Entity = C7Entity.of(c7AuditLog);
-      var skipReasons = new SkipReasons();
       AuditLogDbModel dbModel = convert(c7Entity, auditLogDbModelBuilder, skipReasons);
 
       // Ensure entityKey is never null: C8's AuditLogEntity contract requires a non-null entityKey.
@@ -151,19 +151,23 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
    *
    * @param builder the audit log builder
    * @param c7AuditLog the user operation log entry from Camunda 7
+   * @param skipReasons the collector for missing C8 entities
    */
-  protected void resolveProcessInstanceKeys(Builder builder, UserOperationLogEntry c7AuditLog) {
+  protected void resolveProcessInstanceKeys(Builder builder, UserOperationLogEntry c7AuditLog, SkipReasons skipReasons) {
     String c7ProcessInstanceId = c7AuditLog.getProcessInstanceId();
     String c7RootProcessInstanceId = c7AuditLog.getRootProcessInstanceId();
     if (c7ProcessInstanceId != null && isMigrated(c7ProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-      var processInstanceId = findProcessInstanceByC7Id(c7ProcessInstanceId).processInstanceKey();
-      builder.processInstanceKey(processInstanceId);
-      if (EntityTypes.PROCESS_INSTANCE.equals(c7AuditLog.getEntityType())) {
-        builder.entityKey(String.valueOf(processInstanceId));
+      var processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
+      if (processInstance != null) {
+        var processInstanceKey = processInstance.processInstanceKey();
+        builder.processInstanceKey(processInstanceKey);
+        if (EntityTypes.PROCESS_INSTANCE.equals(c7AuditLog.getEntityType())) {
+          builder.entityKey(String.valueOf(processInstanceKey));
+        }
       }
     }
 
-    Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+    Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
     if (rootProcessInstanceKey != null) {
       builder.rootProcessInstanceKey(rootProcessInstanceKey);
     }
@@ -180,11 +184,12 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
    *
    * @param builder the audit log builder
    * @param c7AuditLog the user operation log entry from Camunda 7
+   * @param skipReasons the collector for missing C8 entities
    */
-  protected void resolveProcessDefinitionKey(Builder builder, UserOperationLogEntry c7AuditLog) {
+  protected void resolveProcessDefinitionKey(Builder builder, UserOperationLogEntry c7AuditLog, SkipReasons skipReasons) {
     String c7ProcessDefinitionId = c7AuditLog.getProcessDefinitionId();
     if (c7ProcessDefinitionId != null && isMigrated(c7ProcessDefinitionId, HISTORY_PROCESS_DEFINITION)) {
-      Long processDefinitionKey = findProcessDefinitionKey(c7ProcessDefinitionId);
+      Long processDefinitionKey = findProcessDefinitionKey(c7ProcessDefinitionId, skipReasons);
       builder.processDefinitionKey(processDefinitionKey);
       if (EntityTypes.PROCESS_DEFINITION.equals(c7AuditLog.getEntityType())){
         builder.entityKey(String.valueOf(processDefinitionKey));
@@ -204,17 +209,21 @@ public class AuditLogMigrator extends HistoryEntityMigrator<UserOperationLogEntr
    *
    * @param builder the audit log builder
    * @param c7AuditLog the user operation log entry from Camunda 7
+   * @param skipReasons the collector for missing C8 entities
    */
-  protected void resolveUserTaskKey(Builder builder, UserOperationLogEntry c7AuditLog) {
+  protected void resolveUserTaskKey(Builder builder, UserOperationLogEntry c7AuditLog, SkipReasons skipReasons) {
     String c7TaskId = c7AuditLog.getTaskId();
     if (c7TaskId != null && isMigrated(c7TaskId, HISTORY_USER_TASK)) {
       Long taskKey = dbClient.findC8KeyByC7IdAndType(c7TaskId, HISTORY_USER_TASK);
       if (EntityTypes.TASK.equals(c7AuditLog.getEntityType())){
         builder.entityKey(String.valueOf(taskKey));
       }
-      UserTaskDbModel userTaskDbModel = c8Client.findUserTaskOrThrow(taskKey);
-      builder.userTaskKey(taskKey)
-          .elementInstanceKey(userTaskDbModel.elementInstanceKey());
+      builder.userTaskKey(taskKey);
+      UserTaskDbModel userTaskDbModel =
+          findC8EntityOrAddSkipReason(() -> c8Client.findUserTaskOrThrow(taskKey), skipReasons);
+      if (userTaskDbModel != null) {
+        builder.elementInstanceKey(userTaskDbModel.elementInstanceKey());
+      }
     }
   }
 

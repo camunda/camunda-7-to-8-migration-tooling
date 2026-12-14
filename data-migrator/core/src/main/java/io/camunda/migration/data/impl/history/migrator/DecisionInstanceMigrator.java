@@ -101,12 +101,13 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
       HistoryMigratorLogs.migratingDecisionInstance(c7DecisionInstanceId);
 
       var builder = new Builder();
+      var skipReasons = new SkipReasons();
 
       // Check if this is a standalone decision (not triggered by a BPMN)
       var isStandaloneDecision = c7DecisionInstance.getProcessDefinitionKey() == null;
 
       if (isMigrated(c7DecisionInstance.getDecisionDefinitionId(), HISTORY_DECISION_DEFINITION)) {
-        var decisionDefinition = findDecisionDefinition(c7DecisionInstance.getDecisionDefinitionId());
+        var decisionDefinition = findDecisionDefinition(c7DecisionInstance.getDecisionDefinitionId(), skipReasons);
         if (decisionDefinition != null) {
           Long decisionDefinitionKey = decisionDefinition.decisionDefinitionKey();
           if (decisionDefinitionKey != null) {
@@ -122,20 +123,20 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
       String rootProcessInstanceId = c7DecisionInstance.getRootProcessInstanceId();
       if (!isStandaloneDecision) {
         if (isMigrated(c7DecisionInstance.getProcessDefinitionId(), HISTORY_PROCESS_DEFINITION)) {
-          var processDefinitionKey = findProcessDefinitionKey(c7DecisionInstance.getProcessDefinitionId());
+          var processDefinitionKey = findProcessDefinitionKey(c7DecisionInstance.getProcessDefinitionId(), skipReasons);
           if (processDefinitionKey != null) {
             builder.processDefinitionKey(processDefinitionKey);
           }
         }
 
         if (isMigrated(c7DecisionInstance.getProcessInstanceId(), HISTORY_PROCESS_INSTANCE)) {
-          var processInstance = findProcessInstanceByC7Id(c7DecisionInstance.getProcessInstanceId());
+          var processInstance = findProcessInstanceByC7Id(c7DecisionInstance.getProcessInstanceId(), skipReasons);
           if (processInstance != null && processInstance.processInstanceKey() != null) {
             builder.processInstanceKey(processInstance.processInstanceKey());
           }
         }
 
-        Long rootProcessInstanceKey = findRootProcessInstanceKey(rootProcessInstanceId);
+        Long rootProcessInstanceKey = findRootProcessInstanceKey(rootProcessInstanceId, skipReasons);
         if (rootProcessInstanceKey != null) {
           builder.rootProcessInstanceKey(rootProcessInstanceKey)
               .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(rootProcessInstanceId));
@@ -144,13 +145,16 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
         if (isMigrated(c7DecisionInstance.getActivityInstanceId(), HISTORY_FLOW_NODE)) {
           var flowNodeInstanceKey = findFlowNodeInstanceKey(c7DecisionInstance.getActivityInstanceId());
           if (flowNodeInstanceKey != null) {
-            var flowNode = c8Client.findFlowNodeOrThrow(flowNodeInstanceKey);
-            if (flowNode.flowNodeInstanceKey() != null) {
-              builder.flowNodeInstanceKey(flowNode.flowNodeInstanceKey());
-            }
+            var flowNode = findC8EntityOrAddSkipReason(
+                () -> c8Client.findFlowNodeOrThrow(flowNodeInstanceKey), skipReasons);
+            if (flowNode != null) {
+              if (flowNode.flowNodeInstanceKey() != null) {
+                builder.flowNodeInstanceKey(flowNode.flowNodeInstanceKey());
+              }
 
-            if (flowNode.flowNodeId() != null) {
-              builder.flowNodeId(flowNode.flowNodeId());
+              if (flowNode.flowNodeId() != null) {
+                builder.flowNodeId(flowNode.flowNodeId());
+              }
             }
           }
         }
@@ -173,7 +177,6 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
       builder.historyCleanupDate(calculateHistoryCleanupDateForChild(evaluationTime, removalTime));
 
       var c7Entity = C7Entity.of(c7DecisionInstance);
-      var skipReasons = new SkipReasons();
       DecisionInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
       skipReasons.addIf(dbModel.decisionDefinitionKey() == null || dbModel.rootDecisionDefinitionKey() == null,
@@ -258,6 +261,10 @@ public class DecisionInstanceMigrator extends HistoryEntityMigrator<HistoricDeci
     }
 
     return c8Client.findDecisionDefinitionOrThrow(key);
+  }
+
+  protected DecisionDefinitionEntity findDecisionDefinition(String decisionDefinitionId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findDecisionDefinition(decisionDefinitionId), skipReasons);
   }
 
   /**

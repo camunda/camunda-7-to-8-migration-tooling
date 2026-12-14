@@ -96,6 +96,7 @@ public class UserTaskMigrator extends HistoryEntityMigrator<HistoricTaskInstance
         throw new EntitySkippedException(c7UserTask, SKIP_REASON_UNSUPPORTED_SA_TASKS);
       }
 
+      var skipReasons = new SkipReasons();
       String c7FormId = null;
       if (c7UserTask.getProcessDefinitionId() != null) {
         c7FormId = c7Client.getFormId(c7UserTask.getProcessDefinitionId(), c7UserTask.getTaskDefinitionKey());
@@ -104,7 +105,7 @@ public class UserTaskMigrator extends HistoryEntityMigrator<HistoricTaskInstance
       var builder = new UserTaskDbModel.Builder();
       boolean processInstanceMigrated = isMigrated(c7UserTask.getProcessInstanceId(), HISTORY_PROCESS_INSTANCE);
       if (processInstanceMigrated) {
-        var processInstance = findProcessInstanceByC7Id(c7UserTask.getProcessInstanceId());
+        var processInstance = findProcessInstanceByC7Id(c7UserTask.getProcessInstanceId(), skipReasons);
         if (processInstance != null) {
           builder.processInstanceKey(processInstance.processInstanceKey())
               .processDefinitionVersion(processInstance.processDefinitionVersion());
@@ -113,13 +114,13 @@ public class UserTaskMigrator extends HistoryEntityMigrator<HistoricTaskInstance
         }
         if (isMigrated(c7UserTask.getActivityInstanceId(), HISTORY_FLOW_NODE)) {
           var elementInstanceKey = findFlowNodeInstanceKey(c7UserTask.getActivityInstanceId());
-          var processDefinitionKey = findProcessDefinitionKey(c7UserTask.getProcessDefinitionId());
+          var processDefinitionKey = findProcessDefinitionKey(c7UserTask.getProcessDefinitionId(), skipReasons);
           builder.processDefinitionKey(processDefinitionKey).elementInstanceKey(elementInstanceKey);
         }
       }
 
       String c7RootProcessInstanceId = c7UserTask.getRootProcessInstanceId();
-      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
       if (rootProcessInstanceKey != null) {
         builder.rootProcessInstanceKey(rootProcessInstanceKey)
             .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
@@ -131,7 +132,6 @@ public class UserTaskMigrator extends HistoryEntityMigrator<HistoricTaskInstance
       }
 
       var c7Entity = C7Entity.of(c7UserTask);
-      var skipReasons = new SkipReasons();
       UserTaskDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
       boolean processInstanceMissing = dbModel.processInstanceKey() == null || dbModel.processDefinitionVersion() == null;

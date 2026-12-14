@@ -81,12 +81,13 @@ public class IncidentMigrator extends HistoryEntityMigrator<HistoricIncident, In
     if (shouldMigrate(c7IncidentId, HISTORY_INCIDENT)) {
       AtomicBoolean hasMultipleFlowNodes = new AtomicBoolean(false);
       HistoryMigratorLogs.migratingHistoricIncident(c7IncidentId);
-      var c7ProcessInstance = findProcessInstanceByC7Id(c7Incident.getProcessInstanceId());
+      var skipReasons = new SkipReasons();
+      var c7ProcessInstance = findProcessInstanceByC7Id(c7Incident.getProcessInstanceId(), skipReasons);
       Long processInstanceKey;
       Long flowNodeInstanceKey;
 
       var builder = new Builder();
-      var processDefinitionKey = findProcessDefinitionKey(c7Incident.getProcessDefinitionId());
+      var processDefinitionKey = findProcessDefinitionKey(c7Incident.getProcessDefinitionId(), skipReasons);
       builder.processDefinitionKey(processDefinitionKey);
       if (c7ProcessInstance != null) {
         processInstanceKey = c7ProcessInstance.processInstanceKey();
@@ -100,7 +101,7 @@ public class IncidentMigrator extends HistoryEntityMigrator<HistoricIncident, In
       }
 
       String c7RootProcessInstanceId = c7Incident.getRootProcessInstanceId();
-      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
       if (rootProcessInstanceKey != null) {
         builder.rootProcessInstanceKey(rootProcessInstanceKey)
             .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
@@ -109,7 +110,6 @@ public class IncidentMigrator extends HistoryEntityMigrator<HistoricIncident, In
       resolveJobKey(c7Incident, builder);
 
       var c7Entity = C7Entity.of(c7Incident);
-      var skipReasons = new SkipReasons();
       IncidentDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
       skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);

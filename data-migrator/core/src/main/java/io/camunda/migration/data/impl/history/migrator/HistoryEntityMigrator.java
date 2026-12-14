@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.camunda.bpm.engine.ProcessEngine;
 import org.camunda.bpm.engine.impl.util.ClockUtil;
 import org.camunda.bpm.engine.repository.ResourceDefinition;
@@ -355,6 +356,10 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     return null;
   }
 
+  protected Long findRootProcessInstanceKey(String c7RootProcessInstanceId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findRootProcessInstanceKey(c7RootProcessInstanceId), skipReasons);
+  }
+
   protected Long findProcessDefinitionKey(String processDefinitionId) {
     Long key = dbClient.findC8KeyByC7IdAndType(processDefinitionId, TYPE.HISTORY_PROCESS_DEFINITION);
     if (key == null) {
@@ -362,6 +367,10 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     }
 
     return c8Client.findProcessDefinitionOrThrow(key).processDefinitionKey();
+  }
+
+  protected Long findProcessDefinitionKey(String processDefinitionId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findProcessDefinitionKey(processDefinitionId), skipReasons);
   }
 
   protected ProcessInstanceEntity findProcessInstanceByC7Id(String processInstanceId) {
@@ -375,6 +384,22 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     }
 
     return c8Client.findProcessInstanceOrThrow(c8Key);
+  }
+
+  protected ProcessInstanceEntity findProcessInstanceByC7Id(String processInstanceId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findProcessInstanceByC7Id(processInstanceId), skipReasons);
+  }
+
+  /**
+   * Records an expected stale C8 mapping and returns {@code null}, allowing independent validations to continue.
+   */
+  protected <T> T findC8EntityOrAddSkipReason(Supplier<T> lookup, SkipReasons skipReasons) {
+    try {
+      return lookup.get();
+    } catch (C8EntityNotFoundException e) {
+      skipReasons.add(e.getMessage());
+      return null;
+    }
   }
 
   protected Long findFlowNodeInstanceKey(String activityInstanceId) {

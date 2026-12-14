@@ -90,15 +90,16 @@ public class ExternalTaskMigrator extends HistoryEntityMigrator<HistoricExternal
     if (shouldMigrate(c7ExternalTaskId, HISTORY_EXTERNAL_TASK)) {
       AtomicBoolean hasMultipleFlowNodes = new AtomicBoolean(false);
       logMigratingExternalTask(c7ExternalTaskId);
+      var skipReasons = new SkipReasons();
 
       var jobKey = getNextKey();
       var builder = new JobDbModel.Builder().jobKey(jobKey);
 
-      var processDefinitionKey = findProcessDefinitionKey(c7ExternalTaskLog.getProcessDefinitionId());
+      var processDefinitionKey = findProcessDefinitionKey(c7ExternalTaskLog.getProcessDefinitionId(), skipReasons);
       builder.processDefinitionKey(processDefinitionKey);
 
       String c7ProcessInstanceId = c7ExternalTaskLog.getProcessInstanceId();
-      ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId);
+      ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
       if (processInstance != null) {
         builder.processInstanceKey(processInstance.processInstanceKey());
 
@@ -110,7 +111,7 @@ public class ExternalTaskMigrator extends HistoryEntityMigrator<HistoricExternal
       }
 
       String c7RootProcessInstanceId = c7ExternalTaskLog.getRootProcessInstanceId();
-      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
       if (rootProcessInstanceKey != null) {
         builder.rootProcessInstanceKey(rootProcessInstanceKey)
             .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
@@ -120,7 +121,6 @@ public class ExternalTaskMigrator extends HistoryEntityMigrator<HistoricExternal
       builder.lastUpdateTime(convertDate(c7Client.getHistoricExternalTaskLogLatest(c7ExternalTaskId).getTimestamp()));
 
       var c7Entity = C7Entity.of(c7ExternalTaskLog);
-      var skipReasons = new SkipReasons();
       JobDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
       skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);

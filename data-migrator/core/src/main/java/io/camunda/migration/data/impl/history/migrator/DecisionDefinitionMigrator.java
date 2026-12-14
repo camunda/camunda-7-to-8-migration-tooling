@@ -75,14 +75,18 @@ public class DecisionDefinitionMigrator extends HistoryEntityMigrator<DecisionDe
       var creationTime = c7Client.getDefinitionDeploymentTime(c7DecisionDefinition.getDeploymentId());
 
       var builder = new DecisionDefinitionDbModelBuilder();
+      var skipReasons = new SkipReasons();
 
       String drdId = c7DecisionDefinition.getDecisionRequirementsDefinitionId();
       if (drdId != null) {
         Long decisionRequirementsKey = dbClient.findC8KeyByC7IdAndType(drdId, HISTORY_DECISION_REQUIREMENT);
         if (decisionRequirementsKey != null) {
           builder.decisionRequirementsKey(decisionRequirementsKey);
-          DecisionRequirementsEntity c8Drd = c8Client.findDecisionRequirementsOrThrow(decisionRequirementsKey);
-          builder.decisionRequirementsName(c8Drd.name()).decisionRequirementsVersion(c8Drd.version());
+          DecisionRequirementsEntity c8Drd = findC8EntityOrAddSkipReason(
+              () -> c8Client.findDecisionRequirementsOrThrow(decisionRequirementsKey), skipReasons);
+          if (c8Drd != null) {
+            builder.decisionRequirementsName(c8Drd.name()).decisionRequirementsVersion(c8Drd.version());
+          }
         }
       } else {
         // For single c7 decisions (no DRD), generate a C8 DecisionRequirementsDefinition to store the DMN XML
@@ -98,7 +102,6 @@ public class DecisionDefinitionMigrator extends HistoryEntityMigrator<DecisionDe
       }
 
       var c7Entity = C7Entity.of(c7DecisionDefinition, creationTime);
-      var skipReasons = new SkipReasons();
       DecisionDefinitionDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
       skipReasons.addIf(dbModel.decisionRequirementsKey() == null || dbModel.decisionRequirementsId() == null,

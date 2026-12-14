@@ -108,10 +108,10 @@ public class JobMigrator extends HistoryEntityMigrator<HistoricJobLog, JobDbMode
       var jobKey = getNextKey();
       var builder = new JobDbModel.Builder().jobKey(jobKey);
 
-      var processDefinitionKey = findProcessDefinitionKey(c7JobLog.getProcessDefinitionId());
+      var processDefinitionKey = findProcessDefinitionKey(c7JobLog.getProcessDefinitionId(), skipReasons);
       builder.processDefinitionKey(processDefinitionKey);
       String c7ProcessInstanceId = c7JobLog.getProcessInstanceId();
-      ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId);
+      ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
       if (processInstance != null) {
         builder.processInstanceKey(processInstance.processInstanceKey());
 
@@ -123,7 +123,7 @@ public class JobMigrator extends HistoryEntityMigrator<HistoricJobLog, JobDbMode
       }
 
       String c7RootProcessInstanceId = c7JobLog.getRootProcessInstanceId();
-      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId);
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
       if (rootProcessInstanceKey != null) {
         builder.rootProcessInstanceKey(rootProcessInstanceKey)
             .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));

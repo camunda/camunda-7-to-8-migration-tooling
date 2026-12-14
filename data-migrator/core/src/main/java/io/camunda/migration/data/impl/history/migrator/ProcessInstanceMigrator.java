@@ -88,7 +88,8 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
     String c7ProcessInstanceId = c7ProcessInstance.getId();
     if (shouldMigrate(c7ProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
       HistoryMigratorLogs.migratingProcessInstance(c7ProcessInstanceId);
-      Long processDefinitionKey = findProcessDefinitionKey(c7ProcessInstance.getProcessDefinitionId());
+      var skipReasons = new SkipReasons();
+      Long processDefinitionKey = findProcessDefinitionKey(c7ProcessInstance.getProcessDefinitionId(), skipReasons);
 
       var builder = new ProcessInstanceDbModelBuilder();
 
@@ -101,7 +102,7 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
 
       String c7SuperProcessInstanceId = c7ProcessInstance.getSuperProcessInstanceId();
       if (c7SuperProcessInstanceId != null) {
-        ProcessInstanceEntity parentInstance = findProcessInstanceByC7Id(c7SuperProcessInstanceId);
+        ProcessInstanceEntity parentInstance = findProcessInstanceByC7Id(c7SuperProcessInstanceId, skipReasons);
         if (parentInstance != null) {
           Long parentProcessInstanceKey = parentInstance.processInstanceKey();
           builder.parentProcessInstanceKey(parentProcessInstanceKey);
@@ -119,7 +120,7 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
         int partitionId = partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId);
         builder.partitionId(partitionId);
 
-        ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
+        ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId, skipReasons);
         if (rootProcessInstance != null) {
           rootProcessInstanceKey = rootProcessInstance.processInstanceKey();
           builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey());
@@ -140,7 +141,6 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
           .treePath(generateTreepath(rootProcessInstanceKey, processInstanceKey));
 
       var c7Entity = C7Entity.of(c7ProcessInstance);
-      var skipReasons = new SkipReasons();
       ProcessInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
       skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);

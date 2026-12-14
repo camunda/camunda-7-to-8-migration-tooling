@@ -10,6 +10,13 @@ package io.camunda.migration.data.qa.history.entity;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIPPING;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_DELETED_IN_C8;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_DELETED_IN_C8_ASSOCIATED;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_DECISION_DEFINITION;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_FLOW_NODE;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_FORM;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_PARENT_PROCESS_INSTANCE;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_PROCESS_DEFINITION;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_PROCESS_INSTANCE;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_AUDIT_LOG;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_DECISION_DEFINITION;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_DECISION_INSTANCE;
@@ -19,12 +26,16 @@ import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTOR
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_DEFINITION;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_USER_TASK;
+import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_VARIABLE;
+import static io.camunda.migration.data.impl.util.SkipReasons.DELIMITER;
 import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.camunda.bpm.engine.variable.Variables.stringValue;
 
 import io.camunda.db.rdbms.write.domain.FlowNodeInstanceDbModel;
 import io.camunda.migration.data.HistoryMigrator;
+import io.camunda.migration.data.config.property.MigratorProperties;
+import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.migration.data.qa.history.HistoryMigrationAbstractTest;
 import io.camunda.migration.data.qa.util.WhiteBox;
 import io.camunda.search.entities.DecisionDefinitionEntity;
@@ -38,6 +49,7 @@ import java.util.Map;
 import org.camunda.bpm.engine.IdentityService;
 import org.camunda.bpm.engine.history.HistoricActivityInstance;
 import org.camunda.bpm.engine.history.HistoricDecisionInstance;
+import org.camunda.bpm.engine.impl.util.ClockUtil;
 import org.camunda.bpm.engine.history.UserOperationLogEntry;
 import org.camunda.bpm.engine.repository.DecisionDefinition;
 import org.camunda.bpm.engine.variable.Variables;
@@ -70,12 +82,149 @@ public class HistoryC8EntityDeletedTest extends HistoryMigrationAbstractTest {
   @Autowired
   protected IdentityService identityService;
 
+  @Autowired
+  protected MigratorProperties migratorProperties;
+
+  @Autowired
+  protected IdKeyMapper idKeyMapper;
+
   @RegisterExtension
   protected final LogCapturer logs = LogCapturer.create().captureForType(HistoryMigrator.class, Level.DEBUG);
 
   @AfterEach
   public void cleanupIdentity() {
     identityService.clearAuthentication();
+    migratorProperties.setSaveSkipReason(false);
+  }
+
+  @Test
+  @WhiteBox
+  public void shouldCollectIndependentReasonsWhenRootProcessInstanceWasDeletedInC8() {
+    // given: the root is migrated before the called process definition is deployed
+    migratorProperties.setSaveSkipReason(true);
+    deployer.deployCamunda7Decision("simpleDmn.dmn");
+    BpmnModelInstance callingProcess = Bpmn.createExecutableProcess("callingProcessId")
+        .startEvent()
+        .userTask("rootUserTask")
+        .callActivity()
+        .calledElement("calledProcessInstanceId")
+        .endEvent()
+        .done();
+    deployer.deployC7ModelInstance("callingProcessId", callingProcess);
+    var rootProcessInstance = runtimeService.startProcessInstanceByKey("callingProcessId");
+    runtimeService.setVariable(rootProcessInstance.getId(), "inputA", "A");
+    var rootTask = taskService.createTaskQuery().processInstanceId(rootProcessInstance.getId()).singleResult();
+    assertThat(rootTask).isNotNull();
+    var rootVariable = historyService.createHistoricVariableInstanceQuery()
+        .processInstanceId(rootProcessInstance.getId())
+        .singleResult();
+    assertThat(rootVariable).isNotNull();
+
+    historyMigrator.migrateByType(HISTORY_PROCESS_DEFINITION);
+    historyMigrator.migrateByType(HISTORY_DECISION_DEFINITION);
+    historyMigrator.migrateByType(HISTORY_PROCESS_INSTANCE);
+
+    Long rootProcessInstanceKey =
+        searchHistoricProcessInstances("callingProcessId").getFirst().processInstanceKey();
+    rdbmsQuery.update("DELETE FROM PROCESS_INSTANCE WHERE PROCESS_INSTANCE_KEY = ?", rootProcessInstanceKey);
+    historyMigrator.migrateByType(HISTORY_VARIABLE);
+
+    ClockUtil.offset(1_000L);
+    BpmnModelInstance calledProcess = Bpmn.createExecutableProcess("calledProcessInstanceId")
+        .startEvent("calledStartEvent")
+        .businessRuleTask("businessRuleTaskId")
+          .camundaDecisionRef("simpleDecisionId")
+        .userTask("calledUserTask")
+          .camundaFormRef("simple-form")
+          .camundaFormRefBinding("latest")
+        .endEvent("calledEndEvent")
+        .done();
+    deployer.deployC7ModelInstance("calledProcessInstanceId", calledProcess);
+    repositoryService.createDeployment()
+        .addClasspathResource("io/camunda/migration/data/form/simple-form.form")
+        .deploy();
+
+    // when: the child is created after the root C8 instance was deleted
+    taskService.complete(rootTask.getId());
+    var childProcessInstance = runtimeService.createProcessInstanceQuery()
+        .superProcessInstanceId(rootProcessInstance.getId())
+        .singleResult();
+    assertThat(childProcessInstance).isNotNull();
+    var childUserTask = taskService.createTaskQuery()
+        .processInstanceId(childProcessInstance.getId())
+        .singleResult();
+    assertThat(childUserTask).isNotNull();
+    var decisionInstance = historyService.createHistoricDecisionInstanceQuery()
+        .processInstanceId(childProcessInstance.getId())
+        .singleResult();
+    assertThat(decisionInstance).isNotNull();
+    String childStartEventId = historyService.createHistoricActivityInstanceQuery()
+        .processInstanceId(childProcessInstance.getId())
+        .activityId("calledStartEvent")
+        .singleResult()
+        .getId();
+
+    historyMigrator.migrateByType(HISTORY_PROCESS_INSTANCE);
+    historyMigrator.migrateByType(HISTORY_FLOW_NODE);
+    historyMigrator.migrateByType(HISTORY_DECISION_INSTANCE);
+    historyMigrator.migrateByType(HISTORY_USER_TASK);
+
+    // then: lookup failures do not hide independent validations in these entity migrators
+    String deletedRoot = String.format(SKIP_REASON_DELETED_IN_C8,
+        HISTORY_PROCESS_INSTANCE.getDisplayName(), rootProcessInstanceKey);
+    assertSavedSkipReason(HISTORY_PROCESS_INSTANCE, childProcessInstance.getId(),
+        String.join(DELIMITER, deletedRoot, SKIP_REASON_MISSING_PROCESS_DEFINITION,
+            SKIP_REASON_MISSING_PARENT_PROCESS_INSTANCE));
+    assertSavedSkipReason(HISTORY_VARIABLE, rootVariable.getId(),
+        String.join(DELIMITER, deletedRoot, SKIP_REASON_MISSING_PROCESS_INSTANCE));
+    assertSavedSkipReason(HISTORY_FLOW_NODE, childStartEventId,
+        String.join(DELIMITER, deletedRoot, SKIP_REASON_MISSING_PROCESS_INSTANCE,
+            SKIP_REASON_MISSING_PROCESS_DEFINITION, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE));
+    assertSavedSkipReason(HISTORY_DECISION_INSTANCE, decisionInstance.getId(),
+        String.join(DELIMITER, deletedRoot, SKIP_REASON_MISSING_PROCESS_DEFINITION,
+            SKIP_REASON_MISSING_PROCESS_INSTANCE, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE));
+    assertSavedSkipReason(HISTORY_USER_TASK, childUserTask.getId(),
+        String.join(DELIMITER, deletedRoot, SKIP_REASON_MISSING_PROCESS_INSTANCE,
+            SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE, SKIP_REASON_MISSING_FORM));
+  }
+
+  @Test
+  @WhiteBox
+  public void shouldCollectOtherDecisionInstanceReasonsWhenDecisionDefinitionAndFlowNodeWereDeletedInC8() {
+    // given
+    migratorProperties.setSaveSkipReason(true);
+    deployer.deployCamunda7Decision("simpleDmn.dmn");
+    deployer.deployCamunda7Process("businessRuleProcess.bpmn");
+    var processInstance = runtimeService.startProcessInstanceByKey("businessRuleProcessId",
+        Variables.createVariables().putValue("inputA", stringValue("A")));
+
+    historyMigrator.migrateByType(HISTORY_PROCESS_DEFINITION);
+    historyMigrator.migrateByType(HISTORY_PROCESS_INSTANCE);
+    historyMigrator.migrateByType(HISTORY_FLOW_NODE);
+    historyMigrator.migrateByType(HISTORY_DECISION_DEFINITION);
+
+    HistoricDecisionInstance decisionInstance = historyService.createHistoricDecisionInstanceQuery()
+        .processInstanceId(processInstance.getId())
+        .singleResult();
+    Long decisionDefinitionKey = searchHistoricDecisionDefinitions("simpleDecisionId")
+        .getFirst()
+        .decisionDefinitionKey();
+    Long flowNodeKey = dbClient.findC8KeyByC7IdAndType(decisionInstance.getActivityInstanceId(), HISTORY_FLOW_NODE);
+    assertThat(flowNodeKey).isNotNull();
+    rdbmsQuery.update("DELETE FROM DECISION_DEFINITION WHERE DECISION_DEFINITION_KEY = ?", decisionDefinitionKey);
+    rdbmsQuery.update("DELETE FROM FLOW_NODE_INSTANCE WHERE FLOW_NODE_INSTANCE_KEY = ?", flowNodeKey);
+
+    // when
+    historyMigrator.migrateByType(HISTORY_DECISION_INSTANCE);
+
+    // then
+    String deletedDecisionDefinition = String.format(SKIP_REASON_DELETED_IN_C8,
+        HISTORY_DECISION_DEFINITION.getDisplayName(), decisionDefinitionKey);
+    String deletedFlowNode = String.format(SKIP_REASON_DELETED_IN_C8,
+        HISTORY_FLOW_NODE.getDisplayName(), flowNodeKey);
+    assertSavedSkipReason(HISTORY_DECISION_INSTANCE, decisionInstance.getId(),
+        String.join(DELIMITER, deletedDecisionDefinition, deletedFlowNode,
+            SKIP_REASON_MISSING_DECISION_DEFINITION, SKIP_REASON_MISSING_FLOW_NODE));
   }
 
   // ---- Process definition / process instance scenarios ----------------------------------------
@@ -321,5 +470,14 @@ public class HistoryC8EntityDeletedTest extends HistoryMigrationAbstractTest {
     // then – the job must be skipped because its async-after flow node was deleted
     logs.assertContains(formatMessage(SKIP_REASON_DELETED_IN_C8_ASSOCIATED,
             HISTORY_FLOW_NODE.getDisplayName(), processInstanceKey, "startEvent"));
+  }
+
+  protected void assertSavedSkipReason(IdKeyMapper.TYPE type, String c7Id, String expectedSkipReason) {
+    var skipped = idKeyMapper.findSkippedByTypeWithOffset(type, 0, 100).stream()
+        .filter(mapping -> mapping.getC7Id().equals(c7Id))
+        .findFirst()
+        .orElseThrow();
+    assertThat(skipped.getSkipReason()).isEqualTo(expectedSkipReason);
+    logs.assertContains(formatMessage(SKIPPING, type.getDisplayName(), c7Id, expectedSkipReason));
   }
 }
