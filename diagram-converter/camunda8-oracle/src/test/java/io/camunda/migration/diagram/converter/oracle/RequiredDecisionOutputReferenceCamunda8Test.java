@@ -145,6 +145,14 @@ class RequiredDecisionOutputReferenceCamunda8Test {
     assertThat(evaluateFeelExpression(feelString)).isEqualTo("O\"Brien");
   }
 
+  @Test
+  void shouldPreserveStaticInterpolationTextWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn("text", "prefix\" ${'value'}").result();
+
+    assertThat(evaluateFeelExpression(feelExpression)).isEqualTo("prefix\" value");
+  }
+
   private record Conversion(
       String convertedXml,
       Map<String, List<String>> findingsByElement,

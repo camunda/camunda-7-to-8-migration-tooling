@@ -157,6 +157,13 @@ public class ExpressionTransformer {
     if (segments == null) {
       return juelExpression;
     }
+    if (segments.size() > 1
+        && segments.stream()
+            .anyMatch(segment ->
+                segment.expression()
+                    && SPIN_JSON_CONSTRUCTOR_PATTERN.matcher(segment.value().trim()).matches())) {
+      return juelExpression;
+    }
     if (segments.size() == 1
         && !segments.get(0).expression()
         && !segments.get(0).value().trim().isEmpty()) {
@@ -168,7 +175,10 @@ public class ExpressionTransformer {
     for (ExpressionSegment segment : segments) {
       String value = segment.value().trim();
       if (!value.isEmpty()) {
-        expressions.add(segment.expression() ? handleExpression(value) : "\"" + value + "\"");
+        if (segment.expression() && hasUnsupportedQuotedPropertyAccess(value)) {
+          return juelExpression;
+        }
+        expressions.add(segment.expression() ? handleExpression(value) : quoteFeelString(value));
       }
     }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
@@ -302,6 +312,11 @@ public class ExpressionTransformer {
             MAX_PLAIN_DECIMAL_LENGTH);
         return null;
       }
+      if (jsonValue != null && containsUnsupportedFeelControlCharacter(jsonValue)) {
+        LOG.debug(
+            "Unable to convert Spin JSON expression to FEEL: JSON contains unsupported control characters");
+        return null;
+      }
       // JSON literals are also valid FEEL literals for primitives, contexts, and lists.
       return jsonValue == null ? null : JSON_MAPPER.writeValueAsString(jsonValue);
     } catch (JsonProcessingException exception) {
@@ -354,21 +369,28 @@ public class ExpressionTransformer {
   private String replaceQuotedPropertyAccesses(
       String expression, List<JuelStringLiteral> stringLiterals) {
     for (JuelStringLiteral stringLiteral : stringLiterals) {
-      String key = stringLiteral.rawValue();
-      if (stringLiteral.value() != null && isPropertyAccessKey(key)) {
-        expression =
-            expression.replace(
-                "[" + stringLiteral.placeholder() + "]", "." + stringLiteral.rawValue());
+      String key = stringLiteral.value();
+      if (key != null && isFeelDotAccessKey(key)) {
+        expression = expression.replace("[" + stringLiteral.placeholder() + "]", "." + key);
       }
     }
     return expression;
   }
 
-  private boolean isPropertyAccessKey(String key) {
-    return !key.isEmpty()
-        && (key.charAt(0) < '0' || key.charAt(0) > '9')
-        && key.indexOf('[') < 0
-        && key.indexOf(']') < 0;
+  private boolean hasUnsupportedQuotedPropertyAccess(String expression) {
+    List<JuelStringLiteral> stringLiterals = new ArrayList<>();
+    String protectedExpression = maskStringLiterals(expression, stringLiterals);
+    for (JuelStringLiteral stringLiteral : stringLiterals) {
+      if (protectedExpression.contains("[" + stringLiteral.placeholder() + "]")
+          && (stringLiteral.value() == null || !isFeelDotAccessKey(stringLiteral.value()))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private boolean isFeelDotAccessKey(String key) {
+    return key.matches("[A-Za-z_][A-Za-z0-9_]*") && !FeelReservedWords.isReservedWord(key);
   }
 
   private String replaceExecutionGetVariableCalls(
@@ -432,6 +454,30 @@ public class ExpressionTransformer {
     for (JsonNode child : jsonValue) {
       if (containsOversizedDecimal(child)) {
         return true;
+      }
+    }
+    return false;
+  }
+
+  private boolean containsUnsupportedFeelControlCharacter(JsonNode jsonValue) {
+    if (jsonValue.isTextual()
+        && jsonValue.textValue().chars().anyMatch(character -> character < 0x20)) {
+      return true;
+    }
+    if (jsonValue.isObject()) {
+      var fields = jsonValue.fields();
+      while (fields.hasNext()) {
+        var field = fields.next();
+        if (field.getKey().chars().anyMatch(character -> character < 0x20)
+            || containsUnsupportedFeelControlCharacter(field.getValue())) {
+          return true;
+        }
+      }
+    } else {
+      for (JsonNode child : jsonValue) {
+        if (containsUnsupportedFeelControlCharacter(child)) {
+          return true;
+        }
       }
     }
     return false;

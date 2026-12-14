@@ -103,8 +103,23 @@ public class ExpressionTransformerTest {
                 .isMappedTo("=\"O\\\"Brien\"")
                 .hasMethodInvocation(false),
             expressionToFeel("prefix ${S('{\"n\":1}')}")
-                .isMappedTo("=\"prefix\" + {\"n\":1}")
+                .isMappedTo("prefix ${S('{\"n\":1}')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("prefix\" ${'value'}")
+                .isMappedTo("=\"prefix\\\"\" + \"value\"")
                 .hasMethodInvocation(false),
+            expressionToFeel("${customer[\"O'Brien\"] + order.getPriority()}")
+                .isMappedTo("${customer[\"O'Brien\"] + order.getPriority()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${customer[\"O'Brien\"]}")
+                .isMappedTo("${customer[\"O'Brien\"]}")
+                .hasMethodInvocation(false),
+            expressionToFeel("${S('{\"value\":\"\\\\u0000\"}')}")
+                .isMappedTo("${S('{\"value\":\"\\\\u0000\"}')}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${S('{\"\\\\u0000\":\"value\"}')}")
+                .isMappedTo("${S('{\"\\\\u0000\":\"value\"}')}")
+                .hasMethodInvocation(true),
             expressionToFeel("${\"O'Brien\" + order.getPriority()}")
                 .isMappedTo("${\"O'Brien\" + order.getPriority()}")
                 .hasMethodInvocation(true),
@@ -215,7 +230,10 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${execution.getProcessInstanceId()}")
                 .hasUsedExecution(true),
             expressionToFeelDmn("${'a}b'}").isMappedTo("\"a}b\""),
-            expressionToFeelDmn("prefix ${S('{\"n\":1}')}").isMappedTo("\"prefix\" + {\"n\":1}"),
+            expressionToFeelDmn("prefix ${S('{\"n\":1}')}")
+                .isMappedTo("prefix ${S('{\"n\":1}')}")
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("prefix\" ${'value'}").isMappedTo("\"prefix\\\"\" + \"value\""),
             expressionToFeelDmn("${\"O'Brien\" + order.getPriority()}")
                 .isMappedTo("${\"O'Brien\" + order.getPriority()}")
                 .hasMethodInvocation(true),
