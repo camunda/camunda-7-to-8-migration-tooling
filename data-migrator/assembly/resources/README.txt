@@ -36,6 +36,9 @@ Auto-deployment
   multi-tenancy, deploy your resources manually and leave the folder empty.
 - Do not delete the `./configuration/resources` folder; the migrator fails to start without it.
   Leave it empty to skip the auto-deployment.
+- Auto-deployment does not add the `migrator` execution listener that runtime migration requires.
+  Convert your models with the Diagram Converter with the data migration execution listener
+  enabled (disabled by default; CLI flag `--add-data-migration-execution-listener`).
 
 Options
 

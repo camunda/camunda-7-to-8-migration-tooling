@@ -91,9 +91,11 @@ Limitations:
 - **Hidden files are ignored.** Files that the operating system reports as hidden are not deployed: on Linux and macOS, files whose names start with a dot (for example `.process.bpmn`); on Windows, files with the hidden attribute. Only the file itself is checked, so regular files inside a hidden folder are still deployed.
 - **No multi-tenancy support.** Resources are deployed without an explicit tenant ID, so they end up in the Camunda client's default tenant (`<default>` unless configured otherwise). If you use multi-tenancy, deploy your resources manually to the target tenants (for example with Camunda Modeler or the Orchestration Cluster REST API) and leave the folder empty.
 - **The folder must exist.** If `camunda.migrator.c8.deployment-dir` points to a folder that does not exist, the Data Migrator fails on start-up. The distribution ships with an empty `configuration/resources` folder; do not delete it.
-- Runtime migration requires each migrated model to contain the `migrator` execution listener on its blank start event. Auto-deployment does not add it; convert your models with the [Diagram Converter](../diagram-converter/) before placing them in the folder.
+- Runtime migration requires each migrated model to contain the `migrator` execution listener on its blank start event. Auto-deployment does not add it. Convert your models with the [Diagram Converter](../diagram-converter/) with the data migration execution listener enabled before placing them in the folder: this option is disabled by default (CLI flag `--add-data-migration-execution-listener`, property `flag.add-data-migration-execution-listener=true`, or `addDataMigrationExecutionListener` in the webapp API).
 
-When you run the Data Migrator outside the distribution (for example from source or in your own Spring Boot application), set `camunda.migrator.c8.deployment-dir` to enable the auto-deployment. If the property is not set or is blank, nothing is deployed.
+When you run the Data Migrator application outside the distribution (for example from source), set `camunda.migrator.c8.deployment-dir` to enable the auto-deployment. If the property is not set or is blank, nothing is deployed.
+
+The auto-deployment is triggered only by the Data Migrator application's entry point (`MigratorApp`), which is what the distribution's start scripts launch. If you embed the Data Migrator as a library in your own Spring Boot application, setting `camunda.migrator.c8.deployment-dir` alone does not deploy anything: deploy your resources to Camunda 8 yourself (for example with Camunda Modeler, the Camunda Java client, or the Orchestration Cluster REST API) before starting a migration.
 
 ## Development
 
