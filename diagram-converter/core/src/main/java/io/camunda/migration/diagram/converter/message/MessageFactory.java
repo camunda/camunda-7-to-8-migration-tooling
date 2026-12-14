@@ -134,6 +134,20 @@ public class MessageFactory {
     return INSTANCE.staticMessage("script");
   }
 
+  public static Message scriptConnector() {
+    return INSTANCE.staticMessage("script-connector");
+  }
+
+  public static Message scriptConnectorEmbedded() {
+    return INSTANCE.staticMessage("script-connector-embedded");
+  }
+
+  public static Message scriptConnectorFormat(String scriptFormat) {
+    return INSTANCE.composeMessage(
+        "script-connector-format",
+        ContextBuilder.builder().entry("scriptFormat", scriptFormat).build());
+  }
+
   public static Message loopCardinality() {
     return INSTANCE.staticMessage("loop-cardinality");
   }

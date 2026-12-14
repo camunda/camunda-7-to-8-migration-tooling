@@ -19,7 +19,7 @@ public class ConverterPropertiesTest {
     assertThat(properties.getScriptHeader()).isEqualTo("script");
     assertThat(properties.getResultVariableHeader()).isEqualTo("resultVariable");
     assertThat(properties.getDefaultJobType()).isEqualTo("camunda-7-adapter");
-    assertThat(properties.getScriptJobType()).isEqualTo("script");
+    assertThat(properties.getScriptJobType()).isEqualTo("io.camunda.community:script-connector:1");
     assertThat(properties.getResourceHeader()).isEqualTo("resource");
     assertThat(properties.getScriptFormatHeader()).isEqualTo("language");
     assertThat(properties.getPlatformVersion()).isEqualTo("8.10");

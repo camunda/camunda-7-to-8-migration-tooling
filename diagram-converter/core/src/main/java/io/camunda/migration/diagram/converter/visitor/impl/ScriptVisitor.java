@@ -9,11 +9,13 @@ package io.camunda.migration.diagram.converter.visitor.impl;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
+import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection;
 import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractBpmnElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
+import io.camunda.migration.diagram.converter.visitor.impl.element.InputOutputParameterVisitor;
 
 public class ScriptVisitor extends AbstractBpmnElementVisitor {
 
@@ -34,6 +36,18 @@ public class ScriptVisitor extends AbstractBpmnElementVisitor {
       context.addConversion(
           ScriptTaskConvertible.class, convertible -> convertible.setExpression("=" + script));
       context.addMessage(MessageFactory.internalScript());
+    } else if (context.getElement().getParentElement().getLocalName().equals("scriptTask")
+        && ScriptTaskVisitor.usesScriptConnector(context)) {
+      if (!ScriptTaskVisitor.isResourceScript(context.getElement().getParentElement())) {
+        context.addConversion(
+            AbstractDataMapperConvertible.class,
+            convertible ->
+                convertible.addZeebeIoMapping(
+                    MappingDirection.INPUT,
+                    InputOutputParameterVisitor.toFeelStringLiteral(script),
+                    "script.embedded"));
+        context.addMessage(MessageFactory.scriptConnectorEmbedded());
+      }
     } else {
       context.addConversion(
           AbstractDataMapperConvertible.class,

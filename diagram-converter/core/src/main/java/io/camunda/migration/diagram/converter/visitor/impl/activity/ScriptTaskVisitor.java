@@ -9,15 +9,22 @@ package io.camunda.migration.diagram.converter.visitor.impl.activity;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.NamespaceUri;
+import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
 import io.camunda.migration.diagram.converter.convertible.ServiceTaskConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
+import io.camunda.migration.diagram.converter.visitor.impl.element.InputOutputParameterVisitor;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ScriptTaskVisitor extends AbstractActivityVisitor {
+  private static final String SCRIPT_CONNECTOR_ID = "io.camunda.community:script-connector";
+  private static final String SCRIPT_CONNECTOR_VERSION = "1";
+  private static final String SCRIPT_CONNECTOR_TYPE =
+      SCRIPT_CONNECTOR_ID + ":" + SCRIPT_CONNECTOR_VERSION;
+  private static final String LEGACY_SCRIPT_JOB_TYPE = "script";
 
   public static boolean canBeInternalScript(DomElementVisitorContext context) {
     DomElement element = context.getElement();
@@ -49,8 +56,16 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   @Override
   protected void postCreationVisitor(DomElementVisitorContext context) {
     String scriptFormat = context.getElement().getAttribute(NamespaceUri.BPMN, "scriptFormat");
-    if (scriptFormat != null && !scriptFormat.trim().isEmpty()) {
-      if (!canBeInternalScript(context)) {
+    boolean hasScriptFormat = scriptFormat != null && !scriptFormat.trim().isEmpty();
+    boolean resourceScript = isResourceScript(context.getElement());
+    if (!canBeInternalScript(context) && (hasScriptFormat || resourceScript)) {
+      if (usesScriptConnector(context)) {
+        addScriptConnectorConversion(context, scriptFormat, resourceScript);
+        context.addMessage(MessageFactory.scriptConnector());
+        if (hasScriptFormat && !resourceScript) {
+          context.addMessage(MessageFactory.scriptConnectorFormat(scriptFormat));
+        }
+      } else if (hasScriptFormat) {
         context.addConversion(
             ServiceTaskConvertible.class,
             convertible ->
@@ -61,15 +76,92 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
             convertible ->
                 convertible
                     .getZeebeTaskDefinition()
-                    .setType(context.getProperties().getScriptJobType()));
+                    .setType(scriptJobType(context)));
         context.addMessage(
             MessageFactory.scriptFormat(
                 context.getProperties().getScriptFormatHeader(), scriptFormat));
         context.addMessage(
             MessageFactory.scriptJobType(
-                context.getElement().getLocalName(), context.getProperties().getScriptJobType()));
+                context.getElement().getLocalName(), scriptJobType(context)));
       }
     }
+  }
+
+  /** Returns whether the current non-FEEL script task uses the community connector. */
+  public static boolean usesScriptConnector(DomElementVisitorContext context) {
+    if (!SCRIPT_CONNECTOR_TYPE.equals(context.getProperties().getScriptJobType())
+        || canBeInternalScript(context)) {
+      return false;
+    }
+    DomElement scriptTask = context.getElement();
+    while (!scriptTask.getLocalName().equals("scriptTask")
+        && !scriptTask.getRootElement().equals(scriptTask)) {
+      scriptTask = scriptTask.getParentElement();
+    }
+    String scriptFormat = scriptTask.getAttribute(NamespaceUri.BPMN, "scriptFormat");
+    boolean hasScriptFormat = scriptFormat != null && !scriptFormat.trim().isEmpty();
+    if (!hasScriptFormat && !isResourceScript(scriptTask)) {
+      return false;
+    }
+    return !("feel".equalsIgnoreCase(scriptFormat)
+        && SemanticVersion.parse(context.getProperties().getPlatformVersion()).ordinal()
+            < SemanticVersion._8_2.ordinal());
+  }
+
+  private static String scriptJobType(DomElementVisitorContext context) {
+    if (SCRIPT_CONNECTOR_TYPE.equals(context.getProperties().getScriptJobType())
+        && !usesScriptConnector(context)) {
+      return LEGACY_SCRIPT_JOB_TYPE;
+    }
+    return context.getProperties().getScriptJobType();
+  }
+
+  /** Returns whether the script task points to an external script resource. */
+  public static boolean isResourceScript(DomElement scriptTask) {
+    return scriptResource(scriptTask) != null;
+  }
+
+  private void addScriptConnectorConversion(
+      DomElementVisitorContext context, String scriptFormat, boolean resourceScript) {
+    String resource = scriptResource(context.getElement());
+    String type = resourceScript ? "resource" : "embedded";
+    context.addConversion(
+        ServiceTaskConvertible.class,
+        convertible -> {
+          convertible.getZeebeTaskDefinition().setType(SCRIPT_CONNECTOR_TYPE);
+          convertible.addZeebeTaskHeader("elementTemplateId", SCRIPT_CONNECTOR_ID);
+          convertible.addZeebeTaskHeader("elementTemplateVersion", SCRIPT_CONNECTOR_VERSION);
+          convertible.addZeebeIoMapping(MappingDirection.INPUT, "= {}", "context");
+          convertible.addZeebeIoMapping(
+              MappingDirection.INPUT,
+              InputOutputParameterVisitor.toFeelStringLiteral(type),
+              "script.type");
+          if (!resourceScript) {
+            convertible.addZeebeIoMapping(
+                MappingDirection.INPUT,
+                InputOutputParameterVisitor.toFeelStringLiteral(scriptFormat),
+                "script.language");
+          } else {
+            convertible.addZeebeIoMapping(
+                MappingDirection.INPUT,
+                InputOutputParameterVisitor.toFeelStringLiteral(resource),
+                "script.resource");
+          }
+        });
+  }
+
+  private static String scriptResource(DomElement scriptTask) {
+    String resource = scriptTask.getAttribute(NamespaceUri.CAMUNDA, "resource");
+    if (resource != null) {
+      return resource;
+    }
+    return scriptTask.getChildElements().stream()
+        .filter(element -> element.getNamespaceURI().equals(NamespaceUri.BPMN))
+        .filter(element -> element.getLocalName().equals("script"))
+        .filter(element -> element.hasAttribute("resource"))
+        .map(element -> element.getAttribute("resource"))
+        .findFirst()
+        .orElse(null);
   }
 
   @Override

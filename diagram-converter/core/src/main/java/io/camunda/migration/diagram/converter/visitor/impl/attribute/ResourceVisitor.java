@@ -15,6 +15,7 @@ import io.camunda.migration.diagram.converter.message.Message;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.visitor.AbstractSupportedAttributeVisitor;
 import io.camunda.migration.diagram.converter.visitor.impl.ConditionVisitor;
+import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
 import io.camunda.migration.diagram.converter.visitor.impl.eventDefinition.ConditionalEventDefinitionVisitor;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
@@ -28,6 +29,10 @@ public class ResourceVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     if (isSequenceFlow(context.getElement()) || isConditionalEventCondition(context.getElement())) {
+      return null;
+    }
+    if (context.getElement().getLocalName().equals("scriptTask")
+        && ScriptTaskVisitor.usesScriptConnector(context)) {
       return null;
     }
     context.addConversion(
