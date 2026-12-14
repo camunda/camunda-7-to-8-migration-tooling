@@ -64,6 +64,7 @@ import org.xml.sax.helpers.DefaultHandler;
  *   <li>All values are strings; XML carries no type information.</li>
  *   <li>The root element is kept as the single top-level key unless {@code includeRootElement} is
  *       {@code false}.</li>
+ *   <li>Conversions that map distinct XML values to the same JSON key are rejected.</li>
  * </ul>
  */
 @Order(17)  // Runs after the built-in XML transformers so that the JSON value takes precedence
@@ -166,16 +167,17 @@ public class XmlToJsonVariableTransformer implements VariableInterceptor {
     for (int i = 0; i < attributes.getLength(); i++) {
       Attr attribute = (Attr) attributes.item(i);
       if (!isNamespaceDeclaration(attribute)) {
-        result.put(attributePrefix + getName(attribute), attribute.getValue());
+        addUniqueValue(result, attributePrefix + getName(attribute), attribute.getValue());
       }
     }
 
+    Map<String, Object> childElements = new LinkedHashMap<>();
     StringBuilder text = new StringBuilder();
     NodeList children = element.getChildNodes();
     for (int i = 0; i < children.getLength(); i++) {
       Node child = children.item(i);
       switch (child.getNodeType()) {
-      case Node.ELEMENT_NODE -> addChild(result, getName(child), convertElement((Element) child));
+      case Node.ELEMENT_NODE -> addChild(childElements, getName(child), convertElement((Element) child));
       case Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> text.append(child.getNodeValue());
       default -> {
         // comments and processing instructions carry no data
@@ -183,14 +185,27 @@ public class XmlToJsonVariableTransformer implements VariableInterceptor {
       }
     }
 
+    for (Map.Entry<String, Object> childElement : childElements.entrySet()) {
+      addUniqueValue(result, childElement.getKey(), childElement.getValue());
+    }
+
     String textContent = text.toString().trim();
     if (result.isEmpty()) {
       return textContent;
     }
     if (!textContent.isEmpty()) {
-      result.put(textKey, textContent);
+      addUniqueValue(result, textKey, textContent);
     }
     return result;
+  }
+
+  protected void addUniqueValue(Map<String, Object> target, String name, Object value) {
+    if (target.containsKey(name)) {
+      throw new VariableInterceptorException(
+          XML_TO_JSON_CONVERSION_ERROR,
+          new IllegalArgumentException("Multiple XML values map to the JSON key '" + name + "'."));
+    }
+    target.put(name, value);
   }
 
   @SuppressWarnings("unchecked")

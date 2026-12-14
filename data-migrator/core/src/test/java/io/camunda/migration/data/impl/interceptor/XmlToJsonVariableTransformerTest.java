@@ -121,6 +121,47 @@ class XmlToJsonVariableTransformerTest {
         .hasMessage(XML_TO_JSON_CONVERSION_ERROR);
   }
 
+  @Test
+  void shouldRejectAttributesThatMapToTheSameJsonKey() {
+    String xml = "<item xmlns:a=\"urn:a\" xmlns:b=\"urn:b\" a:id=\"first\" b:id=\"second\"/>";
+    VariableContext context = runtimeContext(xmlObjectValue(xml));
+
+    assertThatThrownBy(() -> transformer.execute(context))
+        .isInstanceOf(VariableInterceptorException.class)
+        .hasMessage(XML_TO_JSON_CONVERSION_ERROR);
+  }
+
+  @Test
+  void shouldRejectAttributeAndChildThatMapToTheSameJsonKey() {
+    transformer.setAttributePrefix("");
+    VariableContext context = runtimeContext(xmlObjectValue("<item value=\"attribute\"><value>child</value></item>"));
+
+    assertThatThrownBy(() -> transformer.execute(context))
+        .isInstanceOf(VariableInterceptorException.class)
+        .hasMessage(XML_TO_JSON_CONVERSION_ERROR);
+  }
+
+  @Test
+  void shouldRejectMixedTextWhenTextKeyCollidesWithChildElement() {
+    transformer.setTextKey("value");
+    VariableContext context = runtimeContext(
+        xmlObjectValue("<item>label<value><amount>42</amount></value></item>"));
+
+    assertThatThrownBy(() -> transformer.execute(context))
+        .isInstanceOf(VariableInterceptorException.class)
+        .hasMessage(XML_TO_JSON_CONVERSION_ERROR);
+  }
+
+  @Test
+  void shouldRejectMixedTextWhenTextKeyCollidesWithAttribute() {
+    transformer.setTextKey("@value");
+    VariableContext context = runtimeContext(xmlObjectValue("<item value=\"attribute\">label</item>"));
+
+    assertThatThrownBy(() -> transformer.execute(context))
+        .isInstanceOf(VariableInterceptorException.class)
+        .hasMessage(XML_TO_JSON_CONVERSION_ERROR);
+  }
+
   protected static TypedValue xmlObjectValue(String xml) {
     return Variables.serializedObjectValue(xml).serializationDataFormat(XML).objectTypeName("Customer").create();
   }

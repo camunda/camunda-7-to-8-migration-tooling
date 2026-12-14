@@ -53,12 +53,14 @@ The transformer applies to runtime and history migration and uses these conversi
 - Text of elements with attributes or child elements is stored under `text-key`.
 - All values are strings because XML carries no type information.
 - With `include-root-element: false`, the content of the root element becomes the variable value.
+- If distinct XML values map to the same JSON key (for example, namespaced attributes with the same local name), conversion is rejected rather than losing data.
 
 For example, `<customer name="Jonny"><phone>111</phone><phone>222</phone></customer>` is migrated as
 `{"customer": {"@name": "Jonny", "phone": ["111", "222"]}}`.
 
-Malformed XML and XML with a DOCTYPE declaration are not converted. Runtime migration skips the process
-instance, and history migration skips the affected variable or decision instance.
+Malformed XML, XML with a DOCTYPE declaration, and XML whose values collide under the configured key
+mapping are not converted. Runtime migration skips the process instance, and history migration skips the
+affected variable or decision instance.
 
 ## Supported Camunda 8 Versions
 
