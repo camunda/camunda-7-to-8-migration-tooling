@@ -772,6 +772,59 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("数据[item > 0]");
   }
 
+  // Vertical tab and form feed are FEEL whitespace, but cannot appear in XML 1.0 text.
+  @ParameterizedTest
+  @ValueSource(
+      ints = {
+        0x0009, 0x000A, 0x000D, 0x0020, 0x0085, 0x00A0, 0x1680, 0x180E, 0x2000, 0x2001,
+        0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B,
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF
+      })
+  void shouldKeepTaskWhenFilterUsesFeelWhitespaceBetweenListAndBracket(int codePoint) {
+    String whitespace = new String(Character.toChars(codePoint));
+    String xmlWhitespace = codePoint == 0x000D ? "&#xD;" : whitespace;
+    String expression = "items" + whitespace + "[item > 0]";
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>items%s[item > 0]</text></literalExpression>
+            </decision>
+            """
+                .formatted(xmlWhitespace);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression);
+  }
+
+  @Test
+  void shouldKeepTaskWhenInputFilterUsesImplicitItem() {
+    String drd =
+        provider("Base", "item")
+            + """
+            <decision id="Top" name="Top">
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <decisionTable id="table" hitPolicy="FIRST">
+                <input id="i"><inputExpression id="ie"><text>items</text></inputExpression></input>
+                <output id="o" name="top" typeRef="boolean"/>
+                <rule id="r">
+                  <inputEntry id="entry"><text>?[item > 0]</text></inputEntry>
+                  <outputEntry id="oe"><text>true</text></outputEntry>
+                </rule>
+              </decisionTable>
+            </decision>
+            """;
+
+    Conversion conversion = convert(drd);
+
+    assertThat(taskMessages(conversion.result())).containsOnlyKeys("entry");
+    assertThat(textOf(conversion.model(), "entry")).isEqualTo("?[item > 0]");
+  }
+
   @Test
   void shouldKeepTaskWhenFilterReferenceMayResolveToItemContextField() {
     String drd =

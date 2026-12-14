@@ -59,9 +59,18 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
   private static final Pattern STRING_LITERAL = Pattern.compile("\"(?:[^\"\\\\]++|\\\\.)*+\"");
   private static final Pattern BACKTICK_NAME = Pattern.compile("`[^`]++`");
   private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z_]\\w*");
+  // FEEL includes whitespace characters that Java's \s does not recognize.
+  private static final String FEEL_WHITESPACE_CLASS =
+      "[\\x{9}-\\x{D}\\x{20}\\x{85}\\x{A0}\\x{1680}\\x{180E}\\x{2000}-\\x{200B}"
+          + "\\x{2028}-\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]";
   private static final Pattern FILTER_START =
       Pattern.compile(
-          "(?:(?<![\\p{javaJavaIdentifierPart}?])(?:\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*|`[^`]+`)|\\)|\\])\\s*\\[");
+          "(?:(?<![\\p{javaJavaIdentifierPart}?])"
+              + "(?:\\p{javaJavaIdentifierStart}(?:(?!"
+              + FEEL_WHITESPACE_CLASS
+              + ")\\p{javaJavaIdentifierPart})*+|`[^`]+`)|\\)|\\]|\\?)"
+              + FEEL_WHITESPACE_CLASS
+              + "*\\[");
 
   /** FEEL keywords: a decision whose Camunda 8 name is one of them can't be referenced. */
   private static final Set<String> FEEL_RESERVED_WORDS =

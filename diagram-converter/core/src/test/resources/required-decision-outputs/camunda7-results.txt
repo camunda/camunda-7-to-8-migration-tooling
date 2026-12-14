@@ -28,3 +28,5 @@ c7-bindings.dmn | Filter_Report | 1 | task:item
 c7-bindings.dmn | Context_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Right_Closed_Range_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Open_Left_Range_Filter_Report | 1 | task:limit
+c7-bindings.dmn | Unicode_Whitespace_Filter_Report | 1 | task:item
+c7-bindings.dmn | Input_Filter_Report | true | task:item
