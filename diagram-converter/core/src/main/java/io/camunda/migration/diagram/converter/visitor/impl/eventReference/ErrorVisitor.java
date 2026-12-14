@@ -12,7 +12,9 @@ import static io.camunda.migration.diagram.converter.NamespaceUri.*;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.ErrorConvertible;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResultMessageFactory;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
@@ -42,8 +44,15 @@ public class ErrorVisitor extends AbstractEventReferenceVisitor {
     }
     ExpressionTransformationResult expressionTransformationResult =
         ExpressionTransformer.transformToFeel(context, "Error", errorCode);
-    if (expressionTransformationResult.isExpressionValue()) {
+    if (expressionTransformationResult.isExpressionValue()
+        || (expressionTransformationResult.mapped()
+            && ExpressionMappings.isExpression(errorCode))) {
       context.addMessage(MessageFactory.errorCodeNoExpression());
+    }
+    if (expressionTransformationResult.mapped()) {
+      context.addMessage(
+          ExpressionTransformationResultMessageFactory.getMessage(
+              expressionTransformationResult, null));
     }
     context.addConversion(
         ErrorConvertible.class, c -> c.setErrorCode(expressionTransformationResult.result()));

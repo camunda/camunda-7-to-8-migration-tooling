@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -158,13 +159,19 @@ public class ExpressionTransformer {
    */
   public static String mappedExpression(
       final DomElementVisitorContext visitorContext, final String juelExpression) {
-    if (!isMappable(visitorContext, juelExpression)) {
+    return mappedExpression(
+        visitorContext.getElement(),
+        visitorContext.getProperties().getExpressionMappings(),
+        juelExpression);
+  }
+
+  /** The mapped value for an expression on the given element, if that mapping applies. */
+  public static String mappedExpression(
+      final DomElement element, final Map<String, String> mappings, final String juelExpression) {
+    if (!isMappable(element, juelExpression)) {
       return null;
     }
-    return visitorContext
-        .getProperties()
-        .getExpressionMappings()
-        .get(ExpressionMappings.normalize(juelExpression));
+    return mappings.get(ExpressionMappings.normalize(juelExpression));
   }
 
   /**
@@ -173,13 +180,16 @@ public class ExpressionTransformer {
    * by their element.
    */
   private static boolean isMappable(DomElementVisitorContext visitorContext, String expression) {
+    return isMappable(visitorContext.getElement(), expression);
+  }
+
+  private static boolean isMappable(DomElement element, String expression) {
     if (expression == null || expression.isBlank()) {
       return false;
     }
     if (ExpressionMappings.isExpression(expression)) {
       return true;
     }
-    DomElement element = visitorContext.getElement();
     DomElement parent = element == null ? null : element.getParentElement();
     return parent != null
         && Arrays.asList(DMN).contains(parent.getNamespaceURI())

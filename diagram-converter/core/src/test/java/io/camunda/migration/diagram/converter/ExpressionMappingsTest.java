@@ -367,6 +367,77 @@ public class ExpressionMappingsTest {
     String xml = dmnXml(dmn);
     assertThat(xml).contains("<text>0</text>").contains("<text>shared</text>");
     assertThat(xml).contains("<requiredDecision href=\"#B\"");
+
+    DmnModelInstance mappedReference = dmnModel(drd);
+    CONVERTER.check("shared.dmn", mappedReference, properties(Map.of("${first}", "=shared")));
+
+    String mappedXml = dmnXml(mappedReference);
+    assertThat(mappedXml).contains("<text>shared</text>").contains("<text>second</text>");
+    assertThat(mappedXml.substring(mappedXml.indexOf("<decision id=\"Top\"")))
+        .doesNotContain("<requiredDecision href=\"#B\"");
+  }
+
+  @Test
+  void shouldPlanRequirementsForUnmappedDmnOutputEntries() {
+    String drd =
+        """
+        <decision id="A" name="A">
+          <variable id="va" name="shared"/>
+          <decisionTable id="ta"><input id="ia"><inputExpression id="ea"><text>in</text></inputExpression></input><output id="oa" name="first" typeRef="string"/></decisionTable>
+        </decision>
+        <decision id="B" name="B">
+          <variable id="vb" name="shared"/>
+          <decisionTable id="tb"><input id="ib"><inputExpression id="eb"><text>in</text></inputExpression></input><output id="ob" name="second" typeRef="string"/></decisionTable>
+        </decision>
+        <decision id="Sub" name="Sub">
+          <informationRequirement id="qa"><requiredDecision href="#A"/></informationRequirement>
+          <informationRequirement id="qb"><requiredDecision href="#B"/></informationRequirement>
+          <literalExpression id="subText"><text>0</text></literalExpression>
+        </decision>
+        <decision id="Top" name="Top">
+          <informationRequirement id="qs"><requiredDecision href="#Sub"/></informationRequirement>
+          <decisionTable id="tt">
+            <input id="it"><inputExpression id="eit"><text>in</text></inputExpression></input>
+            <output id="ot" name="result" typeRef="string"/>
+            <rule id="rt"><inputEntry id="entry"><text>-</text></inputEntry><outputEntry id="output"><text>second</text></outputEntry></rule>
+          </decisionTable>
+        </decision>
+        """;
+    DmnModelInstance dmn = dmnModel(drd);
+
+    CONVERTER.check("shared.dmn", dmn, properties(Map.of("second", "=0")));
+
+    String xml = dmnXml(dmn);
+    assertThat(xml).contains("<text>shared</text>").contains("<requiredDecision href=\"#B\"");
+  }
+
+  @Test
+  void shouldMarkAmbiguousRequiredDecisionReferencesForManualTranslation() {
+    String drd =
+        """
+        <decision id="A" name="A">
+          <decisionTable id="ta"><input id="ia"><inputExpression id="ea"><text>in</text></inputExpression></input><output id="oa" name="score" typeRef="string"/></decisionTable>
+        </decision>
+        <decision id="B" name="B">
+          <decisionTable id="tb"><input id="ib"><inputExpression id="eb"><text>in</text></inputExpression></input><output id="ob" name="score" typeRef="string"/></decisionTable>
+        </decision>
+        <decision id="Top" name="Top">
+          <informationRequirement id="qa"><requiredDecision href="#A"/></informationRequirement>
+          <informationRequirement id="qb"><requiredDecision href="#B"/></informationRequirement>
+          <literalExpression id="topText"><text>score</text></literalExpression>
+        </decision>
+        """;
+    DiagramCheckResult result =
+        CONVERTER.check("ambiguous.dmn", dmnModel(drd), properties(Map.of()));
+
+    assertThat(ExpressionMappings.collect(List.of(result)))
+        .filteredOn(mapping -> mapping.camunda7Expression().equals("score"))
+        .singleElement()
+        .satisfies(mapping -> {
+          assertThat(mapping.camunda8Expression()).isNull();
+          assertThat(mapping.status())
+              .isEqualTo(ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED);
+        });
   }
 
   @Test
@@ -395,6 +466,34 @@ public class ExpressionMappingsTest {
     assertThat(Bpmn.convertToString(model))
         .contains("source=\"demo\"")
         .doesNotContain("source=\"=demo\"");
+  }
+
+  @Test
+  void shouldReportMappedEventReferenceCodes() {
+    String bpmn =
+        """
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+            id="definitions" targetNamespace="http://bpmn.io/schema/bpmn">
+          <bpmn:error id="error" errorCode="${code}"/>
+          <bpmn:escalation id="escalation" escalationCode="${code}"/>
+          <bpmn:process id="process" isExecutable="true"/>
+        </bpmn:definitions>
+        """;
+    BpmnModelInstance model =
+        Bpmn.readModelFromStream(new ByteArrayInputStream(bpmn.getBytes(StandardCharsets.UTF_8)));
+
+    DiagramCheckResult result =
+        CONVERTER.check("event-codes.bpmn", model, properties(Map.of("${code}", "MY_ERROR")));
+
+    assertThat(Bpmn.convertToString(model))
+        .contains("errorCode=\"MY_ERROR\"")
+        .contains("escalationCode=\"MY_ERROR\"");
+    assertThat(result.getResult("error").getMessages())
+        .extracting(ElementCheckMessage::getId)
+        .contains("expression-mapped", "error-code-no-expression");
+    assertThat(result.getResult("escalation").getMessages())
+        .extracting(ElementCheckMessage::getId)
+        .contains("expression-mapped", "escalation-code-no-expression");
   }
 
   @Test

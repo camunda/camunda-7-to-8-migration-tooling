@@ -10,7 +10,6 @@ package io.camunda.migration.diagram.converter.visitor.impl.dmn;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.AbstractDmnConvertible;
 import io.camunda.migration.diagram.converter.convertible.TextConvertible;
-import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
@@ -197,6 +196,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     if (visible.isEmpty()) {
       return;
     }
+    Map<String, String> expressionMappings = context.getProperties().getExpressionMappings();
+    Set<String> mentionedNames = mentionedNames(decision, expressionMappings);
     String expression = toFeel(element.getTextContent());
     if (expression == null || expression.isBlank()) {
       return;
@@ -216,6 +217,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         continue;
       }
       if (providers.size() > 1) {
+        context.markExpressionManualTranslation(element.getTextContent());
         context.addMessage(
             MessageFactory.ambiguousRequiredDecisionOutputReference(
                 trimmedExpression, name, describeProviders(providers)));
@@ -235,13 +237,10 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       // required results by binding name, so the reference would read the other decision.
       String binding = rootSegment(replacement);
       boolean shadows =
-          (indirect
-                  && !binding.equals(name)
-                  && resolution.mentionedNames(decisionId).contains(binding))
+          (indirect && !binding.equals(name) && mentionedNames.contains(binding))
               || (indirect
                   && !resolution
-                      .plannedIndirectRequirements(
-                          decisionId, decision, context.getProperties().getExpressionMappings())
+                      .plannedIndirectRequirements(decisionId, decision, expressionMappings)
                       .contains(providerId))
               || collides(resolution, directRequirements, requirementsToAdd, providerId, binding);
       if (shadows
@@ -254,6 +253,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               providerBinding,
               providers,
               resolution.evaluatedIn(decisionId))) {
+        context.markExpressionManualTranslation(element.getTextContent());
         context.addMessage(
             MessageFactory.requiredDecisionOutputReference(
                 trimmedExpression, name, providerId, replacement, indirect));
@@ -297,10 +297,13 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       Resolution resolution,
       Map<String, String> expressionMappings) {
     List<String> directRequirements = requiredDecisionIds(decision);
-    Set<String> mentionedNames = resolution.mentionedNames(decisionId);
+    Set<String> mentionedNames = mentionedNames(decision, expressionMappings);
     Map<String, Set<String>> candidatesByBinding = new LinkedHashMap<>();
-    for (String rawExpression : decisionExpressions(decision)) {
-      if (expressionMappings.containsKey(ExpressionMappings.normalize(rawExpression))) {
+    for (DomElement expressionElement : decisionExpressionElements(decision)) {
+      String rawExpression = expressionElement.getTextContent();
+      if (ExpressionTransformer.mappedExpression(
+              expressionElement, expressionMappings, rawExpression)
+          != null) {
         continue;
       }
       String expression = toFeel(rawExpression);
@@ -1010,19 +1013,31 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     return text.toString();
   }
 
-  private static List<String> decisionExpressions(DomElement decision) {
-    List<String> expressions = new ArrayList<>();
+  private static Set<String> mentionedNames(
+      DomElement decision, Map<String, String> expressionMappings) {
+    Set<String> names = new HashSet<>();
+    for (DomElement expressionElement : decisionExpressionElements(decision)) {
+      String expression = expressionElement.getTextContent();
+      String mappedExpression =
+          ExpressionTransformer.mappedExpression(expressionElement, expressionMappings, expression);
+      names.addAll(simpleNames(mappedExpression == null ? expression : mappedExpression));
+    }
+    return names;
+  }
+
+  private static List<DomElement> decisionExpressionElements(DomElement decision) {
+    List<DomElement> expressions = new ArrayList<>();
     appendDecisionExpressions(decision, expressions);
     return expressions;
   }
 
-  private static void appendDecisionExpressions(DomElement element, List<String> expressions) {
+  private static void appendDecisionExpressions(DomElement element, List<DomElement> expressions) {
     for (DomElement child : element.getChildElements()) {
       if ("textAnnotation".equals(child.getLocalName())) {
         continue;
       }
       if ("text".equals(child.getLocalName())) {
-        expressions.add(child.getTextContent());
+        expressions.add(child);
       } else {
         appendDecisionExpressions(child, expressions);
       }

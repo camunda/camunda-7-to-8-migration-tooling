@@ -12,7 +12,9 @@ import static io.camunda.migration.diagram.converter.NamespaceUri.*;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.EscalationConvertible;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResultMessageFactory;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
@@ -43,8 +45,15 @@ public class EscalationVisitor extends AbstractEventReferenceVisitor {
       context.addConversion(
           EscalationConvertible.class,
           c -> c.setEscalationCode(expressionTransformationResult.result()));
-      if (expressionTransformationResult.isExpressionValue()) {
+      if (expressionTransformationResult.isExpressionValue()
+          || (expressionTransformationResult.mapped()
+              && ExpressionMappings.isExpression(escalationCode))) {
         context.addMessage(MessageFactory.escalationCodeNoExpression());
+      }
+      if (expressionTransformationResult.mapped()) {
+        context.addMessage(
+            ExpressionTransformationResultMessageFactory.getMessage(
+                expressionTransformationResult, null));
       }
     }
     // this can be enabled as soon as escalation codes can be expressions
