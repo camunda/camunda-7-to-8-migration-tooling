@@ -132,11 +132,24 @@ Limitations:
 - **Hidden files are ignored.** Files that the operating system reports as hidden are not deployed: on Linux and macOS, files whose names start with a dot (for example `.process.bpmn`); on Windows, files with the hidden attribute. Only the file itself is checked, so regular files inside a hidden folder are still deployed.
 - **No multi-tenancy support.** Resources are deployed without an explicit tenant ID, so they end up in the Camunda client's default tenant (`<default>` unless configured otherwise). If you use multi-tenancy, deploy your resources manually to the target tenants (for example with Camunda Modeler or the Orchestration Cluster REST API) and leave the folder empty.
 - **The folder must exist.** If `camunda.migrator.c8.deployment-dir` points to a folder that does not exist, the Data Migrator fails on start-up. The distribution ships with an empty `configuration/resources` folder; do not delete it.
-- Runtime migration requires each migrated model to contain the `migrator` execution listener on its blank start event. Auto-deployment does not add it. Convert your models with the [Diagram Converter](../diagram-converter/) with the data migration execution listener enabled before placing them in the folder: this option is disabled by default (CLI flag `--add-data-migration-execution-listener`, property `flag.add-data-migration-execution-listener=true`, or `addDataMigrationExecutionListener` in the webapp API).
+- Runtime migration requires each migrated model to contain the `migrator` execution listener on its process-level start events. By default, auto-deployment does not add it: either let the Data Migrator add it (see [Auto-adding the migrator execution listener](#auto-adding-the-migrator-execution-listener)) or convert your models with the [Diagram Converter](../diagram-converter/) with the data migration execution listener enabled before placing them in the folder: this option is disabled by default (CLI flag `--add-data-migration-execution-listener`, property `flag.add-data-migration-execution-listener=true`, or `addDataMigrationExecutionListener` in the webapp API).
 
 When you run the Data Migrator application outside the distribution (for example from source), set `camunda.migrator.c8.deployment-dir` to enable the auto-deployment. If the property is not set or is blank, nothing is deployed.
 
 The auto-deployment is triggered only by the Data Migrator application's entry point (`MigratorApp`), which is what the distribution's start scripts launch. If you embed the Data Migrator as a library in your own Spring Boot application, setting `camunda.migrator.c8.deployment-dir` alone does not deploy anything: deploy your resources to Camunda 8 yourself (for example with Camunda Modeler, the Camunda Java client, or the Orchestration Cluster REST API) before starting a migration.
+
+### Auto-adding the migrator execution listener
+
+Set `camunda.migrator.c8.auto-add-migrator-listener: true` to let the auto-deployment add the migrator execution listener to your BPMN models, so you don't have to add it manually or with the Diagram Converter.
+
+How it works:
+
+- Before deploying, the Data Migrator adds an `end` execution listener to every process-level start event (the start events that the runtime validation checks) of each BPMN file (`.bpmn` or `.xml`) in the deployment folder. Start events of event subprocesses are not changed.
+- The listener's job type is the configured `camunda.migrator.validation-job-type`, or `camunda.migrator.job-type` (default `migrator`) if no validation job type is set or validation is `DISABLED`.
+- Start events that already have a listener of that job type are not changed. If a file already contains the listener on all of these start events, it is deployed unchanged. Your files in the folder are never modified; only the deployed content contains the listener.
+- If a BPMN file can't be parsed, the Data Migrator stops without deploying anything or migrating data.
+
+Note: the listener applies to every process instance started at these start events, not only to migrated ones. A process instance started in Camunda 8 by other means waits at its start event until a job worker completes the listener job. To let such instances continue, use a FEEL expression as `validation-job-type`, for example `=if legacyId != null then "migrator" else "noop"`, and complete `noop` jobs with a job worker, or remove the listener from your models once the migration is finished.
 
 ## Development
 

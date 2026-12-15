@@ -11,6 +11,7 @@ public class C8Properties {
 
   protected DataSourceProperties dataSource = null;
   protected String deploymentDir = null;
+  protected boolean autoAddMigratorListener = false;
 
   public DataSourceProperties getDataSource() {
     return dataSource;
@@ -26,6 +27,14 @@ public class C8Properties {
 
   public void setDeploymentDir(String deploymentDir) {
     this.deploymentDir = deploymentDir;
+  }
+
+  public boolean isAutoAddMigratorListener() {
+    return autoAddMigratorListener;
+  }
+
+  public void setAutoAddMigratorListener(boolean autoAddMigratorListener) {
+    this.autoAddMigratorListener = autoAddMigratorListener;
   }
 
 }

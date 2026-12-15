@@ -283,6 +283,21 @@ public class C8Client {
     }
   }
 
+  /**
+   * Deploys resources given as resource name to content.
+   */
+  public void deployResources(Map<String, byte[]> resources) {
+    DeployResourceCommandStep1.DeployResourceCommandStep2 deployResourceCmd = null;
+    var deployResource = camundaClient.newDeployResourceCommand();
+    for (Map.Entry<String, byte[]> resource : resources.entrySet()) {
+      deployResourceCmd = deployResource.addResourceBytes(resource.getValue(), resource.getKey());
+    }
+
+    if (deployResourceCmd != null) {
+      callApi(deployResourceCmd::execute, FAILED_TO_DEPLOY_C8_RESOURCES + resources.keySet());
+    }
+  }
+
   // ========== MyBatis Mapper Wrapper Methods for History Migration ==========
 
   /**
