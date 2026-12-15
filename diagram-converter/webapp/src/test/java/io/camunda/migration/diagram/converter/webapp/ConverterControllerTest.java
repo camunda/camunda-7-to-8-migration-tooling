@@ -1210,11 +1210,10 @@ public class ConverterControllerTest {
   @Test
   void invalidDiagramResponseDoesNotExposeNonParserExceptionMessage() {
     var response =
-        new ConverterController()
-            .invalidDiagramResponse(new ModelException("Internal exception: database credentials"));
+        ConverterController.invalidDiagramResponse(
+            new ModelException("Internal exception: database credentials"));
 
-    assertThat(response.getBody())
-        .isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertThat(response.getBody()).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
   }
 
   private static Stream<Arguments> invalidSchemaRequests() {

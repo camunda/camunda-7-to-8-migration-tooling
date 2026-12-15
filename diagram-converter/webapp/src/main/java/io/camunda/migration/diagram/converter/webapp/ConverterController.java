@@ -597,11 +597,11 @@ public class ConverterController {
     return ResponseEntity.badRequest().body(message);
   }
 
-  private ResponseEntity<String> invalidDiagramResponse() {
+  private static ResponseEntity<String> invalidDiagramResponse() {
     return ResponseEntity.badRequest().body(INVALID_DIAGRAM_MESSAGE);
   }
 
-  ResponseEntity<String> invalidDiagramResponse(ModelException exception) {
+  static ResponseEntity<String> invalidDiagramResponse(ModelException exception) {
     Throwable cause = exception;
     while (cause != null) {
       if (cause instanceof SAXException saxException

@@ -1744,6 +1744,44 @@ describe("voice and tone", () => {
     expect(alert.textContent).toContain(parserError);
   });
 
+  it.each(["text/plain", "application/json"])(
+    "surfaces the invalid form message in the ZIP download alert for %s",
+    async (contentType) => {
+      configureUpload({
+        fileName: "process.bpmn",
+        content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+        checkResponseJson: [],
+      });
+      render(<App />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+      const analyzeButton = screen.getByRole("button", {
+        name: /Analyze and convert to Camunda/,
+      });
+      await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+      fireEvent.click(analyzeButton);
+
+      const downloadButton = await screen.findByRole("button", {
+        name: "Download all converted files as ZIP",
+      });
+      await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+      const formError = "The uploaded .form file is not a valid JSON form.";
+      fetchMock.mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue(contentType) },
+          text: vi.fn().mockResolvedValue(formError),
+        })
+      );
+      fireEvent.click(downloadButton);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(formError);
+    }
+  );
+
   it("does not surface a plain-text server error in the ZIP download alert", async () => {
     configureUpload({
       fileName: "process.bpmn",
@@ -3205,6 +3243,47 @@ describe("per-file request failures and retry", () => {
         expect(alert.textContent).toContain(`${failurePrefix} failed (HTTP ${status})`);
         expect(alert.textContent).not.toContain(responseMessage);
       }
+    }
+  );
+
+  it.each([
+    ["analysis", "text/plain"],
+    ["conversion", "text/plain"],
+    ["analysis", "application/json"],
+    ["conversion", "application/json"],
+  ])(
+    "shows the invalid form message in the %s file alert for %s responses",
+    async (failurePhase, contentType) => {
+      const formError = "The uploaded .form file is not a valid JSON form.";
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue(contentType) },
+          text: vi.fn().mockResolvedValue(formError),
+        });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "invalid.form", text: vi.fn().mockResolvedValue("{not json") },
+      ]);
+
+      const row = fileRow("invalid.form");
+      const alert = await within(row).findByRole("alert");
+      expect(alert.textContent).toContain(formError);
     }
   );
 

@@ -76,11 +76,18 @@ const LOCAL_CONVERTER_DOCS_URL =
   "https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/#local-web-application";
 const INVALID_DIAGRAM_MESSAGE_PREFIX =
   "The uploaded file is not a valid BPMN or DMN file.";
+const INVALID_FORM_MESSAGE =
+  "The uploaded .form file is not a valid JSON form.";
 const ALREADY_CONVERTED_MESSAGE_PREFIX =
   "This diagram is already a Camunda 8 diagram";
 
+// Known, sanitized server messages. Checked before any Content-Type handling,
+// because the server may label plain-text bodies with the requested type.
 function safePlainTextErrorMessage(status, message) {
   if (status === 400 && message.startsWith(INVALID_DIAGRAM_MESSAGE_PREFIX)) {
+    return message;
+  }
+  if (status === 400 && message === INVALID_FORM_MESSAGE) {
     return message;
   }
   if (status === 422 && message.startsWith(ALREADY_CONVERTED_MESSAGE_PREFIX)) {
@@ -966,10 +973,11 @@ function App() {
     }
     if (!message) return fallback;
 
+    const safeMessage = safePlainTextErrorMessage(response.status, message);
+    if (safeMessage) return safeMessage;
+
     const contentType = response.headers.get("Content-Type") || "";
-    if (!contentType.includes("application/json")) {
-      return safePlainTextErrorMessage(response.status, message) || fallback;
-    }
+    if (!contentType.includes("application/json")) return fallback;
 
     try {
       const errorBody = JSON.parse(message);
@@ -1009,23 +1017,25 @@ function App() {
     if (!response.ok) {
       let errorMessage = "Download failed. Try again.";
       const contentType = response.headers?.get?.("Content-Type") || "";
-      if (response.status < 500
-        && (contentType.includes("application/json") || typeof response.text !== "function")) {
+      if (response.status < 500 && typeof response.text !== "function") {
         try {
           const errorBody = await response.json();
           errorMessage = buildErrorMessage(errorBody);
         } catch {
           // Keep the generic message when a JSON error body cannot be read.
         }
-      } else if (response.status < 500 && typeof response.text === "function") {
+      } else if (response.status < 500) {
         try {
           const responseMessage = (await response.text()).trim();
-          if (responseMessage) {
-            errorMessage =
-              safePlainTextErrorMessage(response.status, responseMessage) || errorMessage;
+          const safeMessage =
+            responseMessage && safePlainTextErrorMessage(response.status, responseMessage);
+          if (safeMessage) {
+            errorMessage = safeMessage;
+          } else if (responseMessage && contentType.includes("application/json")) {
+            errorMessage = buildErrorMessage(JSON.parse(responseMessage));
           }
         } catch {
-          // Keep the generic message when the error body cannot be read.
+          // Keep the generic message when the error body cannot be read or parsed.
         }
       }
       setDownloadErrorTitle(title);
