@@ -15,7 +15,12 @@ import io.camunda.migration.diagram.converter.expression.ExpressionTransformatio
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
+import org.camunda.feel.api.EvaluationResult;
+import org.camunda.feel.api.FeelEngineApi;
+import org.camunda.feel.api.FeelEngineBuilder;
 import org.junit.jupiter.api.DynamicContainer;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -23,6 +28,7 @@ import org.junit.jupiter.api.TestFactory;
 
 public class ExpressionTransformerTest {
   private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
+  private static final FeelEngineApi FEEL_ENGINE = FeelEngineBuilder.forJava().build();
 
   private static ExpressionTestBuilder expressionToFeel(String expression) {
     return new ExpressionTestBuilder(expression, TransformationType.feel);
@@ -109,6 +115,46 @@ public class ExpressionTransformerTest {
                 .isMappedTo("=\"prefix\\\" \" + \"value\"")
                 .hasMethodInvocation(false),
             expressionToFeel("${a} - ${b} ").isMappedTo("=a + \" - \" + b"),
+            expressionToFeel("count: ${trackingItem.prop('count')}")
+                .isMappedTo("count: ${trackingItem.prop('count')}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${a}${trackingItem.prop(\"count\")}")
+                .isMappedTo("${a}${trackingItem.prop(\"count\")}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("id: ${trackingItem.prop('id').stringValue()}")
+                .isMappedTo("=\"id: \" + trackingItem.id")
+                .hasUnsupportedSyntax(false),
+            expressionToFeel("prefix\" ${S('{\"n\":1}')}")
+                .isMappedTo("prefix\" ${S('{\"n\":1}')}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${a}${S('[1]')}")
+                .isMappedTo("${a}${S('[1]')}")
+                .hasMethodInvocation(true)
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${customer[\"empty\"] gt 1}").isMappedTo("=customer.empty > 1"),
+            expressionToFeel("${!customer['not'] && customer['x'] eq 1}")
+                .isMappedTo("=not(customer.not) and customer.x = 1"),
+            expressionToFeel("${customer['and'] ne 1}").isMappedTo("=customer.`and` != 1"),
+            expressionToFeel("${execution.getVariable(\"a b\") gt 1}").isMappedTo("=`a b` > 1"),
+            expressionToFeel("${execution.getVariable('x`y')}")
+                .isMappedTo("${execution.getVariable('x`y')}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${'a\\\\\nb'}")
+                .isMappedTo("${'a\\\\\nb'}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${'a\\\\\"b'}")
+                .isMappedTo("${'a\\\\\"b'}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("a\\\tb ${x}").isMappedTo("a\\\tb ${x}").hasUnsupportedSyntax(true),
+            expressionToFeel(spinJuelExpression("{\"value\":\"a\\\\\\nb\"}"))
+                .isMappedTo(spinJuelExpression("{\"value\":\"a\\\\\\nb\"}"))
+                .hasMethodInvocation(true),
+            expressionToFeel(spinJuelExpression("{\"a\\\"b\":1}"))
+                .isMappedTo(spinJuelExpression("{\"a\\\"b\":1}"))
+                .hasMethodInvocation(true),
+            expressionToFeel(spinJuelExpression("{\"outer\":[{\"a\\\\b\":1}]}"))
+                .isMappedTo(spinJuelExpression("{\"outer\":[{\"a\\\\b\":1}]}"))
+                .hasMethodInvocation(true),
             expressionToFeel("\n    ${a}\n  ").isMappedTo("=a"),
             expressionToFeel("\n  #{a} ${b}\n").isMappedTo("=a + \" \" + b"),
             expressionToFeel("${customer[\"O'Brien\"] + order.getPriority()}")
@@ -326,6 +372,56 @@ public class ExpressionTransformerTest {
 
     assertThat(result.result()).isEqualTo(expression);
     assertThat(result.hasMethodInvocation()).isTrue();
+  }
+
+  @TestFactory
+  Stream<DynamicTest> shouldKeepJuelStringValueWhenEvaluatedByFeel() {
+    return Stream.of(
+            "plain",
+            "a\\nb",
+            "C:\\tmp",
+            "a\\\\",
+            "a\\",
+            "it's \\'quoted\\'",
+            "a\tb\nc",
+            "a\n\\b",
+            "say \"hi\"",
+            "a\\\nb",
+            "a\\\"b",
+            "a\\\\\rb")
+        .map(value ->
+            DynamicTest.dynamicTest(
+                JSON_MAPPER.valueToTree(value).toString(),
+                () -> {
+                  String literal = "${'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'}";
+                  assertConvertedOrKept(literal, value);
+                  assertConvertedOrKept(value + " ${x}", value + " x");
+                  assertConvertedOrKept(
+                      spinJuelExpression(JSON_MAPPER.writeValueAsString(List.of(value))),
+                      List.of(value));
+                  assertConvertedOrKept(
+                      spinJuelExpression(JSON_MAPPER.writeValueAsString(Map.of(value, 1))),
+                      Map.of(value, 1));
+                }));
+  }
+
+  private static void assertConvertedOrKept(String expression, Object expected) {
+    ExpressionTransformationResult result =
+        ExpressionTransformer.transformToFeel("Test", expression);
+    if (result.requiresManualReview()) {
+      assertThat(result.result()).isEqualTo(expression);
+      return;
+    }
+    assertThat(result.result()).startsWith("=");
+    EvaluationResult evaluation =
+        FEEL_ENGINE.evaluateExpression(result.result().substring(1), Map.of("x", "x"));
+    assertThat(evaluation.isSuccess()).as("FEEL evaluation of %s", result.result()).isTrue();
+    Object actual = evaluation.result();
+    if (actual instanceof Map<?, ?> map) {
+      assertThat(Set.copyOf(map.keySet())).isEqualTo(((Map<?, ?>) expected).keySet());
+    } else {
+      assertThat(actual).isEqualTo(expected);
+    }
   }
 
   private static String largeSpinJsonLiteral() {

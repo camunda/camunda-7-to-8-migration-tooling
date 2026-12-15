@@ -41,7 +41,7 @@ public class ExpressionTransformer {
       Pattern.compile("^[#$]\\{(S\\s*\\(\\s*'(?:[^'\\\\]|\\\\.)*+'\\s*\\))\\}$");
   private static final Pattern SPIN_PROPERTY_ACCESS_PATTERN =
       Pattern.compile(
-          "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(?:\\.stringValue\\(\\))?$");
+          "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(\\.stringValue\\(\\))?$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
   private static final Pattern executionGetVariablePattern =
       Pattern.compile("execution.getVariable");
@@ -167,10 +167,11 @@ public class ExpressionTransformer {
     }
     if (segments.size() > 1
         && segments.stream()
-            .anyMatch(segment ->
-                segment.expression()
-                    && SPIN_JSON_CONSTRUCTOR_PATTERN.matcher(segment.value().trim()).matches())) {
-      return juelExpression;
+            .anyMatch(
+                segment -> segment.expression() && isNonStringSpinValue(segment.value().trim()))) {
+      // JUEL stringifies composite parts, but FEEL string concatenation with a non-string yields
+      // null.
+      throw new UnconvertibleExpressionException("non-string Spin value in composite expression");
     }
     if (segments.size() == 1
         && !segments.get(0).expression()
@@ -192,6 +193,14 @@ public class ExpressionTransformer {
       }
     }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
+  }
+
+  private boolean isNonStringSpinValue(String expression) {
+    if (SPIN_JSON_CONSTRUCTOR_PATTERN.matcher(expression).matches()) {
+      return true;
+    }
+    Matcher propertyAccess = SPIN_PROPERTY_ACCESS_PATTERN.matcher(expression);
+    return propertyAccess.matches() && propertyAccess.group(4) == null;
   }
 
   private List<ExpressionSegment> splitInterpolatedExpression(String expression) {
@@ -321,9 +330,9 @@ public class ExpressionTransformer {
             MAX_PLAIN_DECIMAL_LENGTH);
         return null;
       }
-      if (jsonValue != null && containsUnsupportedFeelControlCharacter(jsonValue)) {
+      if (jsonValue != null && containsNonFeelRepresentableText(jsonValue)) {
         LOG.debug(
-            "Unable to convert Spin JSON expression to FEEL: JSON contains unsupported control characters");
+            "Unable to convert Spin JSON expression to FEEL: JSON text has no FEEL literal form");
         return null;
       }
       // JSON literals are also valid FEEL literals for primitives, contexts, and lists.
@@ -383,18 +392,21 @@ public class ExpressionTransformer {
       if (!expression.contains(access)) {
         continue;
       }
-      String key = stringLiteral.value();
-      if (key != null && isFeelDotAccessKey(key)) {
-        expression = expression.replace(access, "." + key);
-      } else if (key != null && isFeelBacktickName(key)) {
-        // Keep the placeholder until the end so operator rewrites cannot touch the key text.
-        expression = expression.replace(access, "." + stringLiteral.placeholder());
-        stringLiterals.set(index, stringLiteral.withFeelValue("`" + key + "`"));
-      } else {
-        throw new UnconvertibleExpressionException("unsupported quoted property key");
-      }
+      // Keep the placeholder until the end so operator rewrites cannot touch the key text.
+      expression = expression.replace(access, "." + stringLiteral.placeholder());
+      stringLiterals.set(index, stringLiteral.withFeelValue(toFeelName(stringLiteral.value())));
     }
     return expression;
+  }
+
+  private String toFeelName(String name) {
+    if (name != null && isFeelDotAccessKey(name)) {
+      return name;
+    }
+    if (name != null && isFeelBacktickName(name)) {
+      return "`" + name + "`";
+    }
+    throw new UnconvertibleExpressionException("unsupported quoted name");
   }
 
   private boolean isFeelDotAccessKey(String key) {
@@ -409,13 +421,14 @@ public class ExpressionTransformer {
 
   private String replaceExecutionGetVariableCalls(
       String expression, List<JuelStringLiteral> stringLiterals) {
-    for (JuelStringLiteral stringLiteral : stringLiterals) {
-      if (stringLiteral.value() != null) {
-        expression =
-            expression.replace(
-                "execution.getVariable(" + stringLiteral.placeholder() + ")",
-                stringLiteral.value());
+    for (int index = 0; index < stringLiterals.size(); index++) {
+      JuelStringLiteral stringLiteral = stringLiterals.get(index);
+      String call = "execution.getVariable(" + stringLiteral.placeholder() + ")";
+      if (!expression.contains(call)) {
+        continue;
       }
+      expression = expression.replace(call, stringLiteral.placeholder());
+      stringLiterals.set(index, stringLiteral.withFeelValue(toFeelName(stringLiteral.value())));
     }
     return expression;
   }
@@ -456,7 +469,7 @@ public class ExpressionTransformer {
 
   private String quoteFeelString(String value) {
     if (!isFeelRepresentable(value)) {
-      throw new UnconvertibleExpressionException("string contains unsupported control characters");
+      throw new UnconvertibleExpressionException("string has no FEEL literal form");
     }
     try {
       return JSON_MAPPER.writeValueAsString(value);
@@ -484,14 +497,31 @@ public class ExpressionTransformer {
   }
 
   // FEEL decodes the short escapes for backspace, tab, newline, form feed and carriage return,
-  // but not the unicode escapes the JSON serializer emits for other control characters.
+  // but not the unicode escapes the JSON serializer emits for other control characters. Its
+  // decoder also skips a short escape preceded by a backslash, so an escaped backslash followed by
+  // an escaped quote or control character decodes wrongly.
   private boolean isFeelRepresentable(String value) {
-    return value
-        .chars()
-        .noneMatch(character -> character < 0x20 && "\b\t\n\f\r".indexOf(character) < 0);
+    for (int index = 0; index < value.length(); index++) {
+      char character = value.charAt(index);
+      if (character < 0x20 && "\b\t\n\f\r".indexOf(character) < 0) {
+        return false;
+      }
+      if (character == '\\'
+          && index + 1 < value.length()
+          && "\"\b\t\n\f\r".indexOf(value.charAt(index + 1)) >= 0) {
+        return false;
+      }
+    }
+    return true;
   }
 
-  private boolean containsUnsupportedFeelControlCharacter(JsonNode jsonValue) {
+  // FEEL keeps context keys verbatim, so keys must not need any JSON escape.
+  private boolean isFeelContextKey(String key) {
+    return key.chars()
+        .noneMatch(character -> character < 0x20 || character == '"' || character == '\\');
+  }
+
+  private boolean containsNonFeelRepresentableText(JsonNode jsonValue) {
     if (jsonValue.isTextual() && !isFeelRepresentable(jsonValue.textValue())) {
       return true;
     }
@@ -499,14 +529,14 @@ public class ExpressionTransformer {
       var fields = jsonValue.fields();
       while (fields.hasNext()) {
         var field = fields.next();
-        if (!isFeelRepresentable(field.getKey())
-            || containsUnsupportedFeelControlCharacter(field.getValue())) {
+        if (!isFeelContextKey(field.getKey())
+            || containsNonFeelRepresentableText(field.getValue())) {
           return true;
         }
       }
     } else {
       for (JsonNode child : jsonValue) {
-        if (containsUnsupportedFeelControlCharacter(child)) {
+        if (containsNonFeelRepresentableText(child)) {
           return true;
         }
       }

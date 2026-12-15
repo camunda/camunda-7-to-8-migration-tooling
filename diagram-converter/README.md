@@ -10,7 +10,9 @@ For Camunda 8.10 targets, the converter also maps C7 call-activity business-key
 propagation to `zeebe:calledElement businessId`, static execution-listener fields
 to listener task headers, and dynamic DMN decision version-tag expressions to FEEL.
 It also converts JUEL-wrapped static Spin JSON literals such as `${S('...')}` and simple
-`.prop("key").stringValue()` accessors to FEEL; unsupported Spin calls remain review tasks.
+`.prop("key").stringValue()` accessors to FEEL; unsupported Spin calls, Spin literals or bare
+`.prop("key")` accessors embedded in text, and JSON keys or strings without an exact FEEL
+literal form remain review tasks.
 
 ## Online Availability
 
