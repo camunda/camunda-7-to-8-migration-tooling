@@ -128,13 +128,13 @@ jobs:
             echo "diagram-converter-frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|scripts/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "shared=true" >> "$GITHUB_OUTPUT"
           else
             echo "shared=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
             echo "run-identity=true" >> "$GITHUB_OUTPUT"
