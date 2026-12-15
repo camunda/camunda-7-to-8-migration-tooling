@@ -381,6 +381,18 @@ public class ExpressionTransformerTest {
   }
 
   @Test
+  void shouldConvertLongCompositeJuelStringLiteralsWithEitherQuoteStyle() {
+    String value = "x".repeat(4_096);
+
+    for (char quote : new char[] {'\'', '"'}) {
+      String expression = "prefix ${" + quote + value + quote + "}";
+
+      assertThat(ExpressionTransformer.transformToFeel("Test", expression).result())
+          .isEqualTo("=\"prefix \" + " + JSON_MAPPER.valueToTree(value));
+    }
+  }
+
+  @Test
   void shouldLeaveCompositeExpressionsWithUnprovenStringValuesUnchanged() {
     EvaluationResult numericConcatenation =
         FEEL_ENGINE.evaluateExpression("\"count: \" + count", Map.of("count", 7));

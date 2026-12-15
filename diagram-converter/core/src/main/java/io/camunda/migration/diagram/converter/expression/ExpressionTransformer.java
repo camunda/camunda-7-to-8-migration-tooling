@@ -43,7 +43,7 @@ public class ExpressionTransformer {
       Pattern.compile(
           "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(\\.stringValue\\(\\))?$");
   private static final Pattern JUEL_STRING_LITERAL_PATTERN =
-      Pattern.compile("^(?:'(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\")$");
+      Pattern.compile("^(?:'(?:[^'\\\\]|\\\\.)*+'|\"(?:[^\"\\\\]|\\\\.)*+\")$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
   private static final Pattern executionGetVariablePattern =
       Pattern.compile("execution.getVariable");
