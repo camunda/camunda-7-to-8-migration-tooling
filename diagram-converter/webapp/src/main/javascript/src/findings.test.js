@@ -74,6 +74,54 @@ describe('buildFindingsRows', () => {
     expect(new Set(rows.map((r) => r.id)).size).toBe(3);
   });
 
+  it('omits unreferenced definitions but keeps referenced BPMN message findings', () => {
+    for (const elementType of ['error', 'escalation', 'message', 'signal']) {
+      expect(
+        buildFindingsRows([
+          {
+            results: [
+              {
+                elementId: 'unreferenced',
+                elementType,
+                messages: [{ severity: 'TASK', message: 'Reference-only finding.' }],
+              },
+            ],
+          },
+        ]),
+      ).toEqual([]);
+    }
+
+    const referencedDefinitions = ['error', 'escalation', 'message', 'signal'].map(
+      (elementType) => ({
+        elementId: `referenced-${elementType}`,
+        elementType,
+        referencedBy: ['Task_1'],
+        messages: [{ severity: 'TASK', message: 'Referenced definition finding.' }],
+      }),
+    );
+
+    const rows = buildFindingsRows([
+      {
+        results: [
+          ...referencedDefinitions,
+          {
+            elementId: 'task1',
+            elementType: 'bpmn:ServiceTask',
+            messages: [{ severity: 'WARNING', message: 'Review the task.' }],
+          },
+        ],
+      },
+    ]);
+
+    expect(rows.map((row) => row.elementId)).toEqual([
+      'referenced-error',
+      'referenced-escalation',
+      'referenced-message',
+      'referenced-signal',
+      'task1',
+    ]);
+  });
+
   it('renders fallbacks for findings without element id, name or type', () => {
     const rows = buildFindingsRows([
       {

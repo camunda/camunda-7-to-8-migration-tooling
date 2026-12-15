@@ -84,7 +84,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       Pattern.compile(
           "(?<!"
               + NAME_PART_CLASS
-              + ")(?:[0-9]*\\.?[0-9]+|\\?)?"
+              + ")(?:[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++|\\?)?"
               + PREDICATE_KEYWORDS
               + "(?!"
               + NON_NUMERIC_NAME_PART_CLASS

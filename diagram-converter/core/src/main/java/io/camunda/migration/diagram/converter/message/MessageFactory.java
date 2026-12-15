@@ -166,6 +166,25 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message errorCodeVariable(String elementLocalName, String attributeValue) {
+    return INSTANCE.composeMessage(
+        "error-code-variable",
+        ContextBuilder.builder()
+            .context(
+                attributeNotSupportedPrefix("errorCodeVariable", elementLocalName, attributeValue))
+            .build());
+  }
+
+  public static Message errorMessageVariable(String elementLocalName, String attributeValue) {
+    return INSTANCE.composeMessage(
+        "error-message-variable",
+        ContextBuilder.builder()
+            .context(
+                attributeNotSupportedPrefix(
+                    "errorMessageVariable", elementLocalName, attributeValue))
+            .build());
+  }
+
   public static Message attributeRemoved(String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(
         "attribute-removed",
@@ -246,6 +265,38 @@ public class MessageFactory {
         ContextBuilder.builder()
             .entry("event", event)
             .entry("implementation", implementation)
+            .build());
+  }
+
+  public static Message taskListenerField(String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field", ContextBuilder.builder().entry("fieldName", fieldName).build());
+  }
+
+  public static Message taskListenerFieldConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskListenerFieldHeaderConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-header-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskHeaderConflict(String elementLocalName, String headerName) {
+    return INSTANCE.composeMessage(
+        "task-header-conflict",
+        ContextBuilder.builder()
+            .entry("elementLocalName", elementLocalName)
+            .entry("headerName", headerName)
             .build());
   }
 
