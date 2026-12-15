@@ -39,6 +39,8 @@ import io.camunda.migration.data.impl.model.FlowNode;
 import io.camunda.zeebe.model.bpmn.impl.instance.ProcessImpl;
 import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersImpl;
 import io.camunda.zeebe.model.bpmn.instance.BpmnModelElementInstance;
+import io.camunda.zeebe.model.bpmn.instance.Gateway;
+import io.camunda.zeebe.model.bpmn.instance.ParallelGateway;
 import io.camunda.zeebe.model.bpmn.instance.SequenceFlow;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
 import java.io.ByteArrayInputStream;
@@ -332,7 +334,10 @@ public class RuntimeValidator {
           continue;
         }
         var source = sequenceFlow.getSource();
-        if (source.getScope() != scopeElement || omittedGatewayIds.contains(source.getId())) {
+        if (source.getScope() != scopeElement
+            || omittedGatewayIds.contains(source.getId())
+            || sequenceFlow.getConditionExpression() != null
+            || (source instanceof Gateway && !(source instanceof ParallelGateway))) {
           continue;
         }
         if (activeFlowNodeIds.contains(source.getId())) {
