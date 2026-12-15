@@ -1844,7 +1844,7 @@ describe("finding severity communicates without relying on color alone", () => {
             },
             {
               elementId: "Message_1rhrnqe",
-              elementType: "bpmn:Message",
+              elementType: "message",
               elementName: "myMessage",
               referencedBy: ["CatchEvent"],
               messages: [

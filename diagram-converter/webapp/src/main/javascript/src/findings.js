@@ -62,11 +62,13 @@ export const FINDINGS_TABLE_HEADER = [
   { key: 'link', header: 'Link' },
 ];
 
+// Values match the backend's `elementType`, which is the XML local name
+// (DomElementVisitorContext uses element.getLocalName()).
 const REFERENCE_ONLY_ELEMENT_TYPES = new Set([
-  'Error',
-  'Escalation',
-  'Message',
-  'Signal',
+  'error',
+  'escalation',
+  'message',
+  'signal',
 ]);
 
 function isUnreferencedDefinition(element) {

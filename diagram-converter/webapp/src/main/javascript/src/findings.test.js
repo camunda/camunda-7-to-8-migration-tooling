@@ -75,12 +75,7 @@ describe('buildFindingsRows', () => {
   });
 
   it('omits unreferenced definitions but keeps referenced BPMN message findings', () => {
-    for (const elementType of [
-      'Error',
-      'Escalation',
-      'Message',
-      'Signal',
-    ]) {
+    for (const elementType of ['error', 'escalation', 'message', 'signal']) {
       expect(
         buildFindingsRows([
           {
@@ -96,7 +91,7 @@ describe('buildFindingsRows', () => {
       ).toEqual([]);
     }
 
-    const referencedDefinitions = ['Error', 'Escalation', 'Message', 'Signal'].map(
+    const referencedDefinitions = ['error', 'escalation', 'message', 'signal'].map(
       (elementType) => ({
         elementId: `referenced-${elementType}`,
         elementType,
@@ -119,10 +114,10 @@ describe('buildFindingsRows', () => {
     ]);
 
     expect(rows.map((row) => row.elementId)).toEqual([
-      'referenced-Error',
-      'referenced-Escalation',
-      'referenced-Message',
-      'referenced-Signal',
+      'referenced-error',
+      'referenced-escalation',
+      'referenced-message',
+      'referenced-signal',
       'task1',
     ]);
   });
