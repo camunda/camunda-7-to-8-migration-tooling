@@ -850,28 +850,6 @@ categories:
           </bpmn:scriptTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
-      - name: Convert script element resource
-        givenBpmn: |
-          <bpmn:scriptTask id="script1" name="Groovy Resource" scriptFormat="groovy">
-            <bpmn:script resource="classpath://scripts/task.groovy"/>
-          </bpmn:scriptTask>
-        expectedBpmn: |
-          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy Resource" scriptFormat="groovy" startQuantity="1">
-            <extensionElements>
-              <zeebe:ioMapping>
-                <zeebe:input source="= {}" target="context"/>
-                <zeebe:input source="=&quot;resource&quot;" target="script.type"/>
-                <zeebe:input source="=&quot;classpath://scripts/task.groovy&quot;" target="script.resource"/>
-              </zeebe:ioMapping>
-              <zeebe:taskHeaders>
-                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
-                <zeebe:header key="elementTemplateVersion" value="1"/>
-              </zeebe:taskHeaders>
-              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
-            </extensionElements>
-          </bpmn:scriptTask>
-        expectedMessages: |
-          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
       - name: Preserve configured legacy script job type
         properties:
           scriptJobType: legacy-script

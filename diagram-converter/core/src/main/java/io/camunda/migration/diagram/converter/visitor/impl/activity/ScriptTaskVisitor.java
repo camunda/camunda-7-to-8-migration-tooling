@@ -73,10 +73,7 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
                     context.getProperties().getScriptFormatHeader(), scriptFormat));
         context.addConversion(
             ServiceTaskConvertible.class,
-            convertible ->
-                convertible
-                    .getZeebeTaskDefinition()
-                    .setType(scriptJobType(context)));
+            convertible -> convertible.getZeebeTaskDefinition().setType(scriptJobType(context)));
         context.addMessage(
             MessageFactory.scriptFormat(
                 context.getProperties().getScriptFormatHeader(), scriptFormat));
@@ -134,34 +131,24 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
           convertible.addZeebeIoMapping(MappingDirection.INPUT, "= {}", "context");
           convertible.addZeebeIoMapping(
               MappingDirection.INPUT,
-              InputOutputParameterVisitor.toFeelStringLiteral(type),
+              InputOutputParameterVisitor.toFeelStringExpression(type),
               "script.type");
           if (!resourceScript) {
             convertible.addZeebeIoMapping(
                 MappingDirection.INPUT,
-                InputOutputParameterVisitor.toFeelStringLiteral(scriptFormat),
+                InputOutputParameterVisitor.toFeelStringExpression(scriptFormat),
                 "script.language");
           } else {
             convertible.addZeebeIoMapping(
                 MappingDirection.INPUT,
-                InputOutputParameterVisitor.toFeelStringLiteral(resource),
+                InputOutputParameterVisitor.toFeelStringExpression(resource),
                 "script.resource");
           }
         });
   }
 
   private static String scriptResource(DomElement scriptTask) {
-    String resource = scriptTask.getAttribute(NamespaceUri.CAMUNDA, "resource");
-    if (resource != null) {
-      return resource;
-    }
-    return scriptTask.getChildElements().stream()
-        .filter(element -> element.getNamespaceURI().equals(NamespaceUri.BPMN))
-        .filter(element -> element.getLocalName().equals("script"))
-        .filter(element -> element.hasAttribute("resource"))
-        .map(element -> element.getAttribute("resource"))
-        .findFirst()
-        .orElse(null);
+    return scriptTask.getAttribute(NamespaceUri.CAMUNDA, "resource");
   }
 
   @Override

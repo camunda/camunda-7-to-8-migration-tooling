@@ -44,7 +44,7 @@ public class ScriptVisitor extends AbstractBpmnElementVisitor {
             convertible ->
                 convertible.addZeebeIoMapping(
                     MappingDirection.INPUT,
-                    InputOutputParameterVisitor.toFeelStringLiteral(script),
+                    InputOutputParameterVisitor.toFeelStringExpression(script),
                     "script.embedded"));
         context.addMessage(MessageFactory.scriptConnectorEmbedded());
       }
