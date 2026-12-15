@@ -958,7 +958,12 @@ function App() {
   async function responseErrorMessage(response, fallback) {
     if (response.status >= 500) return fallback;
 
-    const message = (await response.text()).trim();
+    let message;
+    try {
+      message = (await response.text()).trim();
+    } catch {
+      return fallback;
+    }
     if (!message) return fallback;
 
     const contentType = response.headers.get("Content-Type") || "";

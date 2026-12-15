@@ -3082,6 +3082,46 @@ describe("per-file request failures and retry", () => {
   );
 
   it.each(["analysis", "conversion"])(
+    "shows a retry-able fallback when reading the %s error body fails",
+    async (failurePhase) => {
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            headers: { get: vi.fn().mockReturnValue("text/plain") },
+            text: vi.fn().mockRejectedValue(new TypeError("Connection interrupted")),
+          });
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockRejectedValue(new TypeError("Connection interrupted")),
+        });
+      });
+
+      await uploadAndAnalyze([
+        { name: "interrupted-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("interrupted-error.bpmn");
+      const alert = await within(row).findByRole("alert");
+      const failurePrefix = failurePhase === "analysis" ? "Analysis" : "Conversion";
+      expect(alert.textContent).toContain(`${failurePrefix} failed (HTTP 400)`);
+      expect(within(row).queryByRole("status")).toBeNull();
+      expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
+    }
+  );
+
+  it.each(["analysis", "conversion"])(
     "shows parser details in the file alert for %s failures",
     async (failurePhase) => {
       const parserError =
