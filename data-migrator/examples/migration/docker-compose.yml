@@ -63,7 +63,7 @@ services:
       start_period: 60s
 
   data-migrator:
-    image: eclipse-temurin:21-jdk
+    image: eclipse-temurin:27-jdk
     entrypoint: ["/bin/bash", "/demo/start-migrator.sh"]
     depends_on:
       camunda7:
