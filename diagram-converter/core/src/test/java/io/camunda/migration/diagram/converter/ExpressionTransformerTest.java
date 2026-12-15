@@ -86,6 +86,12 @@ public class ExpressionTransformerTest {
             expressionToFeel("${trackingItem.prop(\"trackingItemId\").stringValue()}")
                 .isMappedTo("=trackingItem.trackingItemId")
                 .hasMethodInvocation(false),
+            expressionToFeel("${order.then.prop('x').stringValue()}")
+                .isMappedTo("${order.then.prop('x').stringValue()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${in.prop('x')}")
+                .isMappedTo("${in.prop('x')}")
+                .hasMethodInvocation(true),
             expressionToFeel(
                     "${S('[{ \"partnerDocType\": \"some Value\", \"internalDocType\": \"123\" }]')}")
                 .isMappedTo("=[{\"partnerDocType\":\"some Value\",\"internalDocType\":\"123\"}]")
@@ -245,13 +251,26 @@ public class ExpressionTransformerTest {
             expressionToFeel("${execution.getVariable(\"a\")}").isMappedTo("=a"),
             expressionToFeel("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
+                .hasUsedExecution(false)
                 .hasMethodInvocation(true),
             expressionToFeel("#{execution.getVariable(\"a\").size()}")
                 .isMappedTo("#{execution.getVariable(\"a\").size()}")
+                .hasUsedExecution(false)
                 .hasMethodInvocation(true),
             expressionToFeel("size: ${execution.getVariable(\"a\").size()}")
                 .isMappedTo("size: ${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable('x`y').foo()}")
+                .isMappedTo("${execution.getVariable('x`y').foo()}")
+                .hasUsedExecution(false)
+                .hasMethodInvocation(true),
+            expressionToFeel("${custom.execution.getVariable('x').foo()}")
+                .isMappedTo("${custom.execution.getVariable('x').foo()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("p ${execution.getVariable(\"a\")} ${execution.id}")
+                .isMappedTo("p ${execution.getVariable(\"a\")} ${execution.id}")
+                .hasUsedExecution(true)
+                .hasMethodInvocation(false),
             expressionToFeel("${execution.getProcessInstanceId()}")
                 .isMappedTo("${execution.getProcessInstanceId()}")
                 .hasUsedExecution(true)

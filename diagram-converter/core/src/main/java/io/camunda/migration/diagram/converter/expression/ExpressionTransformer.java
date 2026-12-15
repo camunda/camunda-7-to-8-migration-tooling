@@ -45,8 +45,6 @@ public class ExpressionTransformer {
   private static final Pattern JUEL_STRING_LITERAL_PATTERN =
       Pattern.compile("^(?:'(?:[^'\\\\]|\\\\.)*+'|\"(?:[^\"\\\\]|\\\\.)*+\")$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
-  private static final Pattern executionGetVariablePattern =
-      Pattern.compile("execution.getVariable");
   private static final Pattern methodParameters = Pattern.compile("\\(.*\\)");
 
   private ExpressionTransformer() {}
@@ -117,12 +115,10 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasMethodInvocation(String juelExpression) {
-    String expressionWithoutStringLiterals = removeStringLiterals(juelExpression);
+    String expressionWithoutStringLiterals =
+        removeStringLiterals(removeExecutionGetVariableCalls(juelExpression));
     if (hasSpinInvocation(expressionWithoutStringLiterals)) {
       return true;
-    }
-    if (hasExecutionGetVariable(expressionWithoutStringLiterals)) {
-      return false;
     }
     Matcher m = methodInvocationPattern.matcher(expressionWithoutStringLiterals);
     boolean methodMatch = m.find();
@@ -131,21 +127,12 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasExecutionOnly(String juelExpression) {
-    String expressionWithoutStringLiterals = removeStringLiterals(juelExpression);
-    if (hasExecutionGetVariable(expressionWithoutStringLiterals)) {
-      return false;
-    }
+    String expressionWithoutStringLiterals =
+        removeStringLiterals(removeExecutionGetVariableCalls(juelExpression));
     Matcher m = executionPattern.matcher(expressionWithoutStringLiterals);
     boolean executionOnlyMatch = m.find();
     LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
     return executionOnlyMatch;
-  }
-
-  private Boolean hasExecutionGetVariable(String juelExpression) {
-    Matcher m = executionGetVariablePattern.matcher(juelExpression);
-    boolean executionGetVariableMatch = m.find();
-    LOG.debug("{} contains execution.getVariable: {}", juelExpression, executionGetVariableMatch);
-    return executionGetVariableMatch;
   }
 
   private String doTransform(final String juelExpression, boolean dmnMode) {
@@ -312,6 +299,9 @@ public class ExpressionTransformer {
   private String transformSpinExpression(String expression) {
     Matcher propertyAccess = SPIN_PROPERTY_ACCESS_PATTERN.matcher(expression);
     if (propertyAccess.matches()) {
+      if (hasReservedFeelPathSegment(propertyAccess.group(1))) {
+        return null;
+      }
       String property = propertyAccess.group(3);
       if (!FeelReservedWords.isReservedWord(property)) {
         return propertyAccess.group(1) + "." + property;
@@ -424,6 +414,15 @@ public class ExpressionTransformer {
     return key.matches("[A-Za-z_][A-Za-z0-9_]*") && !FeelReservedWords.isReservedWord(key);
   }
 
+  private boolean hasReservedFeelPathSegment(String path) {
+    for (String segment : path.split("\\.")) {
+      if (FeelReservedWords.isReservedWord(segment)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private boolean isFeelBacktickName(String key) {
     return !key.isEmpty()
         && key.indexOf('`') < 0
@@ -442,6 +441,20 @@ public class ExpressionTransformer {
       stringLiterals.set(index, stringLiteral.withFeelValue(toFeelName(stringLiteral.value())));
     }
     return expression;
+  }
+
+  private String removeExecutionGetVariableCalls(String expression) {
+    List<JuelStringLiteral> stringLiterals = new ArrayList<>();
+    String protectedExpression = maskStringLiterals(expression, stringLiterals);
+    for (JuelStringLiteral stringLiteral : stringLiterals) {
+      String callPattern =
+          "(?<![\\w$.])execution\\.getVariable\\s*\\(\\s*"
+              + Pattern.quote(stringLiteral.placeholder())
+              + "\\s*\\)";
+      protectedExpression =
+          Pattern.compile(callPattern).matcher(protectedExpression).replaceAll("");
+    }
+    return protectedExpression;
   }
 
   private String restoreStringLiterals(String expression, List<JuelStringLiteral> stringLiterals) {
