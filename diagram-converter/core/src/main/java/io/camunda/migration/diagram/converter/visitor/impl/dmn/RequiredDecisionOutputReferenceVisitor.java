@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -197,11 +198,12 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       return;
     }
     Map<String, String> expressionMappings = context.getProperties().getExpressionMappings();
-    Set<String> mentionedNames = mentionedNames(decision, expressionMappings);
     String expression = toFeel(element.getTextContent());
     if (expression == null || expression.isBlank()) {
       return;
     }
+    Set<String> mentionedNames =
+        resolution.effectiveMentionedNames(decisionId, decision, expressionMappings);
     List<String> directRequirements = requiredDecisionIds(decision);
     String code = blankCommentsAndStringLiterals(expression);
     String bareCode = blankMatches(BACKTICK_NAME, code);
@@ -297,7 +299,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       Resolution resolution,
       Map<String, String> expressionMappings) {
     List<String> directRequirements = requiredDecisionIds(decision);
-    Set<String> mentionedNames = mentionedNames(decision, expressionMappings);
+    Set<String> mentionedNames =
+        resolution.effectiveMentionedNames(decisionId, decision, expressionMappings);
     Map<String, Set<String>> candidatesByBinding = new LinkedHashMap<>();
     for (DomElement expressionElement : decisionExpressionElements(decision)) {
       String rawExpression = expressionElement.getTextContent();
@@ -811,9 +814,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     /** decision id -> top-level decisions whose evaluation reaches it */
     private final Map<String, Set<String>> evaluatedIn = new HashMap<>();
 
-    private final Map<String, Map<String, String>> expressionMappingsByDecision = new HashMap<>();
-
-    private final Map<String, Set<String>> plannedIndirectRequirementsByDecision = new HashMap<>();
+    /** decision id -> what was derived from its expressions under one mapping configuration */
+    private final Map<String, MappingState> mappingStateByDecision = new HashMap<>();
 
     static Resolution of(DomElement definitions) {
       Resolution resolution = new Resolution();
@@ -847,14 +849,32 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       return decision.variableName();
     }
 
+    /**
+     * Every simple name the decision's expressions mention after applying the expression mappings.
+     * Computed once per decision and mapping configuration, as each of the decision's texts needs
+     * it.
+     */
+    Set<String> effectiveMentionedNames(
+        String decisionId, DomElement decision, Map<String, String> expressionMappings) {
+      return mappingState(decisionId, expressionMappings)
+          .mentionedNames(() ->
+              RequiredDecisionOutputReferenceVisitor.mentionedNames(decision, expressionMappings));
+    }
+
     Set<String> plannedIndirectRequirements(
         String decisionId, DomElement decision, Map<String, String> expressionMappings) {
-      if (expressionMappingsByDecision.get(decisionId) != expressionMappings) {
-        expressionMappingsByDecision.put(decisionId, expressionMappings);
-        plannedIndirectRequirementsByDecision.put(
-            decisionId, planIndirectRequirements(decisionId, decision, this, expressionMappings));
+      return mappingState(decisionId, expressionMappings)
+          .plannedIndirectRequirements(
+              () -> planIndirectRequirements(decisionId, decision, this, expressionMappings));
+    }
+
+    private MappingState mappingState(String decisionId, Map<String, String> expressionMappings) {
+      MappingState state = mappingStateByDecision.get(decisionId);
+      if (state == null || state.expressionMappings() != expressionMappings) {
+        state = new MappingState(expressionMappings);
+        mappingStateByDecision.put(decisionId, state);
       }
-      return plannedIndirectRequirementsByDecision.get(decisionId);
+      return state;
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */
@@ -973,6 +993,35 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         evaluationOrder(required, requirements, started, order);
       }
       order.add(id);
+    }
+  }
+
+  /** Lazily computed, decision-wide results that depend on the expression mappings. */
+  private static final class MappingState {
+    private final Map<String, String> expressionMappings;
+    private Set<String> mentionedNames;
+    private Set<String> plannedIndirectRequirements;
+
+    MappingState(Map<String, String> expressionMappings) {
+      this.expressionMappings = expressionMappings;
+    }
+
+    Map<String, String> expressionMappings() {
+      return expressionMappings;
+    }
+
+    Set<String> mentionedNames(Supplier<Set<String>> compute) {
+      if (mentionedNames == null) {
+        mentionedNames = compute.get();
+      }
+      return mentionedNames;
+    }
+
+    Set<String> plannedIndirectRequirements(Supplier<Set<String>> compute) {
+      if (plannedIndirectRequirements == null) {
+        plannedIndirectRequirements = compute.get();
+      }
+      return plannedIndirectRequirements;
     }
   }
 
