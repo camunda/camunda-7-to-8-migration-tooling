@@ -115,7 +115,7 @@ Run architecture validation from the repository root:
 
 See root [AGENTS.md](../AGENTS.md#always-green-policy) for the full policy. Key points:
 - Validate green baseline before AI-assisted work: `mvn clean install` (fast) or `mvn clean verify -Pintegration` (full)
-- Some tests are `@Disabled` with tracked issues (eg #321, #428, #1103, camunda-bpm-platform#5235) — do not add more without a linked issue
+- Some tests are `@Disabled` with tracked issues (eg #321, #1103, camunda-bpm-platform#5235) — do not add more without a linked issue
 - Never dismiss failures as pre-existing without proof
 
 ## Testing Rules
