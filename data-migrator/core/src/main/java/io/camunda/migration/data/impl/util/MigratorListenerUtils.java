@@ -37,11 +37,23 @@ public class MigratorListenerUtils {
         ZeebeExecutionListener listener = modelInstance.newInstance(ZeebeExecutionListener.class);
         listener.setEventType(ZeebeExecutionListenerEventType.end);
         listener.setType(jobType);
-        listeners.addChildElement(listener);
+        addListenerBeforeFirstEndListener(listeners, listener);
         modifiedStartEventIds.add(startEvent.getId());
       }
     }
     return modifiedStartEventIds;
+  }
+
+  protected static void addListenerBeforeFirstEndListener(
+      ZeebeExecutionListeners listeners, ZeebeExecutionListener listener) {
+    List<ZeebeExecutionListener> existingListeners = List.copyOf(listeners.getExecutionListeners());
+    for (int i = 0; i < existingListeners.size(); i++) {
+      if (existingListeners.get(i).getEventType() == ZeebeExecutionListenerEventType.end) {
+        listeners.insertElementAfter(listener, i == 0 ? null : existingListeners.get(i - 1));
+        return;
+      }
+    }
+    listeners.addChildElement(listener);
   }
 
   protected static boolean hasListenerOfType(StartEvent startEvent, String jobType) {

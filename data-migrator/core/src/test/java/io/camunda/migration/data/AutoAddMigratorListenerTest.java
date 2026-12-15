@@ -10,8 +10,10 @@ package io.camunda.migration.data;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.camunda.migration.data.config.property.C8Properties;
 import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.impl.AutoDeployer;
+import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.zeebe.model.bpmn.Bpmn;
 import io.camunda.zeebe.model.bpmn.BpmnModelInstance;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
@@ -72,6 +74,19 @@ public class AutoAddMigratorListenerTest {
   }
 
   @Test
+  public void shouldAddListenerToBpmnXmlFiles() throws IOException {
+    // given
+    Path file = writeModel("process.xml",
+        Bpmn.createExecutableProcess("process").startEvent("start").endEvent().done());
+
+    // when
+    BpmnModelInstance result = readModel(deployedContent(file));
+
+    // then
+    assertThat(listenerTypes(result, "start")).containsExactly("migrator");
+  }
+
+  @Test
   public void shouldKeepContentWhenListenerAlreadyExists() throws IOException {
     // given
     BpmnModelInstance model = Bpmn.createExecutableProcess("process")
@@ -99,6 +114,42 @@ public class AutoAddMigratorListenerTest {
 
     // then
     assertThat(listenerTypes(result, "start")).containsExactly("other", "migrator");
+  }
+
+  @Test
+  public void shouldInsertMigratorListenerBeforeExistingEndListeners() throws IOException {
+    // given
+    BpmnModelInstance model = Bpmn.createExecutableProcess("process")
+        .startEvent("start")
+        .zeebeEndExecutionListener("audit")
+        .zeebeEndExecutionListener("metrics")
+        .endEvent()
+        .done();
+    Path file = writeModel("process.bpmn", model);
+
+    // when
+    BpmnModelInstance result = readModel(deployedContent(file));
+
+    // then
+    assertThat(listenerTypes(result, "start")).containsExactly("migrator", "audit", "metrics");
+  }
+
+  @Test
+  public void shouldKeepStartListenerBeforeMigratorAndEndListeners() throws IOException {
+    // given
+    BpmnModelInstance model = Bpmn.createExecutableProcess("process")
+        .startEvent("start")
+        .zeebeStartExecutionListener("otherStart")
+        .zeebeEndExecutionListener("audit")
+        .endEvent()
+        .done();
+    Path file = writeModel("process.bpmn", model);
+
+    // when
+    BpmnModelInstance result = readModel(deployedContent(file));
+
+    // then
+    assertThat(listenerTypes(result, "start")).containsExactly("otherStart", "migrator", "audit");
   }
 
   @Test
@@ -134,15 +185,23 @@ public class AutoAddMigratorListenerTest {
     // given
     Path dmnFile = tempDir.resolve("decision.dmn");
     Files.writeString(dmnFile, "<dmn></dmn>");
+    Path configFile = tempDir.resolve("config.xml");
+    Files.writeString(configFile, "<configuration><setting/></configuration>");
+    Path otherDefinitionsFile = tempDir.resolve("other-definitions.xml");
+    Files.writeString(otherDefinitionsFile, "<definitions xmlns=\"urn:example\"><configuration/></definitions>");
     Path formFile = tempDir.resolve("form.form");
     Files.writeString(formFile, "{}");
 
     // when
-    Map<String, byte[]> contents = autoDeployer.readResourcesWithMigratorListener(Set.of(dmnFile, formFile));
+    Map<String, byte[]> contents = autoDeployer.readResourcesWithMigratorListener(
+        Set.of(dmnFile, configFile, otherDefinitionsFile, formFile));
 
     // then
-    assertThat(contents).containsOnlyKeys(dmnFile.toString(), formFile.toString());
+    assertThat(contents).containsOnlyKeys(
+        dmnFile.toString(), configFile.toString(), otherDefinitionsFile.toString(), formFile.toString());
     assertThat(contents.get(dmnFile.toString())).isEqualTo(Files.readAllBytes(dmnFile));
+    assertThat(contents.get(configFile.toString())).isEqualTo(Files.readAllBytes(configFile));
+    assertThat(contents.get(otherDefinitionsFile.toString())).isEqualTo(Files.readAllBytes(otherDefinitionsFile));
     assertThat(contents.get(formFile.toString())).isEqualTo(Files.readAllBytes(formFile));
   }
 
@@ -155,6 +214,82 @@ public class AutoAddMigratorListenerTest {
     // when / then
     assertThatThrownBy(() -> autoDeployer.readResourcesWithMigratorListener(Set.of(file)))
         .hasMessageContaining("Failed to add migrator execution listener to BPMN file: " + file);
+  }
+
+  @Test
+  public void shouldFailOnMalformedBpmnXmlFile() throws IOException {
+    // given
+    Path file = tempDir.resolve("invalid.xml");
+    Files.writeString(file, "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">");
+
+    // when / then
+    assertThatThrownBy(() -> autoDeployer.readResourcesWithMigratorListener(Set.of(file)))
+        .hasMessageContaining("Failed to add migrator execution listener to BPMN file: " + file);
+  }
+
+  @Test
+  public void shouldDeployTransformedResourcesWhenOptionIsEnabled() throws Exception {
+    // given
+    Path file = writeModel("process.bpmn",
+        Bpmn.createExecutableProcess("process").startEvent("start").endEvent().done());
+    byte[] originalContent = Files.readAllBytes(file);
+    RecordingC8Client client = configureDeployment(true);
+
+    // when
+    autoDeployer.deploy();
+
+    // then
+    assertThat(client.byteResources).containsOnlyKeys(file.toString());
+    assertThat(listenerTypes(readModel(client.byteResources.get(file.toString())), "start"))
+        .containsExactly("migrator");
+    assertThat(client.fileResources).isNull();
+    assertThat(Files.readAllBytes(file)).isEqualTo(originalContent);
+  }
+
+  @Test
+  public void shouldDeployOriginalResourcesWhenOptionIsNotConfigured() throws Exception {
+    // given
+    Path file = writeModel("process.bpmn",
+        Bpmn.createExecutableProcess("process").startEvent("start").endEvent().done());
+    byte[] originalContent = Files.readAllBytes(file);
+    RecordingC8Client client = configureDeployment(null);
+
+    // when
+    autoDeployer.deploy();
+
+    // then
+    assertThat(client.fileResources).containsExactly(file);
+    assertThat(client.byteResources).isNull();
+    assertThat(Files.readAllBytes(file)).isEqualTo(originalContent);
+  }
+
+  @Test
+  public void shouldNotDeployResourcesWhenBpmnCannotBeParsed() throws Exception {
+    // given
+    Path file = tempDir.resolve("invalid.bpmn");
+    Files.writeString(file, "<bpmn></bpmn>");
+    RecordingC8Client client = configureDeployment(true);
+
+    // when / then
+    assertThatThrownBy(autoDeployer::deploy)
+        .hasMessageContaining("Failed to add migrator execution listener to BPMN file: " + file);
+    assertThat(client.fileResources).isNull();
+    assertThat(client.byteResources).isNull();
+  }
+
+  protected RecordingC8Client configureDeployment(Boolean autoAddMigratorListener) throws Exception {
+    C8Properties c8Properties = new C8Properties();
+    c8Properties.setDeploymentDir(tempDir.toString());
+    if (autoAddMigratorListener != null) {
+      c8Properties.setAutoAddMigratorListener(autoAddMigratorListener);
+    }
+    migratorProperties.setC8(c8Properties);
+
+    RecordingC8Client client = new RecordingC8Client();
+    Field field = AutoDeployer.class.getDeclaredField("c8Client");
+    field.setAccessible(true);
+    field.set(autoDeployer, client);
+    return client;
   }
 
   protected Path writeModel(String fileName, BpmnModelInstance model) throws IOException {
@@ -179,5 +314,21 @@ public class AutoAddMigratorListenerTest {
 
   protected static List<String> listenerTypes(BpmnModelInstance model, String startEventId) {
     return listeners(model, startEventId).stream().map(ZeebeExecutionListener::getType).toList();
+  }
+
+  protected static class RecordingC8Client extends C8Client {
+
+    protected Set<Path> fileResources;
+    protected Map<String, byte[]> byteResources;
+
+    @Override
+    public void deployResources(Set<Path> models) {
+      fileResources = models;
+    }
+
+    @Override
+    public void deployResources(Map<String, byte[]> resources) {
+      byteResources = resources;
+    }
   }
 }

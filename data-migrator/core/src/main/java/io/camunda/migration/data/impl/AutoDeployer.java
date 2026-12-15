@@ -29,12 +29,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 @Component
 public class AutoDeployer {
+
+  protected static final String BPMN_MODEL_NAMESPACE = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 
   @Autowired
   protected C8Client c8Client;
@@ -94,7 +100,33 @@ public class AutoDeployer {
 
   protected static boolean isBpmnFile(Path file) {
     String fileName = file.getFileName().toString().toLowerCase(Locale.ROOT);
-    return fileName.endsWith(".bpmn") || fileName.endsWith(".xml");
+    if (fileName.endsWith(".bpmn")) {
+      return true;
+    }
+    return fileName.endsWith(".xml") && hasBpmnDefinitionsRoot(file);
+  }
+
+  protected static boolean hasBpmnDefinitionsRoot(Path file) {
+    XMLInputFactory factory = XMLInputFactory.newFactory();
+    factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+    factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+
+    try (InputStream inputStream = Files.newInputStream(file)) {
+      XMLStreamReader reader = factory.createXMLStreamReader(inputStream);
+      try {
+        int event = reader.next();
+        while (event != XMLStreamConstants.START_ELEMENT && reader.hasNext()) {
+          event = reader.next();
+        }
+        return event == XMLStreamConstants.START_ELEMENT
+            && "definitions".equals(reader.getLocalName())
+            && BPMN_MODEL_NAMESPACE.equals(reader.getNamespaceURI());
+      } finally {
+        reader.close();
+      }
+    } catch (IOException | XMLStreamException e) {
+      throw ExceptionUtils.wrapException(AutoDeployerLogs.FAILED_TO_ADD_MIGRATOR_LISTENER + file, e);
+    }
   }
 
   protected static byte[] readFile(Path file) {
