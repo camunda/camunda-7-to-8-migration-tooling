@@ -20,7 +20,7 @@
   <decision id="concat" name="Conditional concatenation">
     <variable id="concat-variable" name="result" typeRef="string"/>
     <literalExpression id="concat-expression" expressionLanguage="juel">
-      <text>${"prefix-" + (flag ? "yes" : "no")}</text>
+      <text>prefix-${flag ? "yes" : "no"}</text>
     </literalExpression>
   </decision>
 </definitions>
