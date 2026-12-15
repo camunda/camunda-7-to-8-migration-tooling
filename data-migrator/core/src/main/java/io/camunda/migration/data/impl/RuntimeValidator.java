@@ -18,6 +18,7 @@ import static io.camunda.migration.data.impl.util.C7Utils.MULTI_INSTANCE_BODY_SU
 import static io.camunda.migration.data.impl.util.C7Utils.PARALLEL_GATEWAY_ACTIVITY_TYPE;
 import static io.camunda.migration.data.impl.util.C7Utils.SUB_PROCESS_ACTIVITY_TYPE;
 import static io.camunda.migration.data.impl.util.C7Utils.getActiveActivityIdsById;
+import static io.camunda.migration.data.impl.util.C7Utils.getActiveActivityIdsInScope;
 import static io.camunda.migration.data.impl.util.ExceptionUtils.callApi;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.FAILED_TO_PARSE_BPMN_MODEL;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.FLOW_NODE_NOT_EXISTS_ERROR;
@@ -37,13 +38,19 @@ import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.migration.data.impl.model.FlowNode;
 import io.camunda.zeebe.model.bpmn.impl.instance.ProcessImpl;
 import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersImpl;
+import io.camunda.zeebe.model.bpmn.instance.BpmnModelElementInstance;
+import io.camunda.zeebe.model.bpmn.instance.SequenceFlow;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.camunda.bpm.engine.runtime.ActivityInstance;
 import org.camunda.bpm.model.bpmn.BpmnModelInstance;
@@ -91,6 +98,12 @@ public class RuntimeValidator {
    */
   public void validateC8Process(String xmlString, ProcessDefinition procDef) {
     var bpmnModelInstance = parseBpmnModel(xmlString);
+    validateC8Process(bpmnModelInstance, procDef);
+  }
+
+  protected void validateC8Process(
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance,
+      ProcessDefinition procDef) {
 
     var processInstanceStartEvents = bpmnModelInstance.getDefinitions()
         .getModelInstance()
@@ -227,15 +240,19 @@ public class RuntimeValidator {
       ProcessDefinition c8ProcessDefinition = c8Definitions.items().getFirst();
       String c8XmlString = c8Client.getProcessDefinitionXml(c8ProcessDefinition.getProcessDefinitionKey());
 
-      validateC8Process(c8XmlString, c8ProcessDefinition);
+      var c8BpmnModelInstance = parseBpmnModel(c8XmlString);
+      validateC8Process(c8BpmnModelInstance, c8ProcessDefinition);
 
-      validateActiveJoiningParallelGatewaysInSubprocesses(activityInstanceTree, processInstanceId);
+      validateActiveJoiningParallelGatewaysInSubprocesses(
+          activityInstanceTree, processInstanceId, c8BpmnModelInstance);
 
       RuntimeValidatorLogs.collectingActiveDescendantActivitiesValidation(processInstanceId);
       Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
 
-      validateActiveJoiningParallelGateways(activityInstanceMap.values(), PROCESS_SCOPE, processInstanceId);
+      var processScope = getBpmnScope(c8BpmnModelInstance, c8DefinitionId);
+      validateActiveJoiningParallelGateways(getActiveActivityIdsInScope(activityInstanceTree).values(),
+          PROCESS_SCOPE, processInstanceId, c8BpmnModelInstance, processScope);
 
       for (FlowNode flowNode : activityInstanceMap.values()) {
         if (isNotActivatedInC8(flowNode)) {
@@ -256,27 +273,107 @@ public class RuntimeValidator {
   }
 
   /**
-   * Ensures that a process instance is not migrated when its active joining parallel gateways would be its only
-   * activated flow nodes in C8 within the given scope, since the scope would be completed right after its creation.
+   * Ensures every omitted joining gateway remains reachable from an active flow node in C8 within the same scope.
    */
-  protected void validateActiveJoiningParallelGateways(Collection<FlowNode> flowNodes, String scope, String processInstanceId) {
-    if (!flowNodes.isEmpty() && flowNodes.stream().allMatch(this::isNotActivatedInC8)) {
-      List<String> gatewayIds = flowNodes.stream().map(FlowNode::activityId).distinct().sorted().toList();
-      throw new IllegalStateException(String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, gatewayIds, scope, processInstanceId));
+  protected void validateActiveJoiningParallelGateways(
+      Collection<FlowNode> flowNodes,
+      String scope,
+      String processInstanceId,
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance,
+      BpmnModelElementInstance scopeElement) {
+    List<ScopedFlowNode> scopedFlowNodes = flowNodes.stream()
+        .map(flowNode -> new ScopedFlowNode(flowNode, bpmnModelInstance.getModelElementById(flowNode.activityId())))
+        .toList();
+    Set<String> omittedGatewayIds = scopedFlowNodes.stream()
+        .filter(scoped -> isNotActivatedInC8(scoped.flowNode()))
+        .map(scoped -> scoped.flowNode().activityId())
+        .collect(Collectors.toSet());
+    Set<String> activeFlowNodeIds = scopedFlowNodes.stream()
+        .filter(scoped -> !isNotActivatedInC8(scoped.flowNode()))
+        .filter(scoped -> scoped.modelElement() instanceof io.camunda.zeebe.model.bpmn.instance.FlowNode)
+        .filter(scoped -> scoped.modelElement().getScope() == scopeElement)
+        .map(scoped -> scoped.flowNode().activityId())
+        .collect(Collectors.toSet());
+
+    List<String> unreachableGatewayIds = scopedFlowNodes.stream()
+        .filter(scoped -> isNotActivatedInC8(scoped.flowNode()))
+        .filter(gateway -> !(gateway.modelElement() instanceof io.camunda.zeebe.model.bpmn.instance.FlowNode)
+            || gateway.modelElement().getScope() != scopeElement
+            || !isReachableFromActiveFlowNode(
+                (io.camunda.zeebe.model.bpmn.instance.FlowNode) gateway.modelElement(),
+                scopeElement,
+                activeFlowNodeIds,
+                omittedGatewayIds))
+        .map(scoped -> scoped.flowNode().activityId())
+        .distinct()
+        .sorted()
+        .toList();
+
+    if (!unreachableGatewayIds.isEmpty()) {
+      throw new IllegalStateException(
+          String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, unreachableGatewayIds, scope, processInstanceId));
     }
   }
 
-  protected void validateActiveJoiningParallelGatewaysInSubprocesses(ActivityInstance activityInstance, String processInstanceId) {
+  protected boolean isReachableFromActiveFlowNode(
+      io.camunda.zeebe.model.bpmn.instance.FlowNode gateway,
+      BpmnModelElementInstance scopeElement,
+      Set<String> activeFlowNodeIds,
+      Set<String> omittedGatewayIds) {
+    List<io.camunda.zeebe.model.bpmn.instance.FlowNode> pending = new ArrayList<>();
+    Set<String> visited = new HashSet<>();
+    pending.add(gateway);
+    visited.add(gateway.getId());
+
+    for (int index = 0; index < pending.size(); index++) {
+      var current = pending.get(index);
+      for (SequenceFlow sequenceFlow : current.getIncoming()) {
+        if (sequenceFlow.getScope() != scopeElement) {
+          continue;
+        }
+        var source = sequenceFlow.getSource();
+        if (source.getScope() != scopeElement || omittedGatewayIds.contains(source.getId())) {
+          continue;
+        }
+        if (activeFlowNodeIds.contains(source.getId())) {
+          return true;
+        }
+        if (visited.add(source.getId())) {
+          pending.add(source);
+        }
+      }
+    }
+    return false;
+  }
+
+  protected BpmnModelElementInstance getBpmnScope(
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance,
+      String scopeId) {
+    var scopeElement = bpmnModelInstance.getModelElementById(scopeId);
+    if (scopeElement == null) {
+      throw new IllegalStateException(String.format(FLOW_NODE_NOT_EXISTS_ERROR, scopeId));
+    }
+    return scopeElement;
+  }
+
+  protected void validateActiveJoiningParallelGatewaysInSubprocesses(
+      ActivityInstance activityInstance,
+      String processInstanceId,
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance) {
     for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
       if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
         // Validate nested scopes first so the error names the innermost offending subprocess.
-        validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId);
-        Map<String, FlowNode> subprocessFlowNodes = getActiveActivityIdsById(child, new HashMap<>());
-        validateActiveJoiningParallelGateways(subprocessFlowNodes.values(),
-            String.format(EMBEDDED_SUBPROCESS_SCOPE, child.getActivityId()), processInstanceId);
+        validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId, bpmnModelInstance);
+        validateActiveJoiningParallelGateways(getActiveActivityIdsInScope(child).values(),
+            String.format(EMBEDDED_SUBPROCESS_SCOPE, child.getActivityId()), processInstanceId,
+            bpmnModelInstance, getBpmnScope(bpmnModelInstance, child.getActivityId()));
       }
     }
   }
+
+  protected record ScopedFlowNode(
+      FlowNode flowNode,
+      BpmnModelElementInstance modelElement) {}
 
   protected void validateMultiTenancy(String tenantId) {
     if (hasTenant(tenantId)) {
