@@ -14,11 +14,11 @@ can still require manual changes before they are ready to deploy.
 The converter is a separate application or library; it does not install into or
 run inside c8run.
 
-| Option | Use it when | How it fits with c8run |
-| --- | --- | --- |
-| **CLI JAR (recommended)** | You want to work from a checked-out project, process files in batches, or automate analysis and conversion. | Run it from a terminal while c8run runs separately. The CLI does not need a server port. |
-| **Webapp JAR or hosted webapp** | You want to inspect and convert models through a browser. | The local webapp defaults to port `8080`, which c8run also uses. Start the webapp on another port, such as `8090`, or use the hosted webapp. |
-| **Core Java library** | You are building a custom migration tool or application workflow. | Add the converter core to your Java application and call its analysis and conversion APIs. Your application is responsible for input, output, and presenting the findings. |
+|             Option              |                                                 Use it when                                                 |                                                                           How it fits with c8run                                                                           |
+|---------------------------------|-------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **CLI JAR (recommended)**       | You want to work from a checked-out project, process files in batches, or automate analysis and conversion. | Run it from a terminal while c8run runs separately. The CLI does not need a server port.                                                                                   |
+| **Webapp JAR or hosted webapp** | You want to inspect and convert models through a browser.                                                   | The local webapp defaults to port `8080`, which c8run also uses. Start the webapp on another port, such as `8090`, or use the hosted webapp.                               |
+| **Core Java library**           | You are building a custom migration tool or application workflow.                                           | Add the converter core to your Java application and call its analysis and conversion APIs. Your application is responsible for input, output, and presenting the findings. |
 
 For installation details and the full CLI and REST API references, see the
 [Diagram Converter documentation](https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/),
@@ -99,14 +99,12 @@ directly to the engine database.
      --target-directory ./converted-c8 \
      --json --platform-version 8.10
    ```
-
 5. **Deploy and test with c8run.** Open the reviewed converted BPMN and DMN
    files in Desktop Modeler, select the local c8run connection, and deploy them.
    Start test process instances and verify the paths, variables, decisions,
    timers, and job workers your application depends on. A successfully converted
    XML file does not establish that the required Camunda 8 workers or application
    integrations are in place.
-
 6. **Repeat.** Keep making changes against the Camunda 7 source and rerun
    analysis and conversion as needed. Recreate the working copy before each
    conversion run, as shown in step 4. After conversion, reapply and review any
