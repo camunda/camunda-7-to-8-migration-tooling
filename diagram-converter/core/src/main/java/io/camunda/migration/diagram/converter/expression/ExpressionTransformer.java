@@ -64,8 +64,8 @@ public class ExpressionTransformer {
     Matcher methodMatcher = methodParameters.matcher(expressionWithoutPath);
     String expressionWithoutMethod =
         methodMatcher.find() ? methodMatcher.replaceAll("") : expressionWithoutPath;
-    boolean hasMethodInvocation = INSTANCE.hasMethodInvocation(juelExpression);
-    boolean hasExecutionOnly = INSTANCE.hasExecutionOnly(juelExpression);
+    boolean hasMethodInvocation = INSTANCE.hasMethodInvocation(juelExpression, false);
+    boolean hasExecutionOnly = INSTANCE.hasExecutionOnly(juelExpression, false);
     return new ExpressionTransformationResult(
         "job type", juelExpression, expressionWithoutMethod, hasMethodInvocation, hasExecutionOnly);
   }
@@ -94,12 +94,12 @@ public class ExpressionTransformer {
           context,
           juelExpression,
           juelExpression,
-          hasMethodInvocation(juelExpression),
-          hasExecutionOnly(juelExpression),
+          hasMethodInvocation(juelExpression, false),
+          hasExecutionOnly(juelExpression, false),
           true);
     }
-    boolean hasMethodInvocation = transform != null && hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && hasExecutionOnly(transform);
+    boolean hasMethodInvocation = transform != null && hasMethodInvocation(transform, true);
+    boolean hasExecutionOnly = transform != null && hasExecutionOnly(transform, true);
     if (hasMethodInvocation || hasExecutionOnly) {
       transform = juelExpression;
     }
@@ -114,25 +114,33 @@ public class ExpressionTransformer {
     return Character.toUpperCase(name.charAt(0)) + name.substring(1);
   }
 
-  private Boolean hasMethodInvocation(String juelExpression) {
-    String expressionWithoutStringLiterals =
-        removeStringLiterals(removeExecutionGetVariableCalls(juelExpression));
+  private Boolean hasMethodInvocation(String expression, boolean feelOutput) {
+    String expressionWithoutStringLiterals = withoutStringLiterals(expression, feelOutput);
     if (hasSpinInvocation(expressionWithoutStringLiterals)) {
       return true;
     }
     Matcher m = methodInvocationPattern.matcher(expressionWithoutStringLiterals);
     boolean methodMatch = m.find();
-    LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
+    LOG.debug("{} contains method invocation: {}", expression, methodMatch);
     return methodMatch;
   }
 
-  private Boolean hasExecutionOnly(String juelExpression) {
-    String expressionWithoutStringLiterals =
-        removeStringLiterals(removeExecutionGetVariableCalls(juelExpression));
+  private Boolean hasExecutionOnly(String expression, boolean feelOutput) {
+    String expressionWithoutStringLiterals = withoutStringLiterals(expression, feelOutput);
     Matcher m = executionPattern.matcher(expressionWithoutStringLiterals);
     boolean executionOnlyMatch = m.find();
-    LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
+    LOG.debug("{} contains execution only: {}", expression, executionOnlyMatch);
     return executionOnlyMatch;
+  }
+
+  /**
+   * Generated FEEL is scanned as is: every convertible variable lookup was already rewritten, so a
+   * remaining one must be flagged, and its strings must not be lexed with JUEL quoting rules.
+   */
+  private String withoutStringLiterals(String expression, boolean feelOutput) {
+    return feelOutput
+        ? removeStringLiterals(expression, true)
+        : removeStringLiterals(removeExecutionGetVariableCalls(expression), false);
   }
 
   private String doTransform(final String juelExpression, boolean dmnMode) {
@@ -156,13 +164,10 @@ public class ExpressionTransformer {
     }
     if (segments.size() > 1
         && segments.stream()
-            .anyMatch(
-                segment ->
-                    segment.expression()
-                        && !isKnownStringExpression(segment.value().trim()))) {
+            .anyMatch(segment ->
+                segment.expression() && !isKnownStringExpression(segment.value().trim()))) {
       // JUEL stringifies composite parts, but FEEL string concatenation requires strings.
-      throw new UnconvertibleExpressionException(
-          "unproven string value in composite expression");
+      throw new UnconvertibleExpressionException("unproven string value in composite expression");
     }
     if (segments.size() == 1
         && !segments.get(0).expression()
@@ -197,8 +202,7 @@ public class ExpressionTransformer {
     }
     char quote = expression.charAt(0);
     return JUEL_STRING_LITERAL_PATTERN.matcher(expression).matches()
-        && decodeJuelStringLiteral(expression.substring(1, expression.length() - 1), quote)
-            != null;
+        && decodeJuelStringLiteral(expression.substring(1, expression.length() - 1), quote) != null;
   }
 
   private List<ExpressionSegment> splitInterpolatedExpression(String expression) {
@@ -260,6 +264,10 @@ public class ExpressionTransformer {
     }
     List<JuelStringLiteral> stringLiterals = new ArrayList<>();
     String protectedExpression = maskStringLiterals(expression, stringLiterals);
+    if (protectedExpression.indexOf('`') >= 0) {
+      // Not JUEL syntax; backticks in the output must only delimit names generated here.
+      throw new UnconvertibleExpressionException("backtick outside string literal");
+    }
     protectedExpression = replaceQuotedPropertyAccesses(protectedExpression, stringLiterals);
     // replace operators globally
     String replaced =
@@ -433,11 +441,11 @@ public class ExpressionTransformer {
       String expression, List<JuelStringLiteral> stringLiterals) {
     for (int index = 0; index < stringLiterals.size(); index++) {
       JuelStringLiteral stringLiteral = stringLiterals.get(index);
-      String call = "execution.getVariable(" + stringLiteral.placeholder() + ")";
-      if (!expression.contains(call)) {
+      Matcher call = executionGetVariableCall(stringLiteral.placeholder()).matcher(expression);
+      if (!call.find()) {
         continue;
       }
-      expression = expression.replace(call, stringLiteral.placeholder());
+      expression = call.replaceAll(Matcher.quoteReplacement(stringLiteral.placeholder()));
       stringLiterals.set(index, stringLiteral.withFeelValue(toFeelName(stringLiteral.value())));
     }
     return expression;
@@ -447,14 +455,17 @@ public class ExpressionTransformer {
     List<JuelStringLiteral> stringLiterals = new ArrayList<>();
     String protectedExpression = maskStringLiterals(expression, stringLiterals);
     for (JuelStringLiteral stringLiteral : stringLiterals) {
-      String callPattern =
-          "(?<![\\w$.])execution\\.getVariable\\s*\\(\\s*"
-              + Pattern.quote(stringLiteral.placeholder())
-              + "\\s*\\)";
       protectedExpression =
-          Pattern.compile(callPattern).matcher(protectedExpression).replaceAll("");
+          executionGetVariableCall(stringLiteral.placeholder())
+              .matcher(protectedExpression)
+              .replaceAll("");
     }
     return protectedExpression;
+  }
+
+  private Pattern executionGetVariableCall(String placeholder) {
+    return Pattern.compile(
+        "(?<![\\w$.])execution\\.getVariable\\s*\\(\\s*" + Pattern.quote(placeholder) + "\\s*\\)");
   }
 
   private String restoreStringLiterals(String expression, List<JuelStringLiteral> stringLiterals) {
@@ -585,7 +596,11 @@ public class ExpressionTransformer {
     return SPIN_METHOD_INVOCATION_PATTERN.matcher(expressionWithoutStringLiterals).find();
   }
 
-  private String removeStringLiterals(String expression) {
+  /**
+   * Blanks string literals. Backtick-delimited names are only blanked in generated FEEL ({@code
+   * feelNames}); in JUEL a backtick has no meaning and must not hide the code around it.
+   */
+  private String removeStringLiterals(String expression, boolean feelNames) {
     StringBuilder expressionWithoutStringLiterals = new StringBuilder(expression);
     char quote = 0;
     boolean escaped = false;
@@ -600,7 +615,7 @@ public class ExpressionTransformer {
         } else if (character == quote) {
           quote = 0;
         }
-      } else if (character == '\'' || character == '"' || character == '`') {
+      } else if (character == '\'' || character == '"' || (feelNames && character == '`')) {
         // Backticks delimit FEEL names produced for quoted property keys; they have no escapes.
         quote = character;
         expressionWithoutStringLiterals.setCharAt(i, ' ');

@@ -122,9 +122,7 @@ public class ExpressionTransformerTest {
             expressionToFeel("prefix\" ${'value'}")
                 .isMappedTo("=\"prefix\\\" \" + \"value\"")
                 .hasMethodInvocation(false),
-            expressionToFeel("${a} - ${b} ")
-                .isMappedTo("${a} - ${b} ")
-                .hasUnsupportedSyntax(true),
+            expressionToFeel("${a} - ${b} ").isMappedTo("${a} - ${b} ").hasUnsupportedSyntax(true),
             expressionToFeel("count: ${trackingItem.prop('count')}")
                 .isMappedTo("count: ${trackingItem.prop('count')}")
                 .hasUnsupportedSyntax(true),
@@ -264,6 +262,26 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${execution.getVariable('x`y').foo()}")
                 .hasUsedExecution(false)
                 .hasMethodInvocation(true),
+            expressionToFeel("${a` + b.foo() + `c}")
+                .isMappedTo("${a` + b.foo() + `c}")
+                .hasUnsupportedSyntax(true)
+                .hasMethodInvocation(true),
+            expressionToFeel("${a` + execution.id + `c}")
+                .isMappedTo("${a` + execution.id + `c}")
+                .hasUnsupportedSyntax(true)
+                .hasUsedExecution(true),
+            expressionToFeel("${`a b`}").isMappedTo("${`a b`}").hasUnsupportedSyntax(true),
+            expressionToFeel("${a` + 'x' + `b}")
+                .isMappedTo("${a` + 'x' + `b}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${custom.execution.getVariable('x')}")
+                .isMappedTo("${custom.execution.getVariable('x')}")
+                .hasUsedExecution(true)
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable( 'a' ) gt 1}").isMappedTo("=a > 1"),
+            expressionToFeel("${customer[\"a'b\"] + execution.id}")
+                .isMappedTo("${customer[\"a'b\"] + execution.id}")
+                .hasUsedExecution(true),
             expressionToFeel("${custom.execution.getVariable('x').foo()}")
                 .isMappedTo("${custom.execution.getVariable('x').foo()}")
                 .hasMethodInvocation(true),
@@ -309,6 +327,7 @@ public class ExpressionTransformerTest {
             expressionToJobType("${myDelegate.doSomething()}")
                 .isMappedTo("myDelegateDoSomething")
                 .hasMethodInvocation(true),
+            expressionToJobType("${a` + b.foo() + `c}").hasMethodInvocation(true),
             expressionToJobType("${myDelegate.doSomething.else}")
                 .isMappedTo("myDelegateDoSomethingElse"))
         .map(data ->
@@ -344,6 +363,14 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${customer['x`y']}")
                 .isMappedTo("${customer['x`y']}")
                 .hasUnsupportedSyntax(true),
+            expressionToFeelDmn("${a` + b.foo() + `c}")
+                .isMappedTo("${a` + b.foo() + `c}")
+                .hasUnsupportedSyntax(true)
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("${a` + execution.id + `c}")
+                .isMappedTo("${a` + execution.id + `c}")
+                .hasUnsupportedSyntax(true)
+                .hasUsedExecution(true),
             expressionToFeelDmn("${\"O'Brien\" + order.getPriority()}")
                 .isMappedTo("${\"O'Brien\" + order.getPriority()}")
                 .hasMethodInvocation(true),
