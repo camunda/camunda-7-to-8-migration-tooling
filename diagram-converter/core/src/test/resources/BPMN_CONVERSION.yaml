@@ -343,6 +343,24 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">in, Parameter: 'input': Please review transformed expression: 'input' -&gt; '=input'.</conversion:message>
           <conversion:message severity="REVIEW">out, Parameter: 'output': Please review transformed expression: 'output' -&gt; '=output'.</conversion:message>
+      - name: Call Activity input mapping with execution reference
+        givenBpmn: |
+          <bpmn:callActivity id="callWithExecutionInput" calledElement="childProcess">
+            <bpmn:extensionElements>
+              <camunda:in source="#{execution.processInstanceId}" target="meta_workflowId" />
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedBpmn: |
+          <bpmn:callActivity calledElement="childProcess" completionQuantity="1" id="callWithExecutionInput" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:calledElement propagateAllChildVariables="false" propagateAllParentVariables="false" processId="childProcess"/>
+              <zeebe:ioMapping>
+                <zeebe:input source="#{execution.processInstanceId}" target="meta_workflowId"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedMessages: |
+          <conversion:message severity="TASK">in, Parameter: 'meta_workflowId': Transformed expression: '#{execution.processInstanceId}' -&gt; '#{execution.processInstanceId}'. 'execution' is not available in FEEL.</conversion:message>
       - name: Static input/output parameters quote reserved words and preserve contextual names
         givenBpmn: |
           <bpmn:serviceTask id="StaticParameterValues">
