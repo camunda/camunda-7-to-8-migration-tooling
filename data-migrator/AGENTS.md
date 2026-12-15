@@ -63,6 +63,10 @@ mvn verify -Pintegration,history-only
 # Identity integration tests only
 mvn verify -Pintegration,identity-only
 
+# Windows CI subset: every integration test that does not need Docker
+# (history, distribution, schema, and util tests; runtime/identity need Testcontainers)
+mvn verify -Pintegration,windows
+
 # Integration tests on a specific database (requires Docker)
 mvn verify -Pintegration -Ppostgresql
 mvn verify -Pintegration -Poracle
