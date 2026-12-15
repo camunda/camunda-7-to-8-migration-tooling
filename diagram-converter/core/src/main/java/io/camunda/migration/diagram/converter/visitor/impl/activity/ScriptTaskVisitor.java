@@ -15,6 +15,7 @@ import io.camunda.migration.diagram.converter.convertible.ServiceTaskConvertible
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
+import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ScriptTaskVisitor extends AbstractActivityVisitor {
@@ -51,20 +52,24 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     String scriptFormat = context.getElement().getAttribute(NamespaceUri.BPMN, "scriptFormat");
     if (scriptFormat != null && !scriptFormat.trim().isEmpty()) {
       if (!canBeInternalScript(context)) {
-        context.addConversion(
-            ServiceTaskConvertible.class,
-            convertible ->
-                convertible.addZeebeTaskHeader(
-                    context.getProperties().getScriptFormatHeader(), scriptFormat));
+        String scriptFormatHeader = context.getProperties().getScriptFormatHeader();
+        if (ExistingZeebeTaskHeaders.hasConflictingHeader(
+            context.getElement(), scriptFormatHeader, scriptFormat)) {
+          context.addMessage(
+              MessageFactory.taskHeaderConflict(
+                  context.getElement().getLocalName(), scriptFormatHeader));
+        } else {
+          context.addConversion(
+              ServiceTaskConvertible.class,
+              convertible -> convertible.addZeebeTaskHeader(scriptFormatHeader, scriptFormat));
+          context.addMessage(MessageFactory.scriptFormat(scriptFormatHeader, scriptFormat));
+        }
         context.addConversion(
             ServiceTaskConvertible.class,
             convertible ->
                 convertible
                     .getZeebeTaskDefinition()
                     .setType(context.getProperties().getScriptJobType()));
-        context.addMessage(
-            MessageFactory.scriptFormat(
-                context.getProperties().getScriptFormatHeader(), scriptFormat));
         context.addMessage(
             MessageFactory.scriptJobType(
                 context.getElement().getLocalName(), context.getProperties().getScriptJobType()));
