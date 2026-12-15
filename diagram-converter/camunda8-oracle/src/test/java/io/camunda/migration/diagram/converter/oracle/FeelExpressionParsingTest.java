@@ -99,16 +99,13 @@ class FeelExpressionParsingTest {
       try (InputStream input = resource(fixture)) {
         model = Dmn.readModelFromStream(input);
       }
-      Set<Element> nonFeelExpressions =
-          findNonFeelExpressions(model.getDocument().getDocumentElement());
+      Document document = (Document) model.getDocument().getDomSource().getNode();
+      Set<Element> nonFeelExpressions = findNonFeelExpressions(document.getDocumentElement());
       DiagramConverter converter = DiagramConverterFactory.getInstance().get();
       converter.check(fixture, model, ConverterPropertiesFactory.getInstance().get());
 
       collectDmnFeelExpressions(
-          model.getDocument().getDocumentElement(),
-          fixture,
-          nonFeelExpressions,
-          invalidExpressions);
+          document.getDocumentElement(), fixture, nonFeelExpressions, invalidExpressions);
     }
 
     assertThat(invalidExpressions).as("Every converted DMN FEEL expression must parse").isEmpty();
