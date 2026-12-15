@@ -99,12 +99,33 @@ directly to the engine database.
      --target-directory ./converted-c8 \
      --json --platform-version 8.10
    ```
-5. **Deploy and test with c8run.** Open the reviewed converted BPMN and DMN
-   files in Desktop Modeler, select the local c8run connection, and deploy them.
+5. **Deploy and test with c8run.** Deploy the reviewed converted BPMN files
+   together with every converted DMN and form file they reference, before you
+   start process instances. Otherwise, business rule tasks cannot find their
+   decisions and user tasks cannot display their forms. Check the
+   `bindingType` of each linked form, called decision, and called process:
+   resources referenced with `bindingType="deployment"` must be part of the same
+   deployment as the referencing process, so deploying them separately is not
+   enough. Resources referenced with `latest` or `versionTag` binding only need
+   to be deployed to c8run before the process uses them.
+
+   You can deploy files from Desktop Modeler using the local c8run connection.
+   To deploy a process together with its linked resources in one deployment,
+   use the Orchestration Cluster REST API, for example:
+
+   ```bash
+   curl -X POST http://localhost:8080/v2/deployments \
+     -F 'resources=@./c8-models/converted-c8-order-process.bpmn' \
+     -F 'resources=@./c8-models/converted-c8-order-decision.dmn' \
+     -F 'resources=@./c8-models/converted-c8-approve-order.form'
+   ```
+
+   Add credentials to the request if you enabled API authentication in c8run.
    Start test process instances and verify the paths, variables, decisions,
    timers, and job workers your application depends on. A successfully converted
    XML file does not establish that the required Camunda 8 workers or application
    integrations are in place.
+
 6. **Repeat.** Keep making changes against the Camunda 7 source and rerun
    analysis and conversion as needed. Recreate the working copy before each
    conversion run, as shown in step 4. After conversion, reapply and review any
@@ -127,8 +148,8 @@ java -jar camunda-7-to-8-diagram-converter-webapp-{version}.jar \
 
 Open `http://localhost:8090/`, upload the Camunda 7 models, select the same
 Camunda 8 target version as c8run, and analyze and convert them. Review the
-findings and converted files before deploying the output to c8run through
-Desktop Modeler.
+findings and converted files before deploying the output and its linked
+resources to c8run, as described in step 5 of the workflow above.
 
 For automation, the local webapp exposes `POST /check` for analysis and
 `POST /convert` for conversion. Both accept multipart file uploads; include
