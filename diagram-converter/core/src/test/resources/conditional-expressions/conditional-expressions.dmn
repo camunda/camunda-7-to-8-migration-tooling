@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions
+  xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+  id="conditional-expressions"
+  name="Conditional expressions"
+  namespace="urn:conditional-expressions"
+  expressionLanguage="feel">
+  <decision id="nested" name="Nested conditional">
+    <variable id="nested-variable" name="result" typeRef="string"/>
+    <literalExpression id="nested-expression" expressionLanguage="juel">
+      <text>${flag ? (innerFlag ? "nested-true" : "nested-false") : "outer-false"}</text>
+    </literalExpression>
+  </decision>
+  <decision id="index" name="Conditional list index">
+    <variable id="index-variable" name="result" typeRef="string"/>
+    <literalExpression id="index-expression" expressionLanguage="juel">
+      <text>${items[flag ? (1 + 1) : 0]}</text>
+    </literalExpression>
+  </decision>
+  <decision id="concat" name="Conditional concatenation">
+    <variable id="concat-variable" name="result" typeRef="string"/>
+    <literalExpression id="concat-expression" expressionLanguage="juel">
+      <text>${"prefix-" + (flag ? "yes" : "no")}</text>
+    </literalExpression>
+  </decision>
+</definitions>

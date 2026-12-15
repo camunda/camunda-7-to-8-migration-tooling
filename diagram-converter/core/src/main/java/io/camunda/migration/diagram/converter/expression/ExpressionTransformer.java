@@ -479,10 +479,152 @@ public class ExpressionTransformer {
   }
 
   private String transformBranch(String branch, boolean indexContext) {
-    if (indexContext && INTEGER_LITERAL.matcher(branch).matches()) {
-      return new BigInteger(branch).add(BigInteger.ONE).toString();
+    if (indexContext) {
+      String integerLiteral = unwrapParenthesizedInteger(branch);
+      if (integerLiteral != null) {
+        return new BigInteger(integerLiteral).add(BigInteger.ONE).toString();
+      }
+      if (isNumericArithmetic(branch)) {
+        return "(" + branch + ") + 1";
+      }
     }
     return transformConditionalOperator(branch, indexContext);
+  }
+
+  private static String unwrapParenthesizedInteger(String expression) {
+    String unwrapped = expression;
+    while (unwrapped.startsWith("(")
+        && unwrapped.endsWith(")")
+        && enclosesWholeExpression(unwrapped)) {
+      unwrapped = unwrapped.substring(1, unwrapped.length() - 1).trim();
+    }
+    return INTEGER_LITERAL.matcher(unwrapped).matches() ? unwrapped : null;
+  }
+
+  private static boolean enclosesWholeExpression(String expression) {
+    int depth = 0;
+    for (int i = 0; i < expression.length(); i++) {
+      if (expression.charAt(i) == '(') {
+        depth++;
+      } else if (expression.charAt(i) == ')' && --depth == 0) {
+        return i == expression.length() - 1;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isNumericArithmetic(String expression) {
+    return new NumericExpressionParser(expression).isArithmetic();
+  }
+
+  private static final class NumericExpressionParser {
+    private final String expression;
+    private int index;
+    private boolean hasBinaryOperator;
+
+    private NumericExpressionParser(String expression) {
+      this.expression = expression;
+    }
+
+    private boolean isArithmetic() {
+      skipWhitespace();
+      boolean valid = parseAdditive() && atEnd();
+      return valid && hasBinaryOperator;
+    }
+
+    private boolean parseAdditive() {
+      if (!parseMultiplicative()) {
+        return false;
+      }
+      while (consume('+') || consume('-')) {
+        hasBinaryOperator = true;
+        if (!parseMultiplicative()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    private boolean parseMultiplicative() {
+      if (!parseUnary()) {
+        return false;
+      }
+      while (consume('*') || consume('/')) {
+        hasBinaryOperator = true;
+        if (!parseUnary()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    private boolean parseUnary() {
+      if (consume('+') || consume('-')) {
+        return parseUnary();
+      }
+      return parsePrimary();
+    }
+
+    private boolean parsePrimary() {
+      skipWhitespace();
+      if (consume('(')) {
+        if (!parseAdditive() || !consume(')')) {
+          return false;
+        }
+        return true;
+      }
+      return parseNumber();
+    }
+
+    private boolean parseNumber() {
+      skipWhitespace();
+      int numberStart = index;
+      boolean hasDigits = consumeDigits();
+      if (consume('.')) {
+        hasDigits |= consumeDigits();
+      }
+      if (!hasDigits) {
+        index = numberStart;
+        return false;
+      }
+      if (consume('e') || consume('E')) {
+        if (consume('+') || consume('-')) {
+          // The exponent sign is part of the numeric literal.
+        }
+        if (!consumeDigits()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    private boolean consumeDigits() {
+      int start = index;
+      while (index < expression.length() && Character.isDigit(expression.charAt(index))) {
+        index++;
+      }
+      return index > start;
+    }
+
+    private boolean consume(char expected) {
+      skipWhitespace();
+      if (index < expression.length() && expression.charAt(index) == expected) {
+        index++;
+        return true;
+      }
+      return false;
+    }
+
+    private void skipWhitespace() {
+      while (index < expression.length() && Character.isWhitespace(expression.charAt(index))) {
+        index++;
+      }
+    }
+
+    private boolean atEnd() {
+      skipWhitespace();
+      return index == expression.length();
+    }
   }
 
   private String transformConditionalOperatorInGroups(String expression, boolean indexContext) {
