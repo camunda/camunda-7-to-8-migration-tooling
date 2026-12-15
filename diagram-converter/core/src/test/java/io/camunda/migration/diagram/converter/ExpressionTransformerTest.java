@@ -137,6 +137,10 @@ public class ExpressionTransformerTest {
             expressionToFeel("${(x ? 1 : 2) + 3}").isMappedTo("=(if x then 1 else 2) + 3"),
             expressionToFeel("${x ? \"a?b\" : \"c:d\"}")
                 .isMappedTo("=if x then \"a?b\" else \"c:d\""),
+            expressionToFeel("${empty 'a:b'}").isMappedTo("=\"a:b\"=null"),
+            expressionToFeel("${empty 'a?b'}").isMappedTo("=\"a?b\"=null"),
+            expressionToFeel("${enabled ? values[flag ? i : j] : 0}")
+                .isMappedTo("=if enabled then values[if flag then i else j] else 0"),
             expressionToFeel("${x ? list[0] : map[\"key\"]}")
                 .isMappedTo("=if x then list[1] else map.key"),
             expressionToFeel("Mode: ${dryRun ? 'test' : 'live'}")
@@ -171,6 +175,9 @@ public class ExpressionTransformerTest {
                 .isMappedTo("if not(flag) then \"a\" else \"b\""),
             expressionToFeelDmn("${not flag?'a':'b'}")
                 .isMappedTo("if not(flag) then \"a\" else \"b\""),
+            expressionToFeelDmn("${empty 'a:b'}").isMappedTo("\"a:b\"=null"),
+            expressionToFeelDmn("${enabled ? values[flag ? i : j] : 0}")
+                .isMappedTo("if enabled then values[if flag then i else j] else 0"),
             expressionToFeelDmn("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),

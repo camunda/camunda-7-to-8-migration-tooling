@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -19,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ExpressionTransformer {
+  private static final char STRING_LITERAL_MARKER = 0;
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
@@ -147,16 +149,17 @@ public class ExpressionTransformer {
   }
 
   private String handleExpression(String expression) {
-    // replace operators globally
+    List<String> stringLiterals = new ArrayList<>();
     String replaced =
-        expression
+        replaceQuotedIndexAccessors(
+                replaceExecutionVariableAccessors(
+                    protectStringLiterals(expression, stringLiterals), stringLiterals),
+                stringLiterals)
             .replaceAll("empty ([^\\s?:]*)", "$1=null")
             // replace all !x with not(x)
             .replaceAll("!(?![\\(=])([^\\s?:]*)", "not($1)")
             // replace all not x with not(x)
             .replaceAll("not (?![\\(=])([^\\s?:]*)", "not($1)")
-            // replace all x["y"] with x.y
-            .replaceAll("\\[\\\"(\\D[^\\]\\[]*)\\\"]", ".$1")
             .replaceAll(" gt ", " > ")
             .replaceAll(" lt ", " < ")
             .replaceAll("==", "=")
@@ -165,9 +168,7 @@ public class ExpressionTransformer {
             // replace all !(x and y) with not(x and y)
             .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
-            .replaceAll(" \\|\\| ", " or ")
-            .replaceAll("'", "\"")
-            .replaceAll("execution\\.getVariable\\(\"(.*)\"\\)", "$1");
+            .replaceAll(" \\|\\| ", " or ");
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
@@ -180,18 +181,90 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
+    String marker = String.valueOf(STRING_LITERAL_MARKER);
+    for (int i = 0; i < stringLiterals.size(); i++) {
+      replaced = replaced.replace(marker + i + marker, stringLiterals.get(i));
+    }
     return transformConditionalOperator(replaced);
+  }
+
+  private String replaceExecutionVariableAccessors(
+      String expression, List<String> stringLiterals) {
+    String marker = Pattern.quote(String.valueOf(STRING_LITERAL_MARKER));
+    Pattern pattern =
+        Pattern.compile("execution\\.getVariable\\(" + marker + "(\\d+)" + marker + "\\)");
+    Matcher matcher = pattern.matcher(expression);
+    StringBuffer result = new StringBuffer();
+    while (matcher.find()) {
+      String literal = stringLiterals.get(Integer.parseInt(matcher.group(1)));
+      String value = literal.substring(1, literal.length() - 1);
+      matcher.appendReplacement(result, Matcher.quoteReplacement(value));
+    }
+    matcher.appendTail(result);
+    return result.toString();
+  }
+
+  private String replaceQuotedIndexAccessors(String expression, List<String> stringLiterals) {
+    String marker = Pattern.quote(String.valueOf(STRING_LITERAL_MARKER));
+    Pattern pattern =
+        Pattern.compile("\\[" + marker + "(\\d+)" + marker + "\\]");
+    Matcher matcher = pattern.matcher(expression);
+    StringBuffer result = new StringBuffer();
+    while (matcher.find()) {
+      String literal = stringLiterals.get(Integer.parseInt(matcher.group(1)));
+      String value = literal.substring(1, literal.length() - 1);
+      if (!value.isEmpty()
+          && !Character.isDigit(value.charAt(0))
+          && !value.contains("?")
+          && !value.contains(":")
+          && !value.contains("[")
+          && !value.contains("]")) {
+        matcher.appendReplacement(result, Matcher.quoteReplacement("." + value));
+      }
+    }
+    matcher.appendTail(result);
+    return result.toString();
+  }
+
+  private String protectStringLiterals(String expression, List<String> stringLiterals) {
+    StringBuilder result = new StringBuilder();
+    for (int i = 0; i < expression.length(); ) {
+      char quote = expression.charAt(i);
+      if (quote != '"' && quote != '\'') {
+        result.append(quote);
+        i++;
+        continue;
+      }
+
+      int start = i++;
+      while (i < expression.length()) {
+        char current = expression.charAt(i++);
+        if (current == '\\') {
+          i++;
+        } else if (current == quote) {
+          break;
+        }
+      }
+      String literal = expression.substring(start, Math.min(i, expression.length()));
+      if (literal.length() > 1 && literal.charAt(literal.length() - 1) == quote && quote == '\'') {
+        literal = "\"" + literal.substring(1, literal.length() - 1) + "\"";
+      }
+      int literalIndex = stringLiterals.size();
+      stringLiterals.add(literal);
+      result.append(STRING_LITERAL_MARKER).append(literalIndex).append(STRING_LITERAL_MARKER);
+    }
+    return result.toString();
   }
 
   /**
    * Transforms the JUEL conditional operator {@code cond ? a : b} into the FEEL expression {@code
-   * if cond then a else b}. Handles nested and parenthesized conditional operators and ignores
-   * {@code ?} and {@code :} inside string literals.
+   * if cond then a else b}. Handles nested conditionals in grouped expressions and ignores {@code
+   * ?} and {@code :} inside string literals.
    */
   private String transformConditionalOperator(String expression) {
     int questionMark = findTopLevel(expression, 0, '?');
     if (questionMark < 0) {
-      return transformConditionalOperatorInParentheses(expression);
+      return transformConditionalOperatorInGroups(expression);
     }
     int colon = findMatchingColon(expression, questionMark + 1);
     if (colon < 0) {
@@ -205,7 +278,7 @@ public class ExpressionTransformer {
         + transformConditionalOperator(expression.substring(colon + 1).trim());
   }
 
-  private String transformConditionalOperatorInParentheses(String expression) {
+  private String transformConditionalOperatorInGroups(String expression) {
     StringBuilder result = new StringBuilder();
     int depth = 0;
     int groupStart = -1;
@@ -228,14 +301,14 @@ public class ExpressionTransformer {
       }
       if (c == '"' || c == '\'') {
         quote = c;
-      } else if (c == '(') {
+      } else if (c == '(' || c == '[') {
         if (depth == 0) {
           groupStart = i + 1;
           result.append(c);
         }
         depth++;
         continue;
-      } else if (c == ')' && depth > 0) {
+      } else if ((c == ')' || c == ']') && depth > 0) {
         depth--;
         if (depth == 0) {
           result.append(transformConditionalOperator(expression.substring(groupStart, i)));
