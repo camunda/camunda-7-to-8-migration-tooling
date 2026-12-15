@@ -455,4 +455,60 @@ public class RetrievePaymentAdapter extends BasePaymentAdapter {
 }
 """));
   }
+
+  @Test
+  void nestedHandlerBaseInExternalTaskSourceKeepsCallback() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+
+public class PaymentAdapters {
+
+    protected ExternalTask lastTask;
+
+    public abstract static class Base implements ExternalTaskHandler {
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.spring.annotation.ExternalTaskSubscription;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.stereotype.Component;
+
+@Component
+@ExternalTaskSubscription("retrievePaymentAdapter")
+public class RetrievePaymentAdapter extends PaymentAdapters.Base {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.stereotype.Component;
+
+@Component
+public class RetrievePaymentAdapter extends PaymentAdapters.Base {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+"""));
+  }
 }

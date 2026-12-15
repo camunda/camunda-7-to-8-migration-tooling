@@ -57,7 +57,8 @@ public class CleanupExternalWorkerRecipe extends ScanningRecipe<Set<String>> {
                     classDecl.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER)) {
               cleanedSourceTypes.add(classDecl.getType().getFullyQualifiedName());
             }
-            return super.visitClassDeclaration(classDecl, ctx);
+            // The cleanup visitor does not descend into nested classes, so neither may the scanner.
+            return classDecl;
           }
         }.visit(compilationUnit, ctx);
       }
