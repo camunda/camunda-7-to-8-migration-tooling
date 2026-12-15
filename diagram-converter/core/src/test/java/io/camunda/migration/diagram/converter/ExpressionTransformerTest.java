@@ -195,6 +195,27 @@ public class ExpressionTransformerTest {
             expressionToFeel("${empty (x ? a : b)}").isMappedTo("=(if x then a else b)=null"),
             expressionToFeel("${empty (x ? a : b) ? 1 : 2}")
                 .isMappedTo("=if (if x then a else b)=null then 1 else 2"),
+            expressionToFeel("${!empty (flag ? true : false)}")
+                .isMappedTo("=not((if flag then true else false)=null)"),
+            expressionToFeel("${not empty (flag ? true : false)}")
+                .isMappedTo("=not((if flag then true else false)=null)"),
+            expressionToFeel("${! empty (a)}").isMappedTo("=not((a)=null)"),
+            expressionToFeel("${!empty (a) && b}").isMappedTo("=not((a)=null) and b"),
+            expressionToFeel("${items[flag ? 0 : 1]}").isMappedTo("=items[if flag then 1 else 2]"),
+            expressionToFeel("${items[a ? (b ? 0 : 1) : 2]}")
+                .isMappedTo("=items[if a then (if b then 1 else 2) else 3]"),
+            expressionToFeel("${items[(flag ? 0 : i)]}")
+                .isMappedTo("=items[(if flag then 1 else i)]"),
+            expressionToFeel("${items[list[0] ? 0 : 1]}")
+                .isMappedTo("=items[if list[1] then 1 else 2]"),
+            expressionToFeel("${items[ (flag ? 0 : 1) ]}")
+                .isMappedTo("=items[ (if flag then 1 else 2) ]"),
+            expressionToFeel("${items[flag ? 99999999999999999999 : 1]}")
+                .isMappedTo("=items[if flag then 100000000000000000000 else 2]"),
+            expressionToFeel("${items[(flag ? 0 : 1) + 1]}")
+                .isMappedTo("=items[(if flag then 0 else 1) + 1]"),
+            expressionToFeel("${map[flag ? 'a' : 'b']}")
+                .isMappedTo("=map[if flag then \"a\" else \"b\"]"),
             expressionToFeel("${!values[flag ? i : j]}")
                 .isMappedTo("=not(values[if flag then i else j])"),
             expressionToFeel("${not values[flag ? i : j] ? 1 : 2}")
@@ -269,6 +290,14 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${enabled ? values[flag ? i : j] : 0}")
                 .isMappedTo("if enabled then values[if flag then i else j] else 0"),
             expressionToFeelDmn("${empty (x ? a : b)}").isMappedTo("(if x then a else b)=null"),
+            expressionToFeelDmn("${!empty (flag ? true : false)}")
+                .isMappedTo("not((if flag then true else false)=null)"),
+            expressionToFeelDmn("${not empty (flag ? true : false)}")
+                .isMappedTo("not((if flag then true else false)=null)"),
+            expressionToFeelDmn("${items[flag ? 0 : 1]}")
+                .isMappedTo("items[if flag then 1 else 2]"),
+            expressionToFeelDmn("${items[a ? (b ? 0 : 1) : 2]}")
+                .isMappedTo("items[if a then (if b then 1 else 2) else 3]"),
             expressionToFeelDmn("${execution.getVariable(\"my var\")}").isMappedTo("`my var`"),
             expressionToFeelDmn("${execution.getVariable(\"a`b\")}")
                 .isMappedTo("${execution.getVariable(\"a`b\")}")

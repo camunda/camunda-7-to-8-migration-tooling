@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -43,7 +44,10 @@ public class ExpressionTransformer {
       Pattern.compile("(?<![\\w$.])execution\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]\\(");
   private static final Pattern EXECUTION_GET_VARIABLE_CALL =
       Pattern.compile(EXECUTION_RECEIVER + "\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"\\)");
+  private static final Pattern NOT_EMPTY_OPERATOR =
+      Pattern.compile("(?:(?<![\\w$.])not\\s+|!\\s*)empty ");
   private static final Pattern EMPTY_OPERATOR = Pattern.compile("(?<![\\w$.])empty ");
+  private static final Pattern INTEGER_LITERAL = Pattern.compile("\\d+");
   private static final Pattern NOT_SYMBOL_OPERATOR = Pattern.compile("!(?![\\(=])");
   private static final Pattern NOT_WORD_OPERATOR = Pattern.compile("(?<![\\w$.])not (?![\\(=])");
   private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -199,8 +203,11 @@ public class ExpressionTransformer {
     // mask string literals so that operator replacements do not alter their content
     List<String> literals = new ArrayList<>();
     String masked = maskStringLiterals(expression, literals);
-    // replace unary operators, keeping a conditional operator inside the operand within it
-    String replaced = rewriteUnaryOperator(masked, EMPTY_OPERATOR, operand -> operand + "=null");
+    // replace unary operators, keeping a conditional operator inside the operand within it;
+    // a negated empty check must negate the complete null comparison
+    String replaced =
+        rewriteUnaryOperator(masked, NOT_EMPTY_OPERATOR, operand -> "not(" + operand + "=null)");
+    replaced = rewriteUnaryOperator(replaced, EMPTY_OPERATOR, operand -> operand + "=null");
     // replace all !x with not(x)
     replaced =
         rewriteUnaryOperator(replaced, NOT_SYMBOL_OPERATOR, operand -> "not(" + operand + ")");
@@ -447,26 +454,42 @@ public class ExpressionTransformer {
    * ?} and {@code :} inside string literals and FEEL backtick names.
    */
   private String transformConditionalOperator(String expression) {
+    return transformConditionalOperator(expression, false);
+  }
+
+  /**
+   * @param indexContext whether the expression is a complete subscript, so that integer literal
+   *     branches must be shifted from JUEL's zero-based to FEEL's one-based indexing
+   */
+  private String transformConditionalOperator(String expression, boolean indexContext) {
     int questionMark = findTopLevel(expression, 0, '?');
     if (questionMark < 0) {
-      return transformConditionalOperatorInGroups(expression);
+      return transformConditionalOperatorInGroups(expression, indexContext);
     }
     int colon = findMatchingColon(expression, questionMark + 1);
     if (colon < 0) {
       return expression;
     }
     return "if "
-        + transformConditionalOperator(expression.substring(0, questionMark).trim())
+        + transformConditionalOperator(expression.substring(0, questionMark).trim(), false)
         + " then "
-        + transformConditionalOperator(expression.substring(questionMark + 1, colon).trim())
+        + transformBranch(expression.substring(questionMark + 1, colon).trim(), indexContext)
         + " else "
-        + transformConditionalOperator(expression.substring(colon + 1).trim());
+        + transformBranch(expression.substring(colon + 1).trim(), indexContext);
   }
 
-  private String transformConditionalOperatorInGroups(String expression) {
+  private String transformBranch(String branch, boolean indexContext) {
+    if (indexContext && INTEGER_LITERAL.matcher(branch).matches()) {
+      return new BigInteger(branch).add(BigInteger.ONE).toString();
+    }
+    return transformConditionalOperator(branch, indexContext);
+  }
+
+  private String transformConditionalOperatorInGroups(String expression, boolean indexContext) {
     StringBuilder result = new StringBuilder();
     int depth = 0;
     int groupStart = -1;
+    char groupOpening = 0;
     char quote = 0;
     for (int i = 0; i < expression.length(); i++) {
       char c = expression.charAt(i);
@@ -489,6 +512,7 @@ public class ExpressionTransformer {
       } else if (c == '(' || c == '[') {
         if (depth == 0) {
           groupStart = i + 1;
+          groupOpening = c;
           result.append(c);
         }
         depth++;
@@ -496,7 +520,14 @@ public class ExpressionTransformer {
       } else if ((c == ')' || c == ']') && depth > 0) {
         depth--;
         if (depth == 0) {
-          result.append(transformConditionalOperator(expression.substring(groupStart, i)));
+          // a subscript is an index context; a group spanning a whole subscript stays one
+          boolean groupIndexContext =
+              groupOpening == '['
+                  || (indexContext
+                      && expression.substring(0, groupStart - 1).isBlank()
+                      && expression.substring(i + 1).isBlank());
+          result.append(
+              transformConditionalOperator(expression.substring(groupStart, i), groupIndexContext));
         }
       }
       if (depth == 0) {
