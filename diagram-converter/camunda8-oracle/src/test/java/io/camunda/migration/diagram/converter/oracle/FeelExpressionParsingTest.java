@@ -112,13 +112,14 @@ class FeelExpressionParsingTest {
   }
 
   @Test
-  void shouldNotSkipFeelExpressionsWhenNonFeelExpressionsHaveNoIds() throws Exception {
+  void shouldSkipUnsupportedLanguagesButParseFeelAndJuelExpressions() throws Exception {
     Document document =
         parseXml(
             """
             <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" expressionLanguage="javascript">
-              <literalExpression><text>1 + 1</text></literalExpression>
+              <literalExpression><text>x = [1,2]</text></literalExpression>
               <literalExpression expressionLanguage="feel"><text>if then</text></literalExpression>
+              <literalExpression id="juel" expressionLanguage="juel"><text>if then</text></literalExpression>
             </definitions>
             """);
     Set<Element> nonFeelExpressions = findNonFeelExpressions(document.getDocumentElement());
@@ -131,7 +132,9 @@ class FeelExpressionParsingTest {
         invalidExpressions);
 
     assertThat(invalidExpressions)
-        .containsExactly("no-id-expressions.dmn <literalExpression>: if then");
+        .containsExactly(
+            "no-id-expressions.dmn <literalExpression>: if then",
+            "no-id-expressions.dmn <literalExpression#juel>: if then");
   }
 
   private static void collectBpmnFeelExpressions(
@@ -225,6 +228,7 @@ class FeelExpressionParsingTest {
     }
     if (DMN_EXPRESSION_CONTAINERS.contains(element.getLocalName())
         && !expressionLanguage.isBlank()
+        && !"juel".equalsIgnoreCase(expressionLanguage)
         && !expressionLanguage.toLowerCase(Locale.ROOT).contains("feel")) {
       expressions.add(element);
     }
