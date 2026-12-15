@@ -194,7 +194,8 @@ public class CleanupExternalWorkerRecipe
                 ExternalTaskCallbacks.isRequiredBySurvivingSupertype(
                     survivingSupertypes, acc.cleanedSourceTypes);
             boolean callbackStillInvoked =
-                acc.invokedCallbackOwners.contains(classDecl.getType().getFullyQualifiedName());
+                ExternalTaskCallbacks.isInvokedThroughTypeOrSupertype(
+                    classDecl.getType(), acc.invokedCallbackOwners);
             boolean overrideStillValid =
                 callbackStillRequired
                     || ExternalTaskCallbacks.isDeclaredBySurvivingSupertype(

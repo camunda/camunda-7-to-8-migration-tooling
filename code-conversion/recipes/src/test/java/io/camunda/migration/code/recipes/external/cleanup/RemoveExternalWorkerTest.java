@@ -658,6 +658,131 @@ public class PaymentAdapterCaller {
   }
 
   @Test
+  void overrideOfCallbackInvokedThroughSuperclassIsKept() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class BasePaymentAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class BasePaymentAdapter {
+
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends BasePaymentAdapter {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+public class PaymentAdapterCaller {
+
+    void call(BasePaymentAdapter adapter) {
+        adapter.execute(null, null);
+    }
+}
+"""));
+  }
+
+  @Test
+  void overrideOfCallbackInvokedThroughIndirectSuperclassIsKept() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class BasePaymentAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class BasePaymentAdapter {
+
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+public class IntermediatePaymentAdapter extends BasePaymentAdapter {
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends IntermediatePaymentAdapter {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+public class PaymentAdapterCaller {
+
+    void call(BasePaymentAdapter adapter) {
+        adapter.execute(null, null);
+    }
+}
+"""));
+  }
+
+  @Test
   void selfRecursiveCallbackIsStillRemoved() {
     rewriteRun(
         spec -> spec.recipe(new CleanupExternalWorkerRecipe()),

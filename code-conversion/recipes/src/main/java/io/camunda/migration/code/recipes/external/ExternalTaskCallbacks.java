@@ -148,6 +148,35 @@ final class ExternalTaskCallbacks {
     return false;
   }
 
+  /**
+   * Returns {@code true} if surviving code invokes or references the callback through the type
+   * itself or any of its supertypes. A call typed as a supertype dispatches to the type's override,
+   * so the override must survive as well. {@code ExternalTaskHandler} is ignored because cleanup
+   * removes that edge, so calls typed as the handler interface no longer reach the class.
+   */
+  static boolean isInvokedThroughTypeOrSupertype(
+      JavaType type, Set<String> invokedCallbackOwners) {
+    return isInvokedThroughTypeOrSupertype(type, invokedCallbackOwners, new HashSet<>());
+  }
+
+  private static boolean isInvokedThroughTypeOrSupertype(
+      JavaType type, Set<String> invokedCallbackOwners, Set<String> visited) {
+    if (!(type instanceof JavaType.FullyQualified fq)
+        || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
+        || !visited.add(fq.getFullyQualifiedName())) {
+      return false;
+    }
+    if (invokedCallbackOwners.contains(fq.getFullyQualifiedName())) {
+      return true;
+    }
+    for (JavaType supertype : survivingSupertypesOf(fq)) {
+      if (isInvokedThroughTypeOrSupertype(supertype, invokedCallbackOwners, visited)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private static List<JavaType> survivingSupertypesOf(JavaType.FullyQualified type) {
     List<JavaType> supertypes = new ArrayList<>(type.getInterfaces());
     if (type.getSupertype() != null) {
