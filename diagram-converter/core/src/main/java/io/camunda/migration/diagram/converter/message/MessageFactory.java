@@ -108,6 +108,10 @@ public class MessageFactory {
     return INSTANCE.staticMessage("out-all-hint");
   }
 
+  public static Message outAllMappingConflict() {
+    return INSTANCE.staticMessage("out-all-mapping-conflict");
+  }
+
   public static Message inOutBusinessKeyNotSupported(String elementLocalName) {
     return INSTANCE.composeMessage(
         "in-out-business-key-not-supported",
@@ -265,6 +269,38 @@ public class MessageFactory {
         ContextBuilder.builder()
             .entry("event", event)
             .entry("implementation", implementation)
+            .build());
+  }
+
+  public static Message taskListenerField(String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field", ContextBuilder.builder().entry("fieldName", fieldName).build());
+  }
+
+  public static Message taskListenerFieldConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskListenerFieldHeaderConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-header-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskHeaderConflict(String elementLocalName, String headerName) {
+    return INSTANCE.composeMessage(
+        "task-header-conflict",
+        ContextBuilder.builder()
+            .entry("elementLocalName", elementLocalName)
+            .entry("headerName", headerName)
             .build());
   }
 
