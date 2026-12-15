@@ -25,8 +25,11 @@ public class ExpressionTransformer {
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
-  private static final Pattern executionGetVariablePattern =
-      Pattern.compile("execution.getVariable");
+  // receiver boundary: "execution" must not be the suffix of another identifier or a property
+  private static final String EXECUTION_RECEIVER = "(?<![\\w$.])execution\\.getVariable\\(";
+  // a rewritable call on detector input, where string literal content is already blanked
+  private static final Pattern REWRITABLE_GET_VARIABLE_CALL =
+      Pattern.compile(EXECUTION_RECEIVER + "(\"\"|'')\\)");
   private static final Pattern methodParameters = Pattern.compile("\\(.*\\)");
   private static final char LITERAL_PLACEHOLDER_START = '\uE000';
   private static final char LITERAL_PLACEHOLDER_END = '\uE001';
@@ -35,7 +38,7 @@ public class ExpressionTransformer {
   private static final Pattern BRACKET_PROPERTY_ACCESS =
       Pattern.compile("\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]");
   private static final Pattern EXECUTION_GET_VARIABLE_CALL =
-      Pattern.compile("execution\\.getVariable\\(\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"\\)");
+      Pattern.compile(EXECUTION_RECEIVER + "\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"\\)");
   private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
   private static final Set<String> FEEL_RESERVED_WORDS =
       Set.of(
@@ -120,30 +123,27 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasMethodInvocation(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
-      return false;
-    }
-    Matcher m = methodInvocationPattern.matcher(withoutStringLiteralContent(juelExpression));
+    Matcher m = methodInvocationPattern.matcher(detectorInput(juelExpression));
     boolean methodMatch = m.find();
     LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
     return methodMatch;
   }
 
   private Boolean hasExecutionOnly(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
-      return false;
-    }
-    Matcher m = executionPattern.matcher(withoutStringLiteralContent(juelExpression));
+    Matcher m = executionPattern.matcher(detectorInput(juelExpression));
     boolean executionOnlyMatch = m.find();
     LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
     return executionOnlyMatch;
   }
 
-  private Boolean hasExecutionGetVariable(String juelExpression) {
-    Matcher m = executionGetVariablePattern.matcher(withoutStringLiteralContent(juelExpression));
-    boolean executionGetVariableMatch = m.find();
-    LOG.debug("{} contains execution.getVariable: {}", juelExpression, executionGetVariableMatch);
-    return executionGetVariableMatch;
+  /**
+   * Blanks string literal content and neutralises only the execution.getVariable calls that {@link
+   * #handleExpression} rewrites, so any other call is still detected.
+   */
+  private static String detectorInput(String juelExpression) {
+    return REWRITABLE_GET_VARIABLE_CALL
+        .matcher(withoutStringLiteralContent(juelExpression))
+        .replaceAll("v");
   }
 
   private String doTransform(final String juelExpression, boolean dmnMode) {

@@ -85,6 +85,18 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
                 .hasMethodInvocation(true),
             expressionToFeel("${execution.getVariable(\"a\") == \"x\"}").isMappedTo("=a = \"x\""),
+            expressionToFeel("${execution.getVariable(variableName)}")
+                .isMappedTo("${execution.getVariable(variableName)}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"a\") + execution.getVariable(b)}")
+                .isMappedTo("${execution.getVariable(\"a\") + execution.getVariable(b)}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${myexecution.getVariable(\"a\")}")
+                .isMappedTo("${myexecution.getVariable(\"a\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${ctx.execution.getVariable(\"a\")}")
+                .isMappedTo("${ctx.execution.getVariable(\"a\")}")
+                .hasMethodInvocation(true),
             expressionToFeel("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),
@@ -186,6 +198,12 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("").isMappedTo(null),
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
+            expressionToFeelDmn("${execution.getVariable(variableName)}")
+                .isMappedTo("${execution.getVariable(variableName)}")
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("${myexecution.getVariable(\"a\")}")
+                .isMappedTo("${myexecution.getVariable(\"a\")}")
+                .hasMethodInvocation(true),
             expressionToFeelDmn("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),
