@@ -77,4 +77,25 @@ public class RetrievePaymentAdapter {
 """));
   }
 
+  @Test
+  void unrelatedClassWithExternalTaskReferenceKeepsExecuteMethod() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+
+class Helper {
+
+    void execute() {
+    }
+
+    void referencesExternalTask(ExternalTask externalTask) {
+    }
+}
+"""));
+  }
+
 }
