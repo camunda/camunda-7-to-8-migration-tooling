@@ -1926,6 +1926,22 @@ categories:
           </bpmn:sequenceFlow>
         expectedMessages: |
           <conversion:message severity="WARNING">Execution Listener at 'take' with implementation 'class' 'abc.def' cannot be transformed.</conversion:message>
+  - category: Error events
+    cases:
+      - name: Error code and message variables on error boundary event
+        givenBpmn: |
+          <bpmn:task id="GenerateLicenseTask"/>
+          <bpmn:boundaryEvent id="LicenseErrorBoundaryEvent" attachedToRef="GenerateLicenseTask">
+            <bpmn:errorEventDefinition id="LicenseErrorEventDefinition" camunda:errorCodeVariable="licenseGenerationErrorCode" camunda:errorMessageVariable="licenseGenerationErrorMsg"/>
+          </bpmn:boundaryEvent>
+        expectedBpmn: |
+          <bpmn:task completionQuantity="1" id="GenerateLicenseTask" isForCompensation="false" startQuantity="1"/>
+          <bpmn:boundaryEvent attachedToRef="GenerateLicenseTask" cancelActivity="true" id="LicenseErrorBoundaryEvent" parallelMultiple="false">
+            <bpmn:errorEventDefinition id="LicenseErrorEventDefinition"/>
+          </bpmn:boundaryEvent>
+        expectedMessages: |
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="TASK">Attribute 'errorCodeVariable' with value 'licenseGenerationErrorCode' on 'errorEventDefinition' is not supported. Provide the error code as variable 'licenseGenerationErrorCode' in the ThrowError call in the worker.</conversion:message>
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="TASK">Attribute 'errorMessageVariable' with value 'licenseGenerationErrorMsg' on 'errorEventDefinition' is not supported. Provide the error message as variable 'licenseGenerationErrorMsg' in the ThrowError call in the worker.</conversion:message>
   - category: Job Priority
     cases:
       - name: Job priority literal on service task
