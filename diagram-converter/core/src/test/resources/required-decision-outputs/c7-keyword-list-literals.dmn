@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="keywords" name="Keyword list literals" namespace="http://camunda.org/schema/1.0/dmn">
   <decision id="Base" name="Base">
-    <variable id="Base_Var" name="limit" typeRef="integer"/>
-    <literalExpression id="Base_Expr"><text>1</text></literalExpression>
+    <decisionTable id="Base_Table" hitPolicy="FIRST">
+      <output id="Base_Output" name="limit" typeRef="integer"/>
+      <rule id="Base_Rule"><outputEntry id="Base_Output_Entry"><text>1</text></outputEntry></rule>
+    </decisionTable>
   </decision>
   <decision id="Top_For" name="For list">
     <variable id="Top_For_Var" name="result" typeRef="string"/>
