@@ -84,7 +84,9 @@ directly to the engine database.
    contains `converted-c8-` files: the CLI would treat those Camunda 8 outputs
    as new inputs. `--override` only allows existing output files to be
    replaced; it does not exclude them from the scan. Review the converted
-   diagrams before deploying them.
+   diagrams before deploying them. Keep any Camunda 8-only manual edits outside
+   `./c8-models` (for example, in a patch or separate working copy): step 6
+   recreates this directory and deletes its contents.
 
    If you need to fetch diagrams from a running Camunda 7 engine instead, use
    `engine` mode with its REST API URL and set `--target-directory` to a
@@ -107,10 +109,13 @@ directly to the engine database.
 
 6. **Repeat.** Keep making changes against the Camunda 7 source and rerun
    analysis and conversion as needed. Recreate the working copy before each
-   conversion run, as shown in step 4. Review each new report and redeploy the
-   changed output to c8run to validate the next iteration. When analyzing more
-   than once, the CLI preserves existing report files by creating a numbered
-   filename; use `--override` if you want to replace the previous report.
+   conversion run, as shown in step 4. After conversion, reapply and review any
+   Camunda 8-only manual edits you saved outside `./c8-models`; do not assume
+   those changes can be made to the Camunda 7 source or will survive a rerun.
+   Review each new report and redeploy the changed output to c8run to validate
+   the next iteration. When analyzing more than once, the CLI preserves existing
+   report files by creating a numbered filename; use `--override` if you want to
+   replace the previous report.
 
 ## Run the webapp beside c8run
 
