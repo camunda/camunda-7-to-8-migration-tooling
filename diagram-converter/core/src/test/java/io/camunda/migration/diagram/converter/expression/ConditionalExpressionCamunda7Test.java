@@ -40,20 +40,11 @@ class ConditionalExpressionCamunda7Test {
       String decisionId, boolean flag, boolean innerFlag, String expected) {
     DmnDecision decision = camunda7.parseDecision(decisionId, resource());
     Map<String, Object> variables =
-        Map.of(
-            "flag",
-            flag,
-            "innerFlag",
-            innerFlag,
-            "items",
-            List.of("first", "second", "third"));
+        Map.of("flag", flag, "innerFlag", innerFlag, "items", List.of("first", "second", "third"));
 
     assertThat(
             (Object)
-                camunda7
-                    .evaluateDecision(decision, variables)
-                    .getSingleResult()
-                    .getSingleEntry())
+                camunda7.evaluateDecision(decision, variables).getSingleResult().getSingleEntry())
         .isEqualTo(expected);
   }
 
