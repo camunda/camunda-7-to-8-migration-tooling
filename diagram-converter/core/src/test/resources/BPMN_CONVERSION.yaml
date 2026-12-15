@@ -1158,6 +1158,26 @@ categories:
           <conversion:message severity="INFO">Called element reference binding has been mapped.</conversion:message>
           <conversion:message severity="INFO">Element 'camunda:in' with attribute 'variables="all"' is mapped to 'propagateAllParentVariables="true"'.</conversion:message>
           <conversion:message severity="INFO">Element 'camunda:out' with attribute 'variables="all"' is mapped to 'propagateAllChildVariables="true"'.</conversion:message>
+      - name: Call Activity with all and dedicated output mappings
+        givenBpmn: |
+          <bpmn:callActivity id="callWithMixedOutputMappings" calledElement="childProcess">
+            <bpmn:extensionElements>
+              <camunda:out variables="all" />
+              <camunda:out source="childResult" target="result" />
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedBpmn: |
+          <bpmn:callActivity calledElement="childProcess" completionQuantity="1" id="callWithMixedOutputMappings" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:calledElement processId="childProcess" propagateAllChildVariables="false" propagateAllParentVariables="false"/>
+              <zeebe:ioMapping>
+                <zeebe:output source="=childResult" target="result"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Call activity has both all-variable and dedicated output mappings. The all-variable mapping was ignored.</conversion:message>
+          <conversion:message severity="REVIEW">out, Parameter: 'result': Please review transformed expression: 'childResult' -&gt; '=childResult'.</conversion:message>
       - name: Call Activity with Process Reference before 8.6
         properties:
           platformVersion: "8.5"
