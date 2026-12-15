@@ -44,6 +44,7 @@ final class ExternalTaskCallbacks {
     if (type == null
         || !"execute".equals(type.getName())
         || type.hasFlags(Flag.Static)
+        || type.hasFlags(Flag.Private)
         || type.getReturnType() != JavaType.Primitive.Void) {
       return false;
     }
@@ -52,6 +53,24 @@ final class ExternalTaskCallbacks {
         && TypeUtils.isOfClassType(resolve(parameterTypes.get(0), bindings), EXTERNAL_TASK)
         && TypeUtils.isOfClassType(
             resolve(parameterTypes.get(1), bindings), EXTERNAL_TASK_SERVICE);
+  }
+
+  /**
+   * Returns {@code true} if a subtype in {@code subtypePackage} inherits the supertype method, so
+   * its own declaration overrides it. Private methods and package-private class methods declared in
+   * another package are not inherited; interface methods without {@code private} are public.
+   */
+  private static boolean isInheritedBy(
+      JavaType.Method declared, JavaType.FullyQualified declaringType, String subtypePackage) {
+    if (declared.hasFlags(Flag.Private)) {
+      return false;
+    }
+    if (declaringType.getKind() == JavaType.FullyQualified.Kind.Interface
+        || declared.hasFlags(Flag.Public)
+        || declared.hasFlags(Flag.Protected)) {
+      return true;
+    }
+    return declaringType.getPackageName().equals(subtypePackage);
   }
 
   /** Returns {@code true} if the method type is the callback signature. */
@@ -102,10 +121,12 @@ final class ExternalTaskCallbacks {
    * worker must keep implementing.
    */
   static boolean isRequiredBySurvivingSupertype(
-      Iterable<? extends JavaType> supertypes, Set<String> cleanedSourceTypes) {
+      Iterable<? extends JavaType> supertypes,
+      Set<String> cleanedSourceTypes,
+      String subtypePackage) {
     Set<String> visited = new HashSet<>();
     for (JavaType supertype : supertypes) {
-      if (requiresCallback(supertype, Map.of(), cleanedSourceTypes, visited)) {
+      if (requiresCallback(supertype, Map.of(), cleanedSourceTypes, subtypePackage, visited)) {
         return true;
       }
     }
@@ -121,8 +142,9 @@ final class ExternalTaskCallbacks {
   static boolean isDeclaredBySurvivingSupertype(
       Iterable<? extends JavaType> supertypes,
       Set<String> cleanedSourceTypes,
-      Set<String> invokedCallbackOwners) {
-    if (isRequiredBySurvivingSupertype(supertypes, cleanedSourceTypes)) {
+      Set<String> invokedCallbackOwners,
+      String subtypePackage) {
+    if (isRequiredBySurvivingSupertype(supertypes, cleanedSourceTypes, subtypePackage)) {
       return true;
     }
     Set<String> visited = new HashSet<>();
@@ -135,10 +157,11 @@ final class ExternalTaskCallbacks {
         bindings = bindingsOf(fq, bindings);
         for (JavaType.Method declared : fq.getMethods()) {
           if (hasCallbackSignature(declared, bindings)
+              && isInheritedBy(declared, fq, subtypePackage)
               && (!cleanedSourceTypes.contains(fq.getFullyQualifiedName())
                   || invokedCallbackOwners.contains(fq.getFullyQualifiedName())
                   || isRequiredBySurvivingSupertype(
-                      survivingSupertypesOf(fq), cleanedSourceTypes))) {
+                      survivingSupertypesOf(fq), cleanedSourceTypes, fq.getPackageName()))) {
             return true;
           }
         }
@@ -152,25 +175,51 @@ final class ExternalTaskCallbacks {
    * Returns {@code true} if surviving code invokes or references the callback through the type
    * itself or any of its supertypes. A call typed as a supertype dispatches to the type's override,
    * so the override must survive as well. {@code ExternalTaskHandler} is ignored because cleanup
-   * removes that edge, so calls typed as the handler interface no longer reach the class.
+   * removes that edge, so calls typed as the handler interface no longer reach the class. A call to
+   * a supertype callback the type does not inherit never dispatches to the type, so it is ignored.
    */
   static boolean isInvokedThroughTypeOrSupertype(
       JavaType type, Set<String> invokedCallbackOwners) {
-    return isInvokedThroughTypeOrSupertype(type, invokedCallbackOwners, new HashSet<>());
-  }
-
-  private static boolean isInvokedThroughTypeOrSupertype(
-      JavaType type, Set<String> invokedCallbackOwners, Set<String> visited) {
-    if (!(type instanceof JavaType.FullyQualified fq)
-        || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
-        || !visited.add(fq.getFullyQualifiedName())) {
+    if (!(type instanceof JavaType.FullyQualified fq)) {
       return false;
     }
     if (invokedCallbackOwners.contains(fq.getFullyQualifiedName())) {
       return true;
     }
+    Set<String> visited = new HashSet<>();
+    visited.add(fq.getFullyQualifiedName());
     for (JavaType supertype : survivingSupertypesOf(fq)) {
-      if (isInvokedThroughTypeOrSupertype(supertype, invokedCallbackOwners, visited)) {
+      if (isInvokedThroughSupertype(
+          supertype, Map.of(), invokedCallbackOwners, fq.getPackageName(), visited)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isInvokedThroughSupertype(
+      JavaType type,
+      Map<String, JavaType> outerBindings,
+      Set<String> invokedCallbackOwners,
+      String subtypePackage,
+      Set<String> visited) {
+    if (!(type instanceof JavaType.FullyQualified fq)
+        || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
+        || !visited.add(fq.getFullyQualifiedName())) {
+      return false;
+    }
+    Map<String, JavaType> bindings = bindingsOf(fq, outerBindings);
+    if (invokedCallbackOwners.contains(fq.getFullyQualifiedName())) {
+      for (JavaType.Method declared : fq.getMethods()) {
+        if (hasCallbackSignature(declared, bindings)
+            && isInheritedBy(declared, fq, subtypePackage)) {
+          return true;
+        }
+      }
+    }
+    for (JavaType supertype : survivingSupertypesOf(fq)) {
+      if (isInvokedThroughSupertype(
+          supertype, bindings, invokedCallbackOwners, subtypePackage, visited)) {
         return true;
       }
     }
@@ -189,6 +238,7 @@ final class ExternalTaskCallbacks {
       JavaType type,
       Map<String, JavaType> outerBindings,
       Set<String> cleanedSourceTypes,
+      String subtypePackage,
       Set<String> visited) {
     if (!(type instanceof JavaType.FullyQualified fq)
         || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
@@ -210,16 +260,18 @@ final class ExternalTaskCallbacks {
     }
     for (JavaType.Method declared : fq.getMethods()) {
       if (hasCallbackSignature(declared, bindings)
+          && isInheritedBy(declared, fq, subtypePackage)
           && (isInterface || declared.hasFlags(Flag.Abstract))) {
         return true;
       }
     }
     if (!isInterface
-        && requiresCallback(fq.getSupertype(), bindings, cleanedSourceTypes, visited)) {
+        && requiresCallback(
+            fq.getSupertype(), bindings, cleanedSourceTypes, subtypePackage, visited)) {
       return true;
     }
     for (JavaType.FullyQualified iface : fq.getInterfaces()) {
-      if (requiresCallback(iface, bindings, cleanedSourceTypes, visited)) {
+      if (requiresCallback(iface, bindings, cleanedSourceTypes, subtypePackage, visited)) {
         return true;
       }
     }

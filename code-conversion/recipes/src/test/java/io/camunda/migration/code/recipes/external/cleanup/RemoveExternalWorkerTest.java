@@ -1137,4 +1137,264 @@ public class RetrievePaymentAdapter extends BasePaymentAdapter {
 }
 """));
   }
+
+  @Test
+  void privateSuperclassCallbackDoesNotKeepOverride() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class AuditingAdapter {
+
+    private void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+
+    public void audit(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends AuditingAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    public void execute(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends AuditingAdapter {
+
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    public void execute(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""));
+  }
+
+  @Test
+  void invocationOfPrivateSuperclassCallbackDoesNotKeepCallback() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class AuditingAdapter {
+
+    private void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+
+    public void audit(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends AuditingAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+public class RetrievePaymentAdapter extends AuditingAdapter {
+}
+"""));
+  }
+
+  @Test
+  void packagePrivateSuperclassCallbackFromOtherPackageDoesNotKeepOverride() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example.base;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class AuditingAdapter {
+
+    void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+
+    public void audit(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.community.migration.example.base.AuditingAdapter;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends AuditingAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    public void execute(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.community.migration.example.base.AuditingAdapter;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends AuditingAdapter {
+
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+
+    public void execute(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""));
+  }
+
+  @Test
+  void invocationOfPackagePrivateSuperclassCallbackFromOtherPackageDoesNotKeepCallback() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example.base;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class AuditingAdapter {
+
+    void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+
+    public void audit(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.community.migration.example.base.AuditingAdapter;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter extends AuditingAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.community.migration.example.base.AuditingAdapter;
+
+public class RetrievePaymentAdapter extends AuditingAdapter {
+}
+"""));
+  }
+
+  @Test
+  void privateInterfaceMethodDoesNotRequireCallback() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public interface Auditing {
+
+    private void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+    }
+
+    default void audit(ExternalTask externalTask) {
+        execute(externalTask, null);
+    }
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+
+public class RetrievePaymentAdapter implements ExternalTaskHandler, Auditing {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+public class RetrievePaymentAdapter implements Auditing {
+}
+"""));
+  }
 }

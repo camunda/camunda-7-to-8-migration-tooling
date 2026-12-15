@@ -190,16 +190,20 @@ public class CleanupExternalWorkerRecipe
             if (classDecl.getExtends() != null) {
               survivingSupertypes.add(classDecl.getExtends().getType());
             }
+            String workerPackage = classDecl.getType().getPackageName();
             boolean callbackStillRequired =
                 ExternalTaskCallbacks.isRequiredBySurvivingSupertype(
-                    survivingSupertypes, acc.cleanedSourceTypes);
+                    survivingSupertypes, acc.cleanedSourceTypes, workerPackage);
             boolean callbackStillInvoked =
                 ExternalTaskCallbacks.isInvokedThroughTypeOrSupertype(
                     classDecl.getType(), acc.invokedCallbackOwners);
             boolean overrideStillValid =
                 callbackStillRequired
                     || ExternalTaskCallbacks.isDeclaredBySurvivingSupertype(
-                        survivingSupertypes, acc.cleanedSourceTypes, acc.invokedCallbackOwners);
+                        survivingSupertypes,
+                        acc.cleanedSourceTypes,
+                        acc.invokedCallbackOwners,
+                        workerPackage);
 
             List<Statement> filteredStatements = new ArrayList<>();
             for (Statement statement : classDecl.getBody().getStatements()) {
