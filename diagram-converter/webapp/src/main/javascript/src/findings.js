@@ -61,6 +61,22 @@ export const FINDINGS_TABLE_HEADER = [
   { key: 'link', header: 'Link' },
 ];
 
+// Values match the backend's `elementType`, which is the XML local name
+// (DomElementVisitorContext uses element.getLocalName()).
+const REFERENCE_ONLY_ELEMENT_TYPES = new Set([
+  'error',
+  'escalation',
+  'message',
+  'signal',
+]);
+
+function isUnreferencedDefinition(element) {
+  return (
+    REFERENCE_ONLY_ELEMENT_TYPES.has(element.elementType) &&
+    (!Array.isArray(element.referencedBy) || element.referencedBy.length === 0)
+  );
+}
+
 // Maps each severity to a CSS class suffix (used for both diagram highlight
 // classes, e.g. `highlight-warning`, and the findings count badge). Kept as
 // a single lookup so severity styling can't drift between the two.
@@ -126,7 +142,12 @@ export function buildFindingsRows(checkResponseJson) {
     }
 
     return item.results.flatMap((element, elementIdx) => {
-      if (!element || typeof element !== 'object' || !Array.isArray(element.messages)) {
+      if (
+        !element ||
+        typeof element !== 'object' ||
+        isUnreferencedDefinition(element) ||
+        !Array.isArray(element.messages)
+      ) {
         return [];
       }
 
