@@ -84,7 +84,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       Pattern.compile(
           "(?<!"
               + NAME_PART_CLASS
-              + ")(?:[0-9]*\\.?[0-9]+|\\?)?"
+              + ")(?:[0-9]++(?:\\.[0-9]++)?|\\.[0-9]++|\\?)?"
               + PREDICATE_KEYWORDS
               + "(?!"
               + NON_NUMERIC_NAME_PART_CLASS
@@ -98,6 +98,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               + ")\\p{javaJavaIdentifierPart})*+|`[^`]+`|\\)|\\]|\\?)"
               + FEEL_WHITESPACE_CLASS
               + "*\\[");
+
+  /** FEEL keywords that introduce an operand, so a following bracket opens a list literal. */
+  private static final Pattern FILTER_START_LIST_KEYWORD =
+      Pattern.compile(
+          "(?:and|between|else|if|in|or|return|satisfies|then)" + FEEL_WHITESPACE_CLASS + "*");
 
   /** FEEL keywords: a decision whose Camunda 8 name is one of them can't be referenced. */
   private static final Set<String> FEEL_RESERVED_WORDS =
@@ -413,7 +418,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    */
   private static boolean isLocallyBound(
       String code, String expression, String name, boolean simple) {
-    if (isFilterLocallyBound(code, name)) {
+    if (isFilterLocallyBound(expression, name)) {
       return true;
     }
     List<String> forms = new ArrayList<>();
@@ -476,6 +481,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     Matcher matcher = FILTER_START.matcher(code);
     while (matcher.find()) {
       int openBracket = matcher.end() - 1;
+      if (FILTER_START_LIST_KEYWORD
+          .matcher(code.substring(matcher.start(), openBracket))
+          .matches()) {
+        continue;
+      }
       int closeBracket = matchingCloseBracket(delimiterCode, intervalOpeners, openBracket);
       if (closeBracket < 0) {
         // A range delimiter or mismatched delimiter can obscure the filter boundary.

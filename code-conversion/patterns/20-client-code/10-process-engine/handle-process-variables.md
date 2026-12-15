@@ -132,6 +132,9 @@ The following patterns focus on methods how to handle variables in Camunda 7 and
 
 -   only one element instance can be updates at a time
 -   _elementInstanceKey_ can describe any process instance, scope or activity
+-   by default, the variables propagate to higher scopes like job results. Use _.local(true)_ to set them only in the given
+    scope, which matches Camunda 7 `setVariableLocal` and `setVariablesLocal`. See
+    [local variables](../../10-general/process-variables.md#local-variables)
 
 ## Setting and Getting a Custom Object
 

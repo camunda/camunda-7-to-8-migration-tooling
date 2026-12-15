@@ -150,6 +150,14 @@ public class MigratorProperties {
     return jobType;
   }
 
+  /**
+   * Returns the job type of the migrator execution listener that the auto-deployment adds to BPMN models.
+   * This is the validation job type, or the job-type value if job type validation is disabled.
+   */
+  public String getMigratorListenerJobType() {
+    return isJobTypeValidationDisabled() ? jobType : getEffectiveValidationJobType();
+  }
+
   public List<InterceptorConfig> getInterceptors() {
     return interceptors;
   }
