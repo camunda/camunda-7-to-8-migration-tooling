@@ -188,13 +188,12 @@ public class ExpressionTransformer {
     replaced =
         BRACKET_PROPERTY_ACCESS
             .matcher(replaced)
-            .replaceAll(
-                match -> {
-                  String placeholder = match.group(1);
-                  String key = stringLiteralValue(placeholder, literals);
-                  return Matcher.quoteReplacement(
-                      toFeelPropertyAccess(placeholder, key, match.group()));
-                });
+            .replaceAll(match -> {
+              String placeholder = match.group(1);
+              String key = stringLiteralValue(placeholder, literals);
+              return Matcher.quoteReplacement(
+                  toFeelPropertyAccess(placeholder, key, match.group()));
+            });
     replaced =
         replaced
             .replaceAll(" gt ", " > ")
