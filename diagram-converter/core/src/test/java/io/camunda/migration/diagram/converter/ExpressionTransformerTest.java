@@ -142,6 +142,18 @@ public class ExpressionTransformerTest {
                 .isMappedTo("=x.`a eq b == c ne d gt e lt f && g || h`"),
             expressionToFeel("${x[\"\uE00042\uE001\"]}").isMappedTo("=x.`\uE00042\uE001`"),
             expressionToFeel("${x[\"a`b\"]}").isMappedTo("=x[\"a`b\"]"),
+            expressionToFeel("${x[\"O'Reilly\"]}")
+                .isMappedTo("=x.`O'Reilly`")
+                .hasMethodInvocation(false),
+            expressionToFeel("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
+                .isMappedTo("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${x[\"a.b(c)\"]}")
+                .isMappedTo("=x.`a.b(c)`")
+                .hasMethodInvocation(false),
+            expressionToFeel("${x[\"see execution.foo\"]}")
+                .isMappedTo("=x.`see execution.foo`")
+                .hasUsedExecution(false),
             expressionToFeel("${\"see execution.getFoo()\"}")
                 .isMappedTo("=\"see execution.getFoo()\"")
                 .hasMethodInvocation(false)
@@ -178,6 +190,9 @@ public class ExpressionTransformerTest {
                 .hasUsedExecution(true),
             expressionToFeelDmn("#{order.getPriority()}")
                 .isMappedTo("#{order.getPriority()}")
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
+                .isMappedTo("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
                 .hasMethodInvocation(true))
         .map(data ->
             DynamicContainer.dynamicContainer(

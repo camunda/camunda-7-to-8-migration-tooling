@@ -314,9 +314,32 @@ public class ExpressionTransformer {
             match -> Matcher.quoteReplacement(literals.get(Integer.parseInt(match.group(1)))));
   }
 
+  /**
+   * Blanks the content of string literals and FEEL backtick names so that detectors only see code.
+   * Quotes inside a backtick name (e.g. {@code x.`O'Reilly`}) must not open a literal.
+   */
   private static String withoutStringLiteralContent(String expression) {
-    return LITERAL_PLACEHOLDER
-        .matcher(maskStringLiterals(expression, new ArrayList<>()))
-        .replaceAll("");
+    StringBuilder stripped = new StringBuilder();
+    int i = 0;
+    while (i < expression.length()) {
+      char c = expression.charAt(i);
+      int end;
+      if (c == '"' || c == '\'') {
+        end = findClosingQuote(expression, i);
+      } else if (c == '`') {
+        end = expression.indexOf('`', i + 1);
+      } else {
+        stripped.append(c);
+        i++;
+        continue;
+      }
+      if (end < 0) {
+        stripped.append(expression, i, expression.length());
+        break;
+      }
+      stripped.append(c).append(c);
+      i = end + 1;
+    }
+    return stripped.toString();
   }
 }
