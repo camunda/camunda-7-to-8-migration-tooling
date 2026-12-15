@@ -64,7 +64,9 @@ class RequiredDecisionOutputReferenceReportTest {
                     "items",
                     List.of(-1, 2),
                     "contextItems",
-                    List.of(Map.of("limit", -1), Map.of("limit", 2))))
+                    List.of(Map.of("limit", -1), Map.of("limit", 2)),
+                    "labeledItems",
+                    List.of(Map.of("label", "x"), Map.of("label", "y"))))
             .getSingleResult()
             .getSingleEntry();
 
