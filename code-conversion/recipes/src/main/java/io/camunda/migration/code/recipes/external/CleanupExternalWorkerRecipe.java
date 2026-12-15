@@ -8,6 +8,7 @@
 package io.camunda.migration.code.recipes.external;
 
 import io.camunda.migration.code.recipes.utils.RecipeUtils;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -71,13 +72,13 @@ public class CleanupExternalWorkerRecipe extends Recipe {
                                 id.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER))
                     .collect(Collectors.toList());
 
-            // Custom subinterfaces are left untouched, so their callback contract must be kept
+            List<JavaType> survivingSupertypes = new ArrayList<>();
+            updatedImplements.forEach(id -> survivingSupertypes.add(id.getType()));
+            if (classDecl.getExtends() != null) {
+              survivingSupertypes.add(classDecl.getExtends().getType());
+            }
             boolean callbackStillRequired =
-                updatedImplements.stream()
-                    .anyMatch(
-                        id ->
-                            RecipeUtils.isAssignableTo(
-                                id.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER));
+                ExternalTaskCallbacks.isRequiredBySurvivingSupertype(survivingSupertypes);
 
             List<Statement> filteredStatements =
                 callbackStillRequired

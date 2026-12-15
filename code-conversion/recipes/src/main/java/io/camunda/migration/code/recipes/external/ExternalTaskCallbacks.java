@@ -7,7 +7,11 @@
  */
 package io.camunda.migration.code.recipes.external;
 
+import io.camunda.migration.code.recipes.utils.RecipeUtils;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
 import org.openrewrite.java.tree.TypeUtils;
@@ -29,13 +33,62 @@ final class ExternalTaskCallbacks {
     if (!"execute".equals(method.getSimpleName()) || method.hasModifier(J.Modifier.Type.Static)) {
       return false;
     }
-    JavaType.Method type = method.getMethodType();
-    if (type == null || type.getReturnType() != JavaType.Primitive.Void) {
+    return hasCallbackSignature(method.getMethodType());
+  }
+
+  private static boolean hasCallbackSignature(JavaType.Method type) {
+    if (type == null
+        || !"execute".equals(type.getName())
+        || type.hasFlags(Flag.Static)
+        || type.getReturnType() != JavaType.Primitive.Void) {
       return false;
     }
     List<JavaType> parameterTypes = type.getParameterTypes();
     return parameterTypes.size() == 2
         && TypeUtils.isOfClassType(parameterTypes.get(0), EXTERNAL_TASK)
         && TypeUtils.isOfClassType(parameterTypes.get(1), EXTERNAL_TASK_SERVICE);
+  }
+
+  /**
+   * Returns {@code true} if a supertype that survives cleanup still requires the callback. Cleanup
+   * only removes a class's direct {@code ExternalTaskHandler} edge, so custom subinterfaces,
+   * independent interfaces declaring the same signature, and abstract superclass declarations
+   * remain contracts the worker must keep implementing.
+   */
+  static boolean isRequiredBySurvivingSupertype(Iterable<? extends JavaType> supertypes) {
+    Set<String> visited = new HashSet<>();
+    for (JavaType supertype : supertypes) {
+      if (requiresCallback(supertype, visited)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean requiresCallback(JavaType type, Set<String> visited) {
+    if (!(type instanceof JavaType.FullyQualified fq)
+        || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
+        || !visited.add(fq.getFullyQualifiedName())) {
+      return false;
+    }
+    boolean isInterface = fq.getKind() == JavaType.FullyQualified.Kind.Interface;
+    if (isInterface && RecipeUtils.isAssignableTo(fq, EXTERNAL_TASK_HANDLER)) {
+      return true;
+    }
+    for (JavaType.Method declared : fq.getMethods()) {
+      if (hasCallbackSignature(declared)
+          && (isInterface || declared.hasFlags(Flag.Abstract))) {
+        return true;
+      }
+    }
+    if (!isInterface && requiresCallback(fq.getSupertype(), visited)) {
+      return true;
+    }
+    for (JavaType.FullyQualified iface : fq.getInterfaces()) {
+      if (requiresCallback(iface, visited)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
