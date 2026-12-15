@@ -206,6 +206,24 @@ public class AutoAddMigratorListenerTest {
   }
 
   @Test
+  public void shouldDeployMalformedNonBpmnXmlUnchanged() throws Exception {
+    // given
+    Path truncatedXml = tempDir.resolve("truncated.xml");
+    Files.writeString(truncatedXml, "<configuration");
+    Path malformedComment = tempDir.resolve("malformed-comment.xml");
+    Files.writeString(malformedComment, "<!-- unterminated");
+    RecordingC8Client client = configureDeployment(true);
+
+    // when
+    autoDeployer.deploy();
+
+    // then
+    assertThat(client.byteResources).containsOnlyKeys(truncatedXml.toString(), malformedComment.toString());
+    assertThat(client.byteResources.get(truncatedXml.toString())).isEqualTo(Files.readAllBytes(truncatedXml));
+    assertThat(client.byteResources.get(malformedComment.toString())).isEqualTo(Files.readAllBytes(malformedComment));
+  }
+
+  @Test
   public void shouldFailOnInvalidBpmnFile() throws IOException {
     // given
     Path file = tempDir.resolve("invalid.bpmn");

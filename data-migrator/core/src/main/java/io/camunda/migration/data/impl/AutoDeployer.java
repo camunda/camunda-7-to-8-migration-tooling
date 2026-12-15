@@ -110,6 +110,7 @@ public class AutoDeployer {
     XMLInputFactory factory = XMLInputFactory.newFactory();
     factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
     factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+    boolean bpmnDefinitionsRootRecognized = false;
 
     try (InputStream inputStream = Files.newInputStream(file)) {
       XMLStreamReader reader = factory.createXMLStreamReader(inputStream);
@@ -118,13 +119,19 @@ public class AutoDeployer {
         while (event != XMLStreamConstants.START_ELEMENT && reader.hasNext()) {
           event = reader.next();
         }
-        return event == XMLStreamConstants.START_ELEMENT
+        bpmnDefinitionsRootRecognized = event == XMLStreamConstants.START_ELEMENT
             && "definitions".equals(reader.getLocalName())
             && BPMN_MODEL_NAMESPACE.equals(reader.getNamespaceURI());
+        return bpmnDefinitionsRootRecognized;
       } finally {
         reader.close();
       }
-    } catch (IOException | XMLStreamException e) {
+    } catch (XMLStreamException e) {
+      if (!bpmnDefinitionsRootRecognized) {
+        return false;
+      }
+      throw ExceptionUtils.wrapException(AutoDeployerLogs.FAILED_TO_ADD_MIGRATOR_LISTENER + file, e);
+    } catch (IOException e) {
       throw ExceptionUtils.wrapException(AutoDeployerLogs.FAILED_TO_ADD_MIGRATOR_LISTENER + file, e);
     }
   }
