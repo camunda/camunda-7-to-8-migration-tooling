@@ -12,6 +12,8 @@ import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImp
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -20,14 +22,52 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ExpressionTransformer {
-  private static final char STRING_LITERAL_MARKER = 0;
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
-  private static final Pattern executionGetVariablePattern =
-      Pattern.compile("execution.getVariable");
+  // receiver boundary: "execution" must not be the suffix of another identifier or a property
+  private static final String EXECUTION_RECEIVER = "(?<![\\w$.])execution\\.getVariable\\(";
+  // a rewritable call on detector input, where string literal content is already blanked
+  private static final Pattern REWRITABLE_GET_VARIABLE_CALL =
+      Pattern.compile(EXECUTION_RECEIVER + "(\"\"|'')\\)");
   private static final Pattern methodParameters = Pattern.compile("\\(.*\\)");
+  private static final char LITERAL_PLACEHOLDER_START = '\uE000';
+  private static final char LITERAL_PLACEHOLDER_END = '\uE001';
+  private static final Pattern LITERAL_PLACEHOLDER =
+      Pattern.compile(LITERAL_PLACEHOLDER_START + "(\\d+)" + LITERAL_PLACEHOLDER_END);
+  private static final Pattern BRACKET_PROPERTY_ACCESS =
+      Pattern.compile("\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]");
+  // execution["getVariable"](...) is the bracket form of execution.getVariable(...)
+  private static final Pattern EXECUTION_BRACKET_METHOD_CALL =
+      Pattern.compile("(?<![\\w$.])execution\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]\\(");
+  private static final Pattern EXECUTION_GET_VARIABLE_CALL =
+      Pattern.compile(EXECUTION_RECEIVER + "\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"\\)");
+  private static final Pattern EMPTY_OPERATOR = Pattern.compile("(?<![\\w$.])empty ");
+  private static final Pattern NOT_SYMBOL_OPERATOR = Pattern.compile("!(?![\\(=])");
+  private static final Pattern NOT_WORD_OPERATOR = Pattern.compile("(?<![\\w$.])not (?![\\(=])");
+  private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+  private static final Set<String> FEEL_RESERVED_WORDS =
+      Set.of(
+          "and",
+          "between",
+          "else",
+          "every",
+          "false",
+          "for",
+          "function",
+          "if",
+          "in",
+          "instance",
+          "not",
+          "null",
+          "of",
+          "or",
+          "return",
+          "satisfies",
+          "some",
+          "then",
+          "true");
 
   private ExpressionTransformer() {}
 
@@ -46,8 +86,9 @@ public class ExpressionTransformer {
     Matcher methodMatcher = methodParameters.matcher(expressionWithoutPath);
     String expressionWithoutMethod =
         methodMatcher.find() ? methodMatcher.replaceAll("") : expressionWithoutPath;
-    boolean hasMethodInvocation = INSTANCE.hasMethodInvocation(juelExpression);
-    boolean hasExecutionOnly = INSTANCE.hasExecutionOnly(juelExpression);
+    String detectorInput = jobTypeDetectorInput(juelExpression);
+    boolean hasMethodInvocation = INSTANCE.hasMethodInvocation(detectorInput);
+    boolean hasExecutionOnly = INSTANCE.hasExecutionOnly(detectorInput);
     return new ExpressionTransformationResult(
         "job type", juelExpression, expressionWithoutMethod, hasMethodInvocation, hasExecutionOnly);
   }
@@ -58,8 +99,11 @@ public class ExpressionTransformer {
       return null;
     }
     String transform = INSTANCE.doTransform(juelExpression, false);
-    boolean hasMethodInvocation = transform != null && INSTANCE.hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && INSTANCE.hasExecutionOnly(transform);
+    // every rewritable call is gone from the output, so any remaining call must be flagged
+    String detectorInput = transform == null ? null : withoutStringLiteralContent(transform);
+    boolean hasMethodInvocation =
+        detectorInput != null && INSTANCE.hasMethodInvocation(detectorInput);
+    boolean hasExecutionOnly = detectorInput != null && INSTANCE.hasExecutionOnly(detectorInput);
     if (hasMethodInvocation || hasExecutionOnly) {
       transform = juelExpression;
     }
@@ -73,8 +117,11 @@ public class ExpressionTransformer {
       return null;
     }
     String transform = INSTANCE.doTransform(juelExpression, true);
-    boolean hasMethodInvocation = transform != null && INSTANCE.hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && INSTANCE.hasExecutionOnly(transform);
+    // every rewritable call is gone from the output, so any remaining call must be flagged
+    String detectorInput = transform == null ? null : withoutStringLiteralContent(transform);
+    boolean hasMethodInvocation =
+        detectorInput != null && INSTANCE.hasMethodInvocation(detectorInput);
+    boolean hasExecutionOnly = detectorInput != null && INSTANCE.hasExecutionOnly(detectorInput);
     if (hasMethodInvocation || hasExecutionOnly) {
       transform = juelExpression;
     }
@@ -89,31 +136,28 @@ public class ExpressionTransformer {
     return Character.toUpperCase(name.charAt(0)) + name.substring(1);
   }
 
-  private Boolean hasMethodInvocation(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
-      return false;
-    }
-    Matcher m = methodInvocationPattern.matcher(juelExpression);
+  private Boolean hasMethodInvocation(String detectorInput) {
+    Matcher m = methodInvocationPattern.matcher(detectorInput);
     boolean methodMatch = m.find();
-    LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
+    LOG.debug("{} contains method invocation: {}", detectorInput, methodMatch);
     return methodMatch;
   }
 
-  private Boolean hasExecutionOnly(String juelExpression) {
-    if (hasExecutionGetVariable(juelExpression)) {
-      return false;
-    }
-    Matcher m = executionPattern.matcher(juelExpression);
+  private Boolean hasExecutionOnly(String detectorInput) {
+    Matcher m = executionPattern.matcher(detectorInput);
     boolean executionOnlyMatch = m.find();
-    LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
+    LOG.debug("{} contains execution only: {}", detectorInput, executionOnlyMatch);
     return executionOnlyMatch;
   }
 
-  private Boolean hasExecutionGetVariable(String juelExpression) {
-    Matcher m = executionGetVariablePattern.matcher(juelExpression);
-    boolean executionGetVariableMatch = m.find();
-    LOG.debug("{} contains execution.getVariable: {}", juelExpression, executionGetVariableMatch);
-    return executionGetVariableMatch;
+  /**
+   * Blanks string literal content and neutralises execution.getVariable calls with a single string
+   * literal argument, so any other call is still detected.
+   */
+  private static String jobTypeDetectorInput(String juelExpression) {
+    return REWRITABLE_GET_VARIABLE_CALL
+        .matcher(withoutStringLiteralContent(juelExpression))
+        .replaceAll("v");
   }
 
   private String doTransform(final String juelExpression, boolean dmnMode) {
@@ -139,7 +183,10 @@ public class ExpressionTransformer {
         Arrays.stream(juelExpression.split("(#|\\$)\\{|}"))
             .map(String::trim)
             .filter(s -> !s.isEmpty())
-            .map(s -> nonExpressions.contains(s) ? "\"" + s + "\"" : handleExpression(s))
+            .map(s ->
+                nonExpressions.contains(s)
+                    ? "\"" + toFeelStringContent(s) + "\""
+                    : handleExpression(s))
             .collect(Collectors.toList());
     if (expressions.size() > 1) {
       // a FEEL if-expression extends as far right as possible, so isolate it when concatenating
@@ -149,17 +196,35 @@ public class ExpressionTransformer {
   }
 
   private String handleExpression(String expression) {
-    List<String> stringLiterals = new ArrayList<>();
-    String replaced =
-        replaceQuotedIndexAccessors(
-                replaceExecutionVariableAccessors(
-                    protectStringLiterals(expression, stringLiterals), stringLiterals),
-                stringLiterals)
-            .replaceAll("empty ([^\\s?:]*)", "$1=null")
-            // replace all !x with not(x)
-            .replaceAll("!(?![\\(=])([^\\s?:]*)", "not($1)")
-            // replace all not x with not(x)
-            .replaceAll("not (?![\\(=])([^\\s?:]*)", "not($1)")
+    // mask string literals so that operator replacements do not alter their content
+    List<String> literals = new ArrayList<>();
+    String masked = maskStringLiterals(expression, literals);
+    // replace unary operators, keeping a conditional operator inside the operand within it
+    String replaced = rewriteUnaryOperator(masked, EMPTY_OPERATOR, operand -> operand + "=null");
+    // replace all !x with not(x)
+    replaced =
+        rewriteUnaryOperator(replaced, NOT_SYMBOL_OPERATOR, operand -> "not(" + operand + ")");
+    // replace all not x with not(x)
+    replaced = rewriteUnaryOperator(replaced, NOT_WORD_OPERATOR, operand -> "not(" + operand + ")");
+    replaced =
+        EXECUTION_BRACKET_METHOD_CALL
+            .matcher(replaced)
+            .replaceAll(match ->
+                "getVariable".equals(stringLiteralValue(match.group(1), literals))
+                    ? "execution.getVariable("
+                    : Matcher.quoteReplacement(match.group()));
+    // convert quoted property access to FEEL path access
+    replaced =
+        BRACKET_PROPERTY_ACCESS
+            .matcher(replaced)
+            .replaceAll(match -> {
+              String placeholder = match.group(1);
+              String key = stringLiteralValue(placeholder, literals);
+              return Matcher.quoteReplacement(
+                  toFeelPropertyAccess(placeholder, key, match.group()));
+            });
+    replaced =
+        replaced
             .replaceAll(" gt ", " > ")
             .replaceAll(" lt ", " < ")
             .replaceAll("==", "=")
@@ -168,7 +233,17 @@ public class ExpressionTransformer {
             // replace all !(x and y) with not(x and y)
             .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
-            .replaceAll(" \\|\\| ", " or ");
+            .replaceAll(" \\|\\| ", " or ")
+            .replaceAll("'", "\"");
+    // each argument is a single masked literal, so this cannot span chained calls
+    replaced =
+        EXECUTION_GET_VARIABLE_CALL
+            .matcher(replaced)
+            .replaceAll(match -> {
+              String placeholder = match.group(1);
+              String name = stringLiteralValue(placeholder, literals);
+              return Matcher.quoteReplacement(toFeelVariableName(placeholder, name, match.group()));
+            });
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
@@ -181,85 +256,195 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
-    String marker = String.valueOf(STRING_LITERAL_MARKER);
-    for (int i = 0; i < stringLiterals.size(); i++) {
-      replaced = replaced.replace(marker + i + marker, stringLiterals.get(i));
-    }
-    return transformConditionalOperator(replaced);
+    return transformConditionalOperator(restoreStringLiterals(replaced, literals));
   }
 
-  private String replaceExecutionVariableAccessors(
-      String expression, List<String> stringLiterals) {
-    String marker = Pattern.quote(String.valueOf(STRING_LITERAL_MARKER));
-    Pattern pattern =
-        Pattern.compile("execution\\.getVariable\\(" + marker + "(\\d+)" + marker + "\\)");
-    Matcher matcher = pattern.matcher(expression);
-    StringBuffer result = new StringBuffer();
-    while (matcher.find()) {
-      String literal = stringLiterals.get(Integer.parseInt(matcher.group(1)));
-      String value = literal.substring(1, literal.length() - 1);
-      matcher.appendReplacement(result, Matcher.quoteReplacement(value));
+  /**
+   * Rewrites every occurrence of a JUEL unary operator with its complete operand. The operand ends
+   * at the first top-level whitespace, conditional operator or closing bracket, so balanced groups
+   * such as {@code empty (a ? b : c)} are kept whole.
+   */
+  private static String rewriteUnaryOperator(
+      String expression, Pattern operator, UnaryOperator<String> rewrite) {
+    Matcher matcher = operator.matcher(expression);
+    StringBuilder result = new StringBuilder();
+    int last = 0;
+    while (last < expression.length() && matcher.find(last)) {
+      int operandStart = matcher.end();
+      int operandEnd = unaryOperandEnd(expression, operandStart);
+      result.append(expression, last, matcher.start());
+      if (operandEnd == operandStart) {
+        result.append(matcher.group());
+      } else {
+        String operand = expression.substring(operandStart, operandEnd);
+        result.append(rewrite.apply(rewriteUnaryOperator(operand, operator, rewrite)));
+      }
+      last = operandEnd;
     }
-    matcher.appendTail(result);
+    result.append(expression, Math.min(last, expression.length()), expression.length());
     return result.toString();
   }
 
-  private String replaceQuotedIndexAccessors(String expression, List<String> stringLiterals) {
-    String marker = Pattern.quote(String.valueOf(STRING_LITERAL_MARKER));
-    Pattern pattern =
-        Pattern.compile("\\[" + marker + "(\\d+)" + marker + "\\]");
-    Matcher matcher = pattern.matcher(expression);
-    StringBuffer result = new StringBuffer();
-    while (matcher.find()) {
-      String literal = stringLiterals.get(Integer.parseInt(matcher.group(1)));
-      String value = literal.substring(1, literal.length() - 1);
-      if (!value.isEmpty()
-          && !Character.isDigit(value.charAt(0))
-          && !value.contains("?")
-          && !value.contains(":")
-          && !value.contains("[")
-          && !value.contains("]")) {
-        matcher.appendReplacement(result, Matcher.quoteReplacement("." + value));
+  /** Returns the end of a unary operand, or {@code start} if it is empty or unbalanced. */
+  private static int unaryOperandEnd(String expression, int start) {
+    int depth = 0;
+    for (int i = start; i < expression.length(); i++) {
+      char c = expression.charAt(i);
+      if (c == '(' || c == '[') {
+        depth++;
+      } else if (c == ')' || c == ']') {
+        if (depth == 0) {
+          return i;
+        }
+        depth--;
+      } else if (depth == 0 && (Character.isWhitespace(c) || c == '?' || c == ':' || c == ',')) {
+        return i;
       }
     }
-    matcher.appendTail(result);
-    return result.toString();
+    return depth == 0 ? expression.length() : start;
   }
 
-  private String protectStringLiterals(String expression, List<String> stringLiterals) {
-    StringBuilder result = new StringBuilder();
-    for (int i = 0; i < expression.length(); ) {
-      char quote = expression.charAt(i);
-      if (quote != '"' && quote != '\'') {
-        result.append(quote);
+  private static String stringLiteralValue(String placeholder, List<String> literals) {
+    Matcher matcher = LITERAL_PLACEHOLDER.matcher(placeholder);
+    if (!matcher.matches()) {
+      throw new IllegalArgumentException("Invalid string literal placeholder: " + placeholder);
+    }
+    return literals.get(Integer.parseInt(matcher.group(1)));
+  }
+
+  /** Returns the FEEL name for a variable, or the original call when no FEEL name is safe. */
+  private static String toFeelVariableName(String placeholder, String name, String originalCall) {
+    if (SIMPLE_FEEL_NAME.matcher(name).matches() && !FEEL_RESERVED_WORDS.contains(name)) {
+      return placeholder;
+    }
+    if (!name.isEmpty() && !name.contains("`") && !name.contains("\\")) {
+      return "`" + placeholder + "`";
+    }
+    return originalCall;
+  }
+
+  /** Escapes static text so that it stays a single FEEL string literal. */
+  private static String toFeelStringContent(String text) {
+    return text.replace("\\", "\\\\").replace("\"", "\\\"");
+  }
+
+  private static String toFeelPropertyAccess(
+      String placeholder, String key, String originalAccess) {
+    if (SIMPLE_FEEL_NAME.matcher(key).matches() && !FEEL_RESERVED_WORDS.contains(key)) {
+      return "." + placeholder;
+    }
+    if (!key.isEmpty() && !key.contains("`") && !key.contains("\\")) {
+      return ".`" + placeholder + "`";
+    }
+    return originalAccess;
+  }
+
+  /**
+   * Replaces the content of every JUEL string literal with a placeholder and collects the content
+   * (converted to a FEEL double-quoted string body) in the given list. Single-quoted literals are
+   * turned into double-quoted ones.
+   */
+  private static String maskStringLiterals(String expression, List<String> literals) {
+    StringBuilder masked = new StringBuilder();
+    int i = 0;
+    while (i < expression.length()) {
+      char c = expression.charAt(i);
+      if (c != '"' && c != '\'') {
+        masked.append(c);
         i++;
         continue;
       }
-
-      int start = i++;
-      while (i < expression.length()) {
-        char current = expression.charAt(i++);
-        if (current == '\\') {
-          i++;
-        } else if (current == quote) {
-          break;
-        }
+      int end = findClosingQuote(expression, i);
+      if (end < 0) {
+        masked.append(expression, i, expression.length());
+        break;
       }
-      String literal = expression.substring(start, Math.min(i, expression.length()));
-      if (literal.length() > 1 && literal.charAt(literal.length() - 1) == quote && quote == '\'') {
-        literal = "\"" + literal.substring(1, literal.length() - 1) + "\"";
-      }
-      int literalIndex = stringLiterals.size();
-      stringLiterals.add(literal);
-      result.append(STRING_LITERAL_MARKER).append(literalIndex).append(STRING_LITERAL_MARKER);
+      String content = expression.substring(i + 1, end);
+      literals.add(c == '\'' ? toDoubleQuotedContent(content) : content);
+      masked
+          .append('"')
+          .append(LITERAL_PLACEHOLDER_START)
+          .append(literals.size() - 1)
+          .append(LITERAL_PLACEHOLDER_END)
+          .append('"');
+      i = end + 1;
     }
-    return result.toString();
+    return masked.toString();
+  }
+
+  private static int findClosingQuote(String expression, int openingQuoteIndex) {
+    char quote = expression.charAt(openingQuoteIndex);
+    for (int j = openingQuoteIndex + 1; j < expression.length(); j++) {
+      char c = expression.charAt(j);
+      if (c == '\\') {
+        j++;
+      } else if (c == quote) {
+        return j;
+      }
+    }
+    return -1;
+  }
+
+  private static String toDoubleQuotedContent(String singleQuotedContent) {
+    StringBuilder content = new StringBuilder();
+    for (int j = 0; j < singleQuotedContent.length(); j++) {
+      char c = singleQuotedContent.charAt(j);
+      if (c == '\\' && j + 1 < singleQuotedContent.length()) {
+        char next = singleQuotedContent.charAt(++j);
+        if (next == '\'') {
+          content.append('\'');
+        } else {
+          content.append(c).append(next);
+        }
+      } else if (c == '"') {
+        content.append("\\\"");
+      } else {
+        content.append(c);
+      }
+    }
+    return content.toString();
+  }
+
+  private static String restoreStringLiterals(String masked, List<String> literals) {
+    return LITERAL_PLACEHOLDER
+        .matcher(masked)
+        .replaceAll(
+            match -> Matcher.quoteReplacement(literals.get(Integer.parseInt(match.group(1)))));
+  }
+
+  /**
+   * Blanks the content of string literals and FEEL backtick names so that detectors only see code.
+   * Quotes inside a backtick name (e.g. {@code x.`O'Reilly`}) must not open a literal.
+   */
+  private static String withoutStringLiteralContent(String expression) {
+    StringBuilder stripped = new StringBuilder();
+    int i = 0;
+    while (i < expression.length()) {
+      char c = expression.charAt(i);
+      int end;
+      if (c == '"' || c == '\'') {
+        end = findClosingQuote(expression, i);
+      } else if (c == '`') {
+        end = expression.indexOf('`', i + 1);
+      } else {
+        stripped.append(c);
+        i++;
+        continue;
+      }
+      if (end < 0) {
+        stripped.append(expression, i, expression.length());
+        break;
+      }
+      stripped.append(c).append(c);
+      i = end + 1;
+    }
+    return stripped.toString();
   }
 
   /**
    * Transforms the JUEL conditional operator {@code cond ? a : b} into the FEEL expression {@code
    * if cond then a else b}. Handles nested conditionals in grouped expressions and ignores {@code
-   * ?} and {@code :} inside string literals.
+   * ?} and {@code :} inside string literals and FEEL backtick names.
    */
   private String transformConditionalOperator(String expression) {
     int questionMark = findTopLevel(expression, 0, '?');
@@ -299,7 +484,7 @@ public class ExpressionTransformer {
         }
         continue;
       }
-      if (c == '"' || c == '\'') {
+      if (c == '"' || c == '\'' || c == '`') {
         quote = c;
       } else if (c == '(' || c == '[') {
         if (depth == 0) {
@@ -357,7 +542,7 @@ public class ExpressionTransformer {
         } else if (c == quote) {
           quote = 0;
         }
-      } else if (c == '"' || c == '\'') {
+      } else if (c == '"' || c == '\'' || c == '`') {
         quote = c;
       } else if (c == '(' || c == '[' || c == '{') {
         depth++;

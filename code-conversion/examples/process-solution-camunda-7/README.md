@@ -27,6 +27,10 @@ mvn rewrite:run
 
 > The `rewrite:run` goal uses the recipes configured in this module's `pom.xml`. You can override them with `-DactiveRecipes=...` when needed.
 
+This example targets Spring Boot 4.0.10 (Spring Framework 7.0.11) with the Camunda Spring Boot starter. The module imports the Spring Boot 4.0.10 BOM, sets the Spring Boot Maven plugin to the same version, and aligns the inherited Spring Framework dependency pins with that Boot version. The shared prepare recipes detect the imported BOM and select the matching Camunda Spring Boot starter and process-test dependency.
+
+The example does not offer a Spring Boot 3 target yet: no published Spring Boot 3.5.x release satisfies the repository's dependency security rules. Spring Boot 4 migrations may also require manual Jackson 3 updates; the recipes do not automatically migrate application code that depends on Jackson 2 APIs.
+
 ## What to Expect in the Console Output
 
 When you run `mvn rewrite:run`, Maven / OpenRewrite will:
