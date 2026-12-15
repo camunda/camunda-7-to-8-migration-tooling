@@ -78,6 +78,13 @@ public class ExpressionTransformerTest {
             expressionToFeel("${not(empty donut || coffee)}")
                 .isMappedTo("=not(donut=null or coffee)"),
             expressionToFeel("${execution.getVariable(\"a\")}").isMappedTo("=a"),
+            expressionToFeel("${execution.getVariable('a')}").isMappedTo("=a"),
+            expressionToFeel("${execution.getVariable(\"a\") + execution.getVariable(\"b\")}")
+                .isMappedTo("=a + b"),
+            expressionToFeel("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
+                .isMappedTo("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"a\") == \"x\"}").isMappedTo("=a = \"x\""),
             expressionToFeel("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),

@@ -34,6 +34,8 @@ public class ExpressionTransformer {
       Pattern.compile(LITERAL_PLACEHOLDER_START + "(\\d+)" + LITERAL_PLACEHOLDER_END);
   private static final Pattern BRACKET_PROPERTY_ACCESS =
       Pattern.compile("\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]");
+  private static final Pattern EXECUTION_GET_VARIABLE_CALL =
+      Pattern.compile("execution\\.getVariable\\(\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"\\)");
   private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
   private static final Set<String> FEEL_RESERVED_WORDS =
       Set.of(
@@ -205,8 +207,9 @@ public class ExpressionTransformer {
             .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
             .replaceAll(" \\|\\| ", " or ")
-            .replaceAll("'", "\"")
-            .replaceAll("execution\\.getVariable\\(\"(.*)\"\\)", "$1");
+            .replaceAll("'", "\"");
+    // each argument is a single masked literal, so this cannot span chained calls
+    replaced = EXECUTION_GET_VARIABLE_CALL.matcher(replaced).replaceAll("$1");
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
