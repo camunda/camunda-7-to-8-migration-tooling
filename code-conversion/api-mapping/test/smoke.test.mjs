@@ -29,7 +29,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(projectRoot, "package.j
 
 const mappingDetailsNames = fs
 	.readdirSync(path.join(projectRoot, "src", "mappings"), { withFileTypes: true })
-	.filter((entry) => entry.isDirectory() && entry.name.startsWith("mapping_details_"))
+	.filter((entry) => entry.isDirectory() && /^mapping_details_\d+_\d+_to_\d+_\d+$/.test(entry.name))
 	.map((entry) => entry.name);
 
 const openApiSpecNames = ["camunda7", "camunda8"].flatMap((dir) =>

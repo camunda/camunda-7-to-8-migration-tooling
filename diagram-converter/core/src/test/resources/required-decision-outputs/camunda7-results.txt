@@ -1,6 +1,6 @@
 # What Camunda 7 returns for each top-level decision of the fixtures, evaluated with the variables
 # customerId = "C1", auditId = "X", customer = {limit: 3}, points = 4,
-# contextItems = [{limit: -1}, {limit: 2}].
+# contextItems = [{limit: -1}, {limit: 2}], labeledItems = [{label: "x"}, {label: "y"}].
 #
 # Checked against the Camunda 7 DMN engine by RequiredDecisionOutputReferenceReportTest (core).
 # The Camunda 8 oracle (camunda8-oracle) checks that the converted fixture returns the same values
@@ -14,6 +14,7 @@
 #   converted fixture must NOT return this value: the reference is left unresolved on purpose.
 # - task:<name>: a name is local to FEEL filter scope, so the converter must report a task and
 #   leave it unchanged; the converted fixture must preserve the Camunda 7 result.
+# - rewrite: the converter must report and apply a required-decision reference rewrite.
 #
 # fixture | decision | Camunda 7 result | marker
 c7-style.dmn | Quote | uid: U-C1-final, segment: gold = 45.0 |
@@ -35,3 +36,8 @@ c7-bindings.dmn | Compact_Chain_Range_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Backtick_Keyword_Filter_Report | 1 | task:limit
 c7-bindings.dmn | Unicode_Whitespace_Filter_Report | 1 | task:item
 c7-bindings.dmn | Input_Filter_Report | true | task:item
+c7-keyword-list-literals.dmn | Top_For | for: 1 | rewrite
+c7-keyword-list-literals.dmn | Top_Then | then: 1 | rewrite
+c7-keyword-list-literals.dmn | Top_String | filter: 2 | rewrite
+c7-keyword-list-literals.dmn | Top_Else | else: 1 | rewrite
+c7-keyword-list-literals.dmn | Top_Return | return: 1 | rewrite

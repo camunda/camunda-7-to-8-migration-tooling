@@ -6,8 +6,11 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"build": "npm run lint && npm run typecheck && npm run check:type-escapes && vite build && npm test",
+		"build": "npm run test:mapping-indexes && npm run check:mapping-indexes && npm run lint && npm run typecheck && npm run check:type-escapes && vite build && npm test",
 		"test": "node --test test/smoke.test.mjs",
+		"generate:mapping-indexes": "node scripts/generate-mapping-indexes.mjs",
+		"check:mapping-indexes": "node scripts/generate-mapping-indexes.mjs --check",
+		"test:mapping-indexes": "node --test scripts/generate-mapping-indexes.test.mjs",
 		"lint": "npm run check:license && eslint . --max-warnings 0",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"check:type-escapes": "node scripts/check-type-escapes.mjs",
