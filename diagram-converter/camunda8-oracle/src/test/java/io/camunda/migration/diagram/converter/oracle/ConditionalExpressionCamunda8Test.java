@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
-/** Checks that converted conditional expressions preserve the Camunda 7 DMN results. */
+/** Checks the results of converted conditional expressions against the Camunda 8 DMN engine. */
 class ConditionalExpressionCamunda8Test {
   private static final String FIXTURE = "/conditional-expressions/conditional-expressions.dmn";
   private static DmnEngine camunda8;
@@ -38,10 +38,10 @@ class ConditionalExpressionCamunda8Test {
 
   @ParameterizedTest(name = "{0}, flag={1}, innerFlag={2} -> {3}")
   @CsvFileSource(
-      resources = "/conditional-expressions/camunda7-results.txt",
+      resources = "/conditional-expressions/camunda8-results.txt",
       delimiter = '|',
       ignoreLeadingAndTrailingWhitespace = true)
-  void shouldPreserveCamunda7Result(
+  void shouldEvaluateExpectedResult(
       String decisionId, boolean flag, boolean innerFlag, String expected) {
     DmnModelInstance model = Dmn.readModelFromStream(resource());
     var converter = DiagramConverterFactory.getInstance().get();

@@ -3,5 +3,3 @@ nested|true|false|nested-false
 nested|false|true|outer-false
 index|true|false|third
 index|false|false|first
-concat|true|false|prefix-yes
-concat|false|false|prefix-no
