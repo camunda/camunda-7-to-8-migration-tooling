@@ -161,14 +161,13 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
     DomElement parent = allMapping.getParentElement();
     return parent != null
         && parent.getChildElements().stream()
-            .anyMatch(
-                element ->
-                    CAMUNDA.equals(element.getNamespaceURI())
-                        && isOut(element)
-                        && !isAll(element)
-                        && element.getAttribute("target") != null
-                        && (element.getAttribute("source") != null
-                            || element.getAttribute("sourceExpression") != null));
+            .anyMatch(element ->
+                CAMUNDA.equals(element.getNamespaceURI())
+                    && isOut(element)
+                    && !isAll(element)
+                    && element.getAttribute("target") != null
+                    && (element.getAttribute("source") != null
+                        || element.getAttribute("sourceExpression") != null));
   }
 
   private boolean isBusinessKey(DomElement element) {
