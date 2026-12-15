@@ -17,12 +17,12 @@ import io.camunda.migration.diagram.converter.DiagramConverterFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -99,19 +99,42 @@ class FeelExpressionParsingTest {
       try (InputStream input = resource(fixture)) {
         model = Dmn.readModelFromStream(input);
       }
-      Set<String> nonFeelExpressionIds =
-          findNonFeelExpressionIds(parseXml(Dmn.convertToString(model)).getDocumentElement());
+      Set<Element> nonFeelExpressions =
+          findNonFeelExpressions(model.getDocument().getDocumentElement());
       DiagramConverter converter = DiagramConverterFactory.getInstance().get();
       converter.check(fixture, model, ConverterPropertiesFactory.getInstance().get());
 
-      StringWriter converted = new StringWriter();
-      converter.printXml(model.getDocument(), false, converted);
-      Document document = parseXml(converted.toString());
       collectDmnFeelExpressions(
-          document.getDocumentElement(), fixture, nonFeelExpressionIds, invalidExpressions);
+          model.getDocument().getDocumentElement(),
+          fixture,
+          nonFeelExpressions,
+          invalidExpressions);
     }
 
     assertThat(invalidExpressions).as("Every converted DMN FEEL expression must parse").isEmpty();
+  }
+
+  @Test
+  void shouldNotSkipFeelExpressionsWhenNonFeelExpressionsHaveNoIds() throws Exception {
+    Document document =
+        parseXml(
+            """
+            <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" expressionLanguage="javascript">
+              <literalExpression><text>1 + 1</text></literalExpression>
+              <literalExpression expressionLanguage="feel"><text>if then</text></literalExpression>
+            </definitions>
+            """);
+    Set<Element> nonFeelExpressions = findNonFeelExpressions(document.getDocumentElement());
+    List<String> invalidExpressions = new ArrayList<>();
+
+    collectDmnFeelExpressions(
+        document.getDocumentElement(),
+        "no-id-expressions.dmn",
+        nonFeelExpressions,
+        invalidExpressions);
+
+    assertThat(invalidExpressions)
+        .containsExactly("no-id-expressions.dmn <literalExpression>: if then");
   }
 
   private static void collectBpmnFeelExpressions(
@@ -159,14 +182,14 @@ class FeelExpressionParsingTest {
   private static void collectDmnFeelExpressions(
       Element element,
       String fixture,
-      Set<String> nonFeelExpressionIds,
+      Set<Element> nonFeelExpressions,
       List<String> invalidExpressions) {
     if ("text".equals(element.getLocalName())) {
       Node parent = element.getParentNode();
       if (parent instanceof Element parentElement) {
         String expressionContainer = parentElement.getLocalName();
         if (DMN_EXPRESSION_CONTAINERS.contains(expressionContainer)
-            && !nonFeelExpressionIds.contains(parentElement.getAttribute("id"))) {
+            && !nonFeelExpressions.contains(parentElement)) {
           String expression = element.getTextContent().trim();
           if (!expression.isBlank() && !containsJuel(expression)) {
             var result =
@@ -186,19 +209,19 @@ class FeelExpressionParsingTest {
 
     for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
       if (child instanceof Element childElement) {
-        collectDmnFeelExpressions(childElement, fixture, nonFeelExpressionIds, invalidExpressions);
+        collectDmnFeelExpressions(childElement, fixture, nonFeelExpressions, invalidExpressions);
       }
     }
   }
 
-  private static Set<String> findNonFeelExpressionIds(Element element) {
-    Set<String> ids = new HashSet<>();
-    collectNonFeelExpressionIds(element, "", ids);
-    return ids;
+  private static Set<Element> findNonFeelExpressions(Element element) {
+    Set<Element> expressions = Collections.newSetFromMap(new IdentityHashMap<>());
+    collectNonFeelExpressions(element, "", expressions);
+    return expressions;
   }
 
-  private static void collectNonFeelExpressionIds(
-      Element element, String inheritedExpressionLanguage, Set<String> ids) {
+  private static void collectNonFeelExpressions(
+      Element element, String inheritedExpressionLanguage, Set<Element> expressions) {
     String expressionLanguage = element.getAttribute("expressionLanguage");
     if (expressionLanguage.isBlank()) {
       expressionLanguage = inheritedExpressionLanguage;
@@ -206,12 +229,12 @@ class FeelExpressionParsingTest {
     if (DMN_EXPRESSION_CONTAINERS.contains(element.getLocalName())
         && !expressionLanguage.isBlank()
         && !expressionLanguage.toLowerCase(Locale.ROOT).contains("feel")) {
-      ids.add(element.getAttribute("id"));
+      expressions.add(element);
     }
 
     for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
       if (child instanceof Element childElement) {
-        collectNonFeelExpressionIds(childElement, expressionLanguage, ids);
+        collectNonFeelExpressions(childElement, expressionLanguage, expressions);
       }
     }
   }
