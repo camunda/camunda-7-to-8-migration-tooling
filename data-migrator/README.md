@@ -109,6 +109,12 @@ cd assembly/target
 start.bat --help
 ```
 
+## End-to-End Migration Example
+
+The [migration example](examples/migration/README.md) provisions separate Camunda 7
+and Camunda 8 PostgreSQL databases, generates runtime and history data, and runs
+the Data Migrator in either mode.
+
 ## Auto-deployment of Camunda 8 Resources
 
 The Data Migrator can deploy your migrated Camunda 8 resources (for example BPMN, DMN, and form files) before it starts migrating data. In the distribution, place the files into the `configuration/resources` folder. The start scripts pass this folder to the migrator through the `camunda.migrator.c8.deployment-dir` property.
