@@ -85,6 +85,22 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
                 .hasMethodInvocation(true),
             expressionToFeel("${execution.getVariable(\"a\") == \"x\"}").isMappedTo("=a = \"x\""),
+            expressionToFeel("Say \"${name}\"").isMappedTo("=\"Say \\\"\" + name + \"\\\"\""),
+            expressionToFeel("C:\\dir\\${name}").isMappedTo("=\"C:\\\\dir\\\\\" + name"),
+            expressionToFeel("Say \"${bean.getX()}\"")
+                .isMappedTo("Say \"${bean.getX()}\"")
+                .hasMethodInvocation(true),
+            expressionToFeel("Path \\${bean.getX()}")
+                .isMappedTo("Path \\${bean.getX()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"my-var\")}").isMappedTo("=`my-var`"),
+            expressionToFeel("${execution.getVariable(\"not\")}").isMappedTo("=`not`"),
+            expressionToFeel("${execution.getVariable(\"a\\\"b\")}")
+                .isMappedTo("${execution.getVariable(\"a\\\"b\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"\")}")
+                .isMappedTo("${execution.getVariable(\"\")}")
+                .hasMethodInvocation(true),
             expressionToFeel("${execution.getVariable(variableName)}")
                 .isMappedTo("${execution.getVariable(variableName)}")
                 .hasMethodInvocation(true),
@@ -198,6 +214,10 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("").isMappedTo(null),
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
+            expressionToFeelDmn("${execution.getVariable(\"my var\")}").isMappedTo("`my var`"),
+            expressionToFeelDmn("${execution.getVariable(\"a`b\")}")
+                .isMappedTo("${execution.getVariable(\"a`b\")}")
+                .hasMethodInvocation(true),
             expressionToFeelDmn("${execution.getVariable(variableName)}")
                 .isMappedTo("${execution.getVariable(variableName)}")
                 .hasMethodInvocation(true),

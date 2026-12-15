@@ -79,8 +79,9 @@ public class ExpressionTransformer {
     Matcher methodMatcher = methodParameters.matcher(expressionWithoutPath);
     String expressionWithoutMethod =
         methodMatcher.find() ? methodMatcher.replaceAll("") : expressionWithoutPath;
-    boolean hasMethodInvocation = INSTANCE.hasMethodInvocation(juelExpression);
-    boolean hasExecutionOnly = INSTANCE.hasExecutionOnly(juelExpression);
+    String detectorInput = jobTypeDetectorInput(juelExpression);
+    boolean hasMethodInvocation = INSTANCE.hasMethodInvocation(detectorInput);
+    boolean hasExecutionOnly = INSTANCE.hasExecutionOnly(detectorInput);
     return new ExpressionTransformationResult(
         "job type", juelExpression, expressionWithoutMethod, hasMethodInvocation, hasExecutionOnly);
   }
@@ -91,8 +92,11 @@ public class ExpressionTransformer {
       return null;
     }
     String transform = INSTANCE.doTransform(juelExpression, false);
-    boolean hasMethodInvocation = transform != null && INSTANCE.hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && INSTANCE.hasExecutionOnly(transform);
+    // every rewritable call is gone from the output, so any remaining call must be flagged
+    String detectorInput = transform == null ? null : withoutStringLiteralContent(transform);
+    boolean hasMethodInvocation =
+        detectorInput != null && INSTANCE.hasMethodInvocation(detectorInput);
+    boolean hasExecutionOnly = detectorInput != null && INSTANCE.hasExecutionOnly(detectorInput);
     if (hasMethodInvocation || hasExecutionOnly) {
       transform = juelExpression;
     }
@@ -106,8 +110,11 @@ public class ExpressionTransformer {
       return null;
     }
     String transform = INSTANCE.doTransform(juelExpression, true);
-    boolean hasMethodInvocation = transform != null && INSTANCE.hasMethodInvocation(transform);
-    boolean hasExecutionOnly = transform != null && INSTANCE.hasExecutionOnly(transform);
+    // every rewritable call is gone from the output, so any remaining call must be flagged
+    String detectorInput = transform == null ? null : withoutStringLiteralContent(transform);
+    boolean hasMethodInvocation =
+        detectorInput != null && INSTANCE.hasMethodInvocation(detectorInput);
+    boolean hasExecutionOnly = detectorInput != null && INSTANCE.hasExecutionOnly(detectorInput);
     if (hasMethodInvocation || hasExecutionOnly) {
       transform = juelExpression;
     }
@@ -122,25 +129,25 @@ public class ExpressionTransformer {
     return Character.toUpperCase(name.charAt(0)) + name.substring(1);
   }
 
-  private Boolean hasMethodInvocation(String juelExpression) {
-    Matcher m = methodInvocationPattern.matcher(detectorInput(juelExpression));
+  private Boolean hasMethodInvocation(String detectorInput) {
+    Matcher m = methodInvocationPattern.matcher(detectorInput);
     boolean methodMatch = m.find();
-    LOG.debug("{} contains method invocation: {}", juelExpression, methodMatch);
+    LOG.debug("{} contains method invocation: {}", detectorInput, methodMatch);
     return methodMatch;
   }
 
-  private Boolean hasExecutionOnly(String juelExpression) {
-    Matcher m = executionPattern.matcher(detectorInput(juelExpression));
+  private Boolean hasExecutionOnly(String detectorInput) {
+    Matcher m = executionPattern.matcher(detectorInput);
     boolean executionOnlyMatch = m.find();
-    LOG.debug("{} contains execution only: {}", juelExpression, executionOnlyMatch);
+    LOG.debug("{} contains execution only: {}", detectorInput, executionOnlyMatch);
     return executionOnlyMatch;
   }
 
   /**
-   * Blanks string literal content and neutralises only the execution.getVariable calls that {@link
-   * #handleExpression} rewrites, so any other call is still detected.
+   * Blanks string literal content and neutralises execution.getVariable calls with a single string
+   * literal argument, so any other call is still detected.
    */
-  private static String detectorInput(String juelExpression) {
+  private static String jobTypeDetectorInput(String juelExpression) {
     return REWRITABLE_GET_VARIABLE_CALL
         .matcher(withoutStringLiteralContent(juelExpression))
         .replaceAll("v");
@@ -169,7 +176,10 @@ public class ExpressionTransformer {
         Arrays.stream(juelExpression.split("(#|\\$)\\{|}"))
             .map(String::trim)
             .filter(s -> !s.isEmpty())
-            .map(s -> nonExpressions.contains(s) ? "\"" + s + "\"" : handleExpression(s))
+            .map(s ->
+                nonExpressions.contains(s)
+                    ? "\"" + toFeelStringContent(s) + "\""
+                    : handleExpression(s))
             .collect(Collectors.toList());
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
   }
@@ -209,7 +219,14 @@ public class ExpressionTransformer {
             .replaceAll(" \\|\\| ", " or ")
             .replaceAll("'", "\"");
     // each argument is a single masked literal, so this cannot span chained calls
-    replaced = EXECUTION_GET_VARIABLE_CALL.matcher(replaced).replaceAll("$1");
+    replaced =
+        EXECUTION_GET_VARIABLE_CALL
+            .matcher(replaced)
+            .replaceAll(match -> {
+              String placeholder = match.group(1);
+              String name = stringLiteralValue(placeholder, literals);
+              return Matcher.quoteReplacement(toFeelVariableName(placeholder, name, match.group()));
+            });
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
@@ -231,6 +248,22 @@ public class ExpressionTransformer {
       throw new IllegalArgumentException("Invalid string literal placeholder: " + placeholder);
     }
     return literals.get(Integer.parseInt(matcher.group(1)));
+  }
+
+  /** Returns the FEEL name for a variable, or the original call when no FEEL name is safe. */
+  private static String toFeelVariableName(String placeholder, String name, String originalCall) {
+    if (SIMPLE_FEEL_NAME.matcher(name).matches() && !FEEL_RESERVED_WORDS.contains(name)) {
+      return placeholder;
+    }
+    if (!name.isEmpty() && !name.contains("`") && !name.contains("\\")) {
+      return "`" + placeholder + "`";
+    }
+    return originalCall;
+  }
+
+  /** Escapes static text so that it stays a single FEEL string literal. */
+  private static String toFeelStringContent(String text) {
+    return text.replace("\\", "\\\\").replace("\"", "\\\"");
   }
 
   private static String toFeelPropertyAccess(
