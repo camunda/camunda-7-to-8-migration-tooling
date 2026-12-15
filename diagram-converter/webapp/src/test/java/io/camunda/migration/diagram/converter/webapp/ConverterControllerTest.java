@@ -36,16 +36,20 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
+import org.camunda.bpm.model.xml.ModelException;
 import org.camunda.bpm.model.xml.instance.DomElement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -1176,7 +1180,7 @@ public class ConverterControllerTest {
             .extract()
             .asString();
 
-    assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertInvalidDiagramMessage(errorMessage, filename);
   }
 
   @ParameterizedTest
@@ -1191,7 +1195,7 @@ public class ConverterControllerTest {
             .extract()
             .asString();
 
-    assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertInvalidDiagramMessage(errorMessage, filename);
   }
 
   @ParameterizedTest
@@ -1206,7 +1210,69 @@ public class ConverterControllerTest {
             .extract()
             .asString();
 
-    assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertInvalidDiagramMessage(errorMessage, filename);
+  }
+
+  @ParameterizedTest(name = "{0} returns parser details for {1}")
+  @MethodSource("invalidSchemaRequests")
+  void invalidDiagramIncludesParserDetails(
+      String endpoint, String filename, String xml, String expectedDetail) {
+    String accept =
+        endpoint.equals("/convertBatch") ? "application/zip" : ContentType.JSON.toString();
+    String errorMessage =
+        RestAssured.given()
+            .contentType(ContentType.MULTIPART)
+            .multiPart("file", filename, xml.getBytes(StandardCharsets.UTF_8), "application/xml")
+            .accept(accept)
+            .post(endpoint)
+            .then()
+            .statusCode(400)
+            .extract()
+            .asString();
+
+    assertThat(errorMessage).contains(expectedDetail);
+  }
+
+  @Test
+  void invalidDiagramResponseDoesNotExposeNonParserExceptionMessage() {
+    var response =
+        ConverterController.invalidDiagramResponse(
+            new ModelException("Internal exception: database credentials"));
+
+    assertThat(response.getBody()).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+  }
+
+  private static Stream<Arguments> invalidSchemaRequests() {
+    String invalidBpmn =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+            id="Definitions_1" targetNamespace="http://example.com">
+          <bpmn:process id="Process_1">
+            <bpmn:task id="Task_1">
+              <bpmn:dataOutputAssociation id="DataOutputAssociation_1"/>
+            </bpmn:task>
+          </bpmn:process>
+        </bpmn:definitions>
+        """;
+    String invalidDmn =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+            id="Definitions_1" name="Definitions_1" namespace="http://example.com">
+          <decision id="Decision_1" name="Decision 1">
+            <decisionTable id="DecisionTable_1">
+              <input id="Input_1"/>
+            </decisionTable>
+          </decision>
+        </definitions>
+        """;
+
+    return Stream.of("/check", "/convert", "/convertBatch")
+        .flatMap(endpoint ->
+            Stream.of(
+                Arguments.of(endpoint, "invalid-schema.bpmn", invalidBpmn, "dataOutputAssociation"),
+                Arguments.of(endpoint, "invalid-schema.dmn", invalidDmn, "inputExpression")));
   }
 
   @Test
@@ -1358,5 +1424,12 @@ public class ConverterControllerTest {
             filename,
             "this is not a valid diagram".getBytes(StandardCharsets.UTF_8),
             "application/xml");
+  }
+
+  private static void assertInvalidDiagramMessage(String errorMessage, String filename) {
+    assertThat(errorMessage).startsWith("The uploaded file is not a valid BPMN or DMN file.");
+    if (filename.endsWith(".txt")) {
+      assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    }
   }
 }
