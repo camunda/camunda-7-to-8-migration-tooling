@@ -52,20 +52,22 @@ final class ExternalTaskCallbacks {
   /**
    * Returns {@code true} if a supertype that survives cleanup still requires the callback. Cleanup
    * only removes a class's direct {@code ExternalTaskHandler} edge, so custom subinterfaces,
-   * independent interfaces declaring the same signature, and abstract superclass declarations
-   * remain contracts the worker must keep implementing.
+   * independent interfaces declaring the same signature, unmodified handler superclasses, and
+   * abstract superclass declarations remain contracts the worker must keep implementing.
    */
-  static boolean isRequiredBySurvivingSupertype(Iterable<? extends JavaType> supertypes) {
+  static boolean isRequiredBySurvivingSupertype(
+      Iterable<? extends JavaType> supertypes, Set<String> cleanedSourceTypes) {
     Set<String> visited = new HashSet<>();
     for (JavaType supertype : supertypes) {
-      if (requiresCallback(supertype, visited)) {
+      if (requiresCallback(supertype, cleanedSourceTypes, visited)) {
         return true;
       }
     }
     return false;
   }
 
-  private static boolean requiresCallback(JavaType type, Set<String> visited) {
+  private static boolean requiresCallback(
+      JavaType type, Set<String> cleanedSourceTypes, Set<String> visited) {
     if (!(type instanceof JavaType.FullyQualified fq)
         || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
         || !visited.add(fq.getFullyQualifiedName())) {
@@ -75,17 +77,25 @@ final class ExternalTaskCallbacks {
     if (isInterface && RecipeUtils.isAssignableTo(fq, EXTERNAL_TASK_HANDLER)) {
       return true;
     }
+    boolean directHandlerEdge =
+        fq.getInterfaces().stream()
+            .anyMatch(iface -> TypeUtils.isOfClassType(iface, EXTERNAL_TASK_HANDLER));
+    if (!isInterface
+        && directHandlerEdge
+        && !cleanedSourceTypes.contains(fq.getFullyQualifiedName())) {
+      return true;
+    }
     for (JavaType.Method declared : fq.getMethods()) {
       if (hasCallbackSignature(declared)
           && (isInterface || declared.hasFlags(Flag.Abstract))) {
         return true;
       }
     }
-    if (!isInterface && requiresCallback(fq.getSupertype(), visited)) {
+    if (!isInterface && requiresCallback(fq.getSupertype(), cleanedSourceTypes, visited)) {
       return true;
     }
     for (JavaType.FullyQualified iface : fq.getInterfaces()) {
-      if (requiresCallback(iface, visited)) {
+      if (requiresCallback(iface, cleanedSourceTypes, visited)) {
         return true;
       }
     }

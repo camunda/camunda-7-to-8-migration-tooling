@@ -11,17 +11,58 @@ import io.camunda.migration.code.recipes.utils.RecipeUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.openrewrite.*;
 import org.openrewrite.java.*;
 import org.openrewrite.java.search.UsesType;
 import org.openrewrite.java.tree.*;
 import org.openrewrite.jgit.annotations.NonNull;
+import org.openrewrite.marker.SearchResult;
 
-public class CleanupExternalWorkerRecipe extends Recipe {
+public class CleanupExternalWorkerRecipe extends ScanningRecipe<Set<String>> {
 
   /** Instantiates a new instance. */
   public CleanupExternalWorkerRecipe() {}
+
+  @Override
+  public Set<String> getInitialValue(ExecutionContext ctx) {
+    return ConcurrentHashMap.newKeySet();
+  }
+
+  @Override
+  public TreeVisitor<?, ExecutionContext> getScanner(Set<String> cleanedSourceTypes) {
+    return new TreeVisitor<>() {
+      private final UsesType<ExecutionContext> usesExternalTask =
+          new UsesType<>(ExternalTaskCallbacks.EXTERNAL_TASK, true);
+
+      @Override
+      public Tree visit(Tree tree, ExecutionContext ctx) {
+        if (!(tree instanceof J.CompilationUnit compilationUnit)) {
+          return tree;
+        }
+        J.CompilationUnit matched =
+            (J.CompilationUnit) usesExternalTask.visit(compilationUnit, ctx);
+        if (matched.getMarkers().findFirst(SearchResult.class).isEmpty()) {
+          return tree;
+        }
+
+        return new JavaIsoVisitor<ExecutionContext>() {
+          @Override
+          public J.ClassDeclaration visitClassDeclaration(
+              J.ClassDeclaration classDecl, ExecutionContext ctx) {
+            if (classDecl.getKind() == J.ClassDeclaration.Kind.Type.Class
+                && RecipeUtils.isAssignableTo(
+                    classDecl.getType(), ExternalTaskCallbacks.EXTERNAL_TASK_HANDLER)) {
+              cleanedSourceTypes.add(classDecl.getType().getFullyQualifiedName());
+            }
+            return super.visitClassDeclaration(classDecl, ctx);
+          }
+        }.visit(compilationUnit, ctx);
+      }
+    };
+  }
 
   @Override
   public String getDisplayName() {
@@ -34,7 +75,7 @@ public class CleanupExternalWorkerRecipe extends Recipe {
   }
 
   @Override
-  public TreeVisitor<?, ExecutionContext> getVisitor() {
+  public TreeVisitor<?, ExecutionContext> getVisitor(Set<String> cleanedSourceTypes) {
 
     // define preconditions
     TreeVisitor<?, ExecutionContext> check =
@@ -78,7 +119,8 @@ public class CleanupExternalWorkerRecipe extends Recipe {
               survivingSupertypes.add(classDecl.getExtends().getType());
             }
             boolean callbackStillRequired =
-                ExternalTaskCallbacks.isRequiredBySurvivingSupertype(survivingSupertypes);
+                ExternalTaskCallbacks.isRequiredBySurvivingSupertype(
+                    survivingSupertypes, cleanedSourceTypes);
 
             List<Statement> filteredStatements =
                 callbackStillRequired

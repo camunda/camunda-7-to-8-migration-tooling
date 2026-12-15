@@ -405,4 +405,54 @@ public class RetrievePaymentAdapter extends BasePaymentAdapter {
 }
 """));
   }
+
+  @Test
+  void unmodifiedSuperclassInheritingHandlerCallbackKeepsCallback() {
+    rewriteRun(
+        spec -> spec.recipe(new CleanupExternalWorkerRecipe()),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+
+public abstract class BasePaymentAdapter implements ExternalTaskHandler {
+}
+"""),
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.spring.annotation.ExternalTaskSubscription;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.stereotype.Component;
+
+@Component
+@ExternalTaskSubscription("retrievePaymentAdapter")
+public class RetrievePaymentAdapter extends BasePaymentAdapter {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.stereotype.Component;
+
+@Component
+public class RetrievePaymentAdapter extends BasePaymentAdapter {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        externalTaskService.complete(externalTask);
+    }
+}
+"""));
+  }
 }
