@@ -212,15 +212,19 @@ public class AutoAddMigratorListenerTest {
     Files.writeString(truncatedXml, "<configuration");
     Path malformedComment = tempDir.resolve("malformed-comment.xml");
     Files.writeString(malformedComment, "<!-- unterminated");
+    Path plainText = tempDir.resolve("plain-text.xml");
+    Files.writeString(plainText, "This is not XML");
     RecordingC8Client client = configureDeployment(true);
 
     // when
     autoDeployer.deploy();
 
     // then
-    assertThat(client.byteResources).containsOnlyKeys(truncatedXml.toString(), malformedComment.toString());
+    assertThat(client.byteResources)
+        .containsOnlyKeys(truncatedXml.toString(), malformedComment.toString(), plainText.toString());
     assertThat(client.byteResources.get(truncatedXml.toString())).isEqualTo(Files.readAllBytes(truncatedXml));
     assertThat(client.byteResources.get(malformedComment.toString())).isEqualTo(Files.readAllBytes(malformedComment));
+    assertThat(client.byteResources.get(plainText.toString())).isEqualTo(Files.readAllBytes(plainText));
   }
 
   @Test
