@@ -74,6 +74,20 @@ const MAX_BATCH_FILES = MAX_MULTIPART_PARTS - FIXED_FORM_FIELD_COUNT;
 
 const LOCAL_CONVERTER_DOCS_URL =
   "https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/#local-web-application";
+const INVALID_DIAGRAM_MESSAGE_PREFIX =
+  "The uploaded file is not a valid BPMN or DMN file.";
+const ALREADY_CONVERTED_MESSAGE_PREFIX =
+  "This diagram is already a Camunda 8 diagram";
+
+function safePlainTextErrorMessage(status, message) {
+  if (status === 400 && message.startsWith(INVALID_DIAGRAM_MESSAGE_PREFIX)) {
+    return message;
+  }
+  if (status === 422 && message.startsWith(ALREADY_CONVERTED_MESSAGE_PREFIX)) {
+    return ALREADY_CONVERTED_MESSAGE_PREFIX;
+  }
+  return null;
+}
 
 class PreviewErrorBoundary extends Component {
   state = { hasError: false };
@@ -949,7 +963,7 @@ function App() {
 
     const contentType = response.headers.get("Content-Type") || "";
     if (!contentType.includes("application/json")) {
-      return response.status === 400 ? message : fallback;
+      return safePlainTextErrorMessage(response.status, message) || fallback;
     }
 
     try {
@@ -966,7 +980,7 @@ function App() {
       }
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      return message;
+      return fallback;
     }
   }
 
@@ -998,12 +1012,15 @@ function App() {
         } catch {
           // Keep the generic message when a JSON error body cannot be read.
         }
-      } else if (response.status === 400) {
+      } else if (response.status < 500 && typeof response.text === "function") {
         try {
           const responseMessage = (await response.text()).trim();
-          if (responseMessage) errorMessage = responseMessage;
+          if (responseMessage) {
+            errorMessage =
+              safePlainTextErrorMessage(response.status, responseMessage) || errorMessage;
+          }
         } catch {
-          // Keep the generic message when a plain-text error body cannot be read.
+          // Keep the generic message when the error body cannot be read.
         }
       }
       setDownloadErrorTitle(title);

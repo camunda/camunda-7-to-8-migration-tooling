@@ -1805,7 +1805,7 @@ describe("voice and tone", () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve({
         ok: false,
-        status: 500,
+        status: 400,
         headers: { get: vi.fn().mockReturnValue("text/plain") },
         text: vi.fn().mockRejectedValue(new Error("Body stream failed")),
       })
@@ -1815,6 +1815,45 @@ describe("voice and tone", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Download failed. Try again.");
   });
+
+  it.each([400, 422])(
+    "does not surface an unrecognized plain-text ZIP download error for HTTP %i",
+    async (status) => {
+      configureUpload({
+        fileName: "process.bpmn",
+        content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+        checkResponseJson: [],
+      });
+      render(<App />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+      const analyzeButton = screen.getByRole("button", {
+        name: /Analyze and convert to Camunda/,
+      });
+      await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+      fireEvent.click(analyzeButton);
+
+      const downloadButton = await screen.findByRole("button", {
+        name: "Download all converted files as ZIP",
+      });
+      await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+      const serverError = "Internal exception: database credentials are unavailable";
+      fetchMock.mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(serverError),
+        })
+      );
+      fireEvent.click(downloadButton);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("Download failed. Try again.");
+      expect(alert.textContent).not.toContain(serverError);
+    }
+  );
 
   it("spells out 'for example' instead of 'e.g.' in the JSON download hint", async () => {
     configureUpload({
@@ -3077,6 +3116,55 @@ describe("per-file request failures and retry", () => {
       const row = fileRow("schema-invalid.bpmn");
       const alert = await within(row).findByRole("alert");
       expect(alert.textContent).toContain(parserError);
+    }
+  );
+
+  it.each([
+    ["analysis", 400, "Internal exception: database credentials are unavailable"],
+    ["conversion", 400, "Internal exception: database credentials are unavailable"],
+    ["analysis", 422, "Internal exception: database credentials are unavailable"],
+    ["conversion", 422, "Internal exception: database credentials are unavailable"],
+    ["analysis", 422, "This diagram is already a Camunda 8 diagram (executionPlatformVersion=8.8.0)"],
+    ["conversion", 422, "This diagram is already a Camunda 8 diagram (executionPlatformVersion=8.8.0)"],
+  ])(
+    "filters plain-text error details in the %s file alert for HTTP %i",
+    async (failurePhase, status, responseMessage) => {
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(responseMessage),
+        });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "server-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("server-error.bpmn");
+      const alert = await within(row).findByRole("alert");
+      const failurePrefix = failurePhase === "analysis" ? "Analysis" : "Conversion";
+      if (responseMessage.startsWith("This diagram is already a Camunda 8 diagram")) {
+        expect(alert.textContent).toContain("This diagram is already a Camunda 8 diagram");
+        expect(alert.textContent).not.toContain("executionPlatformVersion");
+      } else {
+        expect(alert.textContent).toContain(`${failurePrefix} failed (HTTP ${status})`);
+        expect(alert.textContent).not.toContain(responseMessage);
+      }
     }
   );
 

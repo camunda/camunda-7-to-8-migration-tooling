@@ -43,6 +43,7 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
+import org.camunda.bpm.model.xml.ModelException;
 import org.camunda.bpm.model.xml.instance.DomElement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1204,6 +1205,16 @@ public class ConverterControllerTest {
             .asString();
 
     assertThat(errorMessage).contains(expectedDetail);
+  }
+
+  @Test
+  void invalidDiagramResponseDoesNotExposeNonParserExceptionMessage() {
+    var response =
+        new ConverterController()
+            .invalidDiagramResponse(new ModelException("Internal exception: database credentials"));
+
+    assertThat(response.getBody())
+        .isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
   }
 
   private static Stream<Arguments> invalidSchemaRequests() {

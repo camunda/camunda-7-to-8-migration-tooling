@@ -53,6 +53,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.xml.sax.SAXException;
 
 @RestController
 public class ConverterController {
@@ -600,24 +601,23 @@ public class ConverterController {
     return ResponseEntity.badRequest().body(INVALID_DIAGRAM_MESSAGE);
   }
 
-  private ResponseEntity<String> invalidDiagramResponse(ModelException exception) {
-    // The model parser wraps its SAX validation message in nested exceptions.
-    Throwable rootCause = exception;
-    while (rootCause.getCause() != null && rootCause.getCause() != rootCause) {
-      rootCause = rootCause.getCause();
-    }
+  ResponseEntity<String> invalidDiagramResponse(ModelException exception) {
+    Throwable cause = exception;
+    while (cause != null) {
+      if (cause instanceof SAXException saxException
+          && StringUtils.hasText(saxException.getMessage())) {
+        return ResponseEntity.badRequest()
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(INVALID_DIAGRAM_MESSAGE + " " + saxException.getMessage());
+      }
 
-    String parserMessage = rootCause.getMessage();
-    if (!StringUtils.hasText(parserMessage)) {
-      parserMessage = exception.getMessage();
+      Throwable nextCause = cause.getCause();
+      if (nextCause == cause) {
+        break;
+      }
+      cause = nextCause;
     }
-    if (!StringUtils.hasText(parserMessage)) {
-      return invalidDiagramResponse();
-    }
-
-    return ResponseEntity.badRequest()
-        .contentType(MediaType.TEXT_PLAIN)
-        .body(INVALID_DIAGRAM_MESSAGE + " " + parserMessage);
+    return invalidDiagramResponse();
   }
 
   private ConverterProperties converterProperties(String platformVersion) {
