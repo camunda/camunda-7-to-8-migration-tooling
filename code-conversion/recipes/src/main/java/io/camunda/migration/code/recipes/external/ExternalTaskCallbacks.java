@@ -8,8 +8,11 @@
 package io.camunda.migration.code.recipes.external;
 
 import io.camunda.migration.code.recipes.utils.RecipeUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
@@ -33,10 +36,11 @@ final class ExternalTaskCallbacks {
     if (!"execute".equals(method.getSimpleName()) || method.hasModifier(J.Modifier.Type.Static)) {
       return false;
     }
-    return hasCallbackSignature(method.getMethodType());
+    return isCallbackSignature(method.getMethodType());
   }
 
-  private static boolean hasCallbackSignature(JavaType.Method type) {
+  private static boolean hasCallbackSignature(
+      JavaType.Method type, Map<String, JavaType> bindings) {
     if (type == null
         || !"execute".equals(type.getName())
         || type.hasFlags(Flag.Static)
@@ -45,34 +49,124 @@ final class ExternalTaskCallbacks {
     }
     List<JavaType> parameterTypes = type.getParameterTypes();
     return parameterTypes.size() == 2
-        && TypeUtils.isOfClassType(parameterTypes.get(0), EXTERNAL_TASK)
-        && TypeUtils.isOfClassType(parameterTypes.get(1), EXTERNAL_TASK_SERVICE);
+        && TypeUtils.isOfClassType(resolve(parameterTypes.get(0), bindings), EXTERNAL_TASK)
+        && TypeUtils.isOfClassType(
+            resolve(parameterTypes.get(1), bindings), EXTERNAL_TASK_SERVICE);
+  }
+
+  /** Returns {@code true} if the method type is the callback signature. */
+  static boolean isCallbackSignature(JavaType.Method type) {
+    return hasCallbackSignature(type, Map.of());
+  }
+
+  /**
+   * Replaces a type variable with its bound type argument, or with its erasure when the supertype is
+   * used raw, so generic contracts are matched as the compiler would after substitution.
+   */
+  private static JavaType resolve(JavaType type, Map<String, JavaType> bindings) {
+    Set<String> seen = new HashSet<>();
+    while (type instanceof JavaType.GenericTypeVariable variable && seen.add(variable.getName())) {
+      JavaType bound = bindings.get(variable.getName());
+      if (bound == null) {
+        bound = variable.getBounds().isEmpty() ? null : variable.getBounds().get(0);
+      }
+      if (bound == null) {
+        return JavaType.ShallowClass.build("java.lang.Object");
+      }
+      type = bound;
+    }
+    return type;
+  }
+
+  private static Map<String, JavaType> bindingsOf(
+      JavaType.FullyQualified type, Map<String, JavaType> outerBindings) {
+    if (!(type instanceof JavaType.Parameterized parameterized)) {
+      return Map.of();
+    }
+    List<JavaType> parameters = parameterized.getType().getTypeParameters();
+    List<JavaType> arguments = parameterized.getTypeParameters();
+    Map<String, JavaType> bindings = new HashMap<>();
+    for (int i = 0; i < Math.min(parameters.size(), arguments.size()); i++) {
+      if (parameters.get(i) instanceof JavaType.GenericTypeVariable variable) {
+        bindings.put(variable.getName(), resolve(arguments.get(i), outerBindings));
+      }
+    }
+    return bindings;
   }
 
   /**
    * Returns {@code true} if a supertype that survives cleanup still requires the callback. Cleanup
    * only removes a class's direct {@code ExternalTaskHandler} edge, so custom subinterfaces,
-   * independent interfaces declaring the same signature, unmodified handler superclasses, and
-   * abstract superclass declarations remain contracts the worker must keep implementing.
+   * independent interfaces declaring the same signature (after type-argument substitution),
+   * unmodified handler superclasses, and abstract superclass declarations remain contracts the
+   * worker must keep implementing.
    */
   static boolean isRequiredBySurvivingSupertype(
       Iterable<? extends JavaType> supertypes, Set<String> cleanedSourceTypes) {
     Set<String> visited = new HashSet<>();
     for (JavaType supertype : supertypes) {
-      if (requiresCallback(supertype, cleanedSourceTypes, visited)) {
+      if (requiresCallback(supertype, Map.of(), cleanedSourceTypes, visited)) {
         return true;
       }
     }
     return false;
   }
 
+  /**
+   * Returns {@code true} if a supertype still declares the callback after cleanup, so an
+   * {@code @Override} on a preserved callback remains valid. Besides required contracts, this
+   * covers concrete superclass callbacks that cleanup keeps because the superclass is not cleaned,
+   * its callback is still invoked, or the superclass's own surviving supertypes require it.
+   */
+  static boolean isDeclaredBySurvivingSupertype(
+      Iterable<? extends JavaType> supertypes,
+      Set<String> cleanedSourceTypes,
+      Set<String> invokedCallbackOwners) {
+    if (isRequiredBySurvivingSupertype(supertypes, cleanedSourceTypes)) {
+      return true;
+    }
+    Set<String> visited = new HashSet<>();
+    for (JavaType supertype : supertypes) {
+      Map<String, JavaType> bindings = Map.of();
+      JavaType current = supertype;
+      while (current instanceof JavaType.FullyQualified fq
+          && fq.getKind() == JavaType.FullyQualified.Kind.Class
+          && visited.add(fq.getFullyQualifiedName())) {
+        bindings = bindingsOf(fq, bindings);
+        for (JavaType.Method declared : fq.getMethods()) {
+          if (hasCallbackSignature(declared, bindings)
+              && (!cleanedSourceTypes.contains(fq.getFullyQualifiedName())
+                  || invokedCallbackOwners.contains(fq.getFullyQualifiedName())
+                  || isRequiredBySurvivingSupertype(
+                      survivingSupertypesOf(fq), cleanedSourceTypes))) {
+            return true;
+          }
+        }
+        current = fq.getSupertype();
+      }
+    }
+    return false;
+  }
+
+  private static List<JavaType> survivingSupertypesOf(JavaType.FullyQualified type) {
+    List<JavaType> supertypes = new ArrayList<>(type.getInterfaces());
+    if (type.getSupertype() != null) {
+      supertypes.add(type.getSupertype());
+    }
+    return supertypes;
+  }
+
   private static boolean requiresCallback(
-      JavaType type, Set<String> cleanedSourceTypes, Set<String> visited) {
+      JavaType type,
+      Map<String, JavaType> outerBindings,
+      Set<String> cleanedSourceTypes,
+      Set<String> visited) {
     if (!(type instanceof JavaType.FullyQualified fq)
         || TypeUtils.isOfClassType(fq, EXTERNAL_TASK_HANDLER)
         || !visited.add(fq.getFullyQualifiedName())) {
       return false;
     }
+    Map<String, JavaType> bindings = bindingsOf(fq, outerBindings);
     boolean isInterface = fq.getKind() == JavaType.FullyQualified.Kind.Interface;
     if (isInterface && RecipeUtils.isAssignableTo(fq, EXTERNAL_TASK_HANDLER)) {
       return true;
@@ -86,16 +180,17 @@ final class ExternalTaskCallbacks {
       return true;
     }
     for (JavaType.Method declared : fq.getMethods()) {
-      if (hasCallbackSignature(declared)
+      if (hasCallbackSignature(declared, bindings)
           && (isInterface || declared.hasFlags(Flag.Abstract))) {
         return true;
       }
     }
-    if (!isInterface && requiresCallback(fq.getSupertype(), cleanedSourceTypes, visited)) {
+    if (!isInterface
+        && requiresCallback(fq.getSupertype(), bindings, cleanedSourceTypes, visited)) {
       return true;
     }
     for (JavaType.FullyQualified iface : fq.getInterfaces()) {
-      if (requiresCallback(iface, cleanedSourceTypes, visited)) {
+      if (requiresCallback(iface, bindings, cleanedSourceTypes, visited)) {
         return true;
       }
     }
