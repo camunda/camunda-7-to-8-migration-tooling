@@ -75,7 +75,9 @@ camunda:
     ##   branches reach the gateway, the C8 process instance waits there and must be resolved manually,
     ##   e.g., via process instance modification in Operate. Process instances are still skipped when the gateway is
     ##   not a joining parallel gateway in the C8 model, or when no other active element in the same scope is
-    ##   guaranteed to reach it (e.g., the path is conditional or can be left via an interrupting boundary event).
+    ##   guaranteed to reach it (e.g., the path is conditional or can be left via an interrupting boundary event),
+    ##   or when the remaining active elements could take every incoming sequence flow of the gateway in the C8 model
+    ##   (e.g., its incoming flows were reduced or merged) and would therefore complete it.
     #active-joining-parallel-gateway-strategy: SKIP
 
     ## History migration configuration

@@ -310,6 +310,38 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .hasNotActivatedElements(byId("join"), byId("end"));
   }
 
+  @Test
+  public void shouldSkipProcessInstanceWhenSubprocessTaskIsRelocatedOutsideSubprocessInC8() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayWithSubprocessTaskRelocatedInC8Models();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("subprocessTaskRelocatedProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", PROCESS_SCOPE, instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  @Test
+  public void shouldSkipProcessInstanceWhenRemainingBranchesCanTakeAllIncomingFlowsOfReducedJoinInC8() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayWithReducedIncomingFlowsModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("reducedJoiningGatewayProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", PROCESS_SCOPE, instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
   protected void deployOnlyJoiningGatewayRemainsActiveModels() {
     String process = "onlyJoiningGatewayProcessId";
     var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
@@ -363,6 +395,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .zeebeEndExecutionListener("migrator")
         .parallelGateway("fork")
         .userTask("task")
+        .zeebeUserTask()
         .endEvent("branchEnd")
         .moveToNode("fork")
         .parallelGateway("join")
@@ -399,6 +432,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .endEvent("end")
         .moveToNode("fork")
         .userTask("task")
+        .zeebeUserTask()
         .exclusiveGateway("route")
         .defaultFlow()
         .endEvent("branchEnd")
@@ -442,6 +476,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .endEvent("innerEnd")
         .moveToNode("fork")
         .userTask("task")
+        .zeebeUserTask()
         .exclusiveGateway("route")
         .defaultFlow()
         .endEvent("branchEnd")
@@ -505,6 +540,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .endEvent("end")
         .moveToNode("outerFork")
         .userTask("outsideTask")
+        .zeebeUserTask()
         .connectTo("outerJoin")
         .done();
 
@@ -542,6 +578,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .startEvent("innerStart")
         .parallelGateway("innerFork")
         .userTask("innerTask")
+        .zeebeUserTask()
         .endEvent("branchEnd")
         .moveToNode("innerFork")
         .parallelGateway("join")
@@ -554,6 +591,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .endEvent("end")
         .moveToNode("outerFork")
         .userTask("outsideTask")
+        .zeebeUserTask()
         .connectTo("outerJoin")
         .done();
 
@@ -620,6 +658,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .endEvent("end")
         .moveToNode("outerFork")
         .userTask("outsideTask")
+        .zeebeUserTask()
         .connectTo("outerJoin")
         .done();
 
@@ -643,6 +682,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .zeebeEndExecutionListener("migrator")
         .parallelGateway("fork")
         .userTask("task")
+        .zeebeUserTask()
         .exclusiveGateway("join")
         .endEvent("end")
         .moveToNode("fork")
@@ -673,6 +713,7 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .zeebeEndExecutionListener("migrator")
         .parallelGateway("fork")
         .userTask("task")
+        .zeebeUserTask()
         .boundaryEvent("timer")
         .timerWithDuration("PT1H")
         .endEvent("timerEnd")
@@ -711,12 +752,97 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .embeddedSubProcess()
         .startEvent("innerStart")
         .userTask("innerTask")
+        .zeebeUserTask()
         .endEvent("innerEnd")
         .subProcessDone()
         .parallelGateway("join")
         .endEvent("end")
         .moveToNode("fork")
         .connectTo("join")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayWithSubprocessTaskRelocatedInC8Models() {
+    String process = "subprocessTaskRelocatedProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .subProcess("subProcess")
+        .embeddedSubProcess()
+        .startEvent("innerStart")
+        .userTask("innerTask")
+        .endEvent("innerEnd")
+        .subProcessDone()
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .done();
+
+    // innerTask moves to a separate root-level path, so activating it no longer recreates the subprocess
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .subProcess("subProcess")
+        .embeddedSubProcess()
+        .startEvent("innerStart")
+        .manualTask("otherInnerTask")
+        .endEvent("innerEnd")
+        .subProcessDone()
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .moveToNode("fork")
+        .userTask("innerTask")
+        .zeebeUserTask()
+        .endEvent("innerTaskEnd")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayWithReducedIncomingFlowsModels() {
+    String process = "reducedJoiningGatewayProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .manualTask("taskA")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .userTask("taskB")
+        .connectTo("join")
+        .moveToNode("fork")
+        .userTask("taskC")
+        .connectTo("join")
+        .moveToNode("fork")
+        .userTask("taskD")
+        .connectTo("join")
+        .done();
+
+    // taskB reaches the join directly and taskC/taskD through an exclusive merge, so the remaining branches alone
+    // take both incoming flows of the join
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .userTask("taskB")
+        .zeebeUserTask()
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .userTask("taskC")
+        .zeebeUserTask()
+        .exclusiveGateway("merge")
+        .connectTo("join")
+        .moveToNode("fork")
+        .userTask("taskD")
+        .zeebeUserTask()
+        .connectTo("merge")
         .done();
 
     deployer.deployModelInstance(process, c7Model, c8Model);
