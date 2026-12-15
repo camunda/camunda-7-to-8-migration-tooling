@@ -51,7 +51,9 @@ public class ExpressionTransformerTest {
             expressionToFeel("\"inputValue\"").isMappedTo("\"inputValue\""),
             expressionToFeel("\"outputValue\"").isMappedTo("\"outputValue\""),
             expressionToFeel("${var.innerField}").isMappedTo("=var.innerField"),
-            expressionToFeel("hello-${World}").isMappedTo("=\"hello-\" + World"),
+            expressionToFeel("hello-${World}")
+                .isMappedTo("hello-${World}")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("#{x}").isMappedTo("=x"),
             expressionToFeel("${x}").isMappedTo("=x"),
             expressionToFeel("#{x>5}").isMappedTo("=x>5"),
@@ -114,7 +116,9 @@ public class ExpressionTransformerTest {
             expressionToFeel("prefix\" ${'value'}")
                 .isMappedTo("=\"prefix\\\" \" + \"value\"")
                 .hasMethodInvocation(false),
-            expressionToFeel("${a} - ${b} ").isMappedTo("=a + \" - \" + b"),
+            expressionToFeel("${a} - ${b} ")
+                .isMappedTo("${a} - ${b} ")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("count: ${trackingItem.prop('count')}")
                 .isMappedTo("count: ${trackingItem.prop('count')}")
                 .hasUnsupportedSyntax(true),
@@ -156,7 +160,9 @@ public class ExpressionTransformerTest {
                 .isMappedTo(spinJuelExpression("{\"outer\":[{\"a\\\\b\":1}]}"))
                 .hasMethodInvocation(true),
             expressionToFeel("\n    ${a}\n  ").isMappedTo("=a"),
-            expressionToFeel("\n  #{a} ${b}\n").isMappedTo("=a + \" \" + b"),
+            expressionToFeel("\n  #{a} ${b}\n")
+                .isMappedTo("\n  #{a} ${b}\n")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("${customer[\"O'Brien\"] + order.getPriority()}")
                 .isMappedTo("${customer[\"O'Brien\"] + order.getPriority()}")
                 .hasMethodInvocation(true),
@@ -372,6 +378,28 @@ public class ExpressionTransformerTest {
 
     assertThat(result.result()).isEqualTo(expression);
     assertThat(result.hasMethodInvocation()).isTrue();
+  }
+
+  @Test
+  void shouldLeaveCompositeExpressionsWithUnprovenStringValuesUnchanged() {
+    EvaluationResult numericConcatenation =
+        FEEL_ENGINE.evaluateExpression("\"count: \" + count", Map.of("count", 7));
+    assertThat(numericConcatenation.isSuccess()).isTrue();
+    assertThat(numericConcatenation.result()).isNull();
+
+    for (String expression :
+        List.of(
+            "count: ${count}",
+            "count: ${execution.getVariable('count')}",
+            "count: ${count + 1}",
+            "active: ${enabled}",
+            "ready: ${true}",
+            "match: ${'x' eq 'y'}")) {
+      ExpressionTransformationResult result =
+          ExpressionTransformer.transformToFeel("Test", expression);
+      assertThat(result.result()).isEqualTo(expression);
+      assertThat(result.requiresManualReview()).isTrue();
+    }
   }
 
   @TestFactory

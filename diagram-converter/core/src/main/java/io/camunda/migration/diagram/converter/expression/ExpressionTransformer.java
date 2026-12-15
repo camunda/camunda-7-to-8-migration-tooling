@@ -42,6 +42,8 @@ public class ExpressionTransformer {
   private static final Pattern SPIN_PROPERTY_ACCESS_PATTERN =
       Pattern.compile(
           "^([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.prop\\(\\s*([\"'])([A-Za-z_][A-Za-z0-9_]*)\\2\\s*\\)(\\.stringValue\\(\\))?$");
+  private static final Pattern JUEL_STRING_LITERAL_PATTERN =
+      Pattern.compile("^(?:'(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\")$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
   private static final Pattern executionGetVariablePattern =
       Pattern.compile("execution.getVariable");
@@ -168,10 +170,12 @@ public class ExpressionTransformer {
     if (segments.size() > 1
         && segments.stream()
             .anyMatch(
-                segment -> segment.expression() && isNonStringSpinValue(segment.value().trim()))) {
-      // JUEL stringifies composite parts, but FEEL string concatenation with a non-string yields
-      // null.
-      throw new UnconvertibleExpressionException("non-string Spin value in composite expression");
+                segment ->
+                    segment.expression()
+                        && !isKnownStringExpression(segment.value().trim()))) {
+      // JUEL stringifies composite parts, but FEEL string concatenation requires strings.
+      throw new UnconvertibleExpressionException(
+          "unproven string value in composite expression");
     }
     if (segments.size() == 1
         && !segments.get(0).expression()
@@ -195,12 +199,19 @@ public class ExpressionTransformer {
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
   }
 
-  private boolean isNonStringSpinValue(String expression) {
-    if (SPIN_JSON_CONSTRUCTOR_PATTERN.matcher(expression).matches()) {
-      return true;
-    }
+  private boolean isKnownStringExpression(String expression) {
     Matcher propertyAccess = SPIN_PROPERTY_ACCESS_PATTERN.matcher(expression);
-    return propertyAccess.matches() && propertyAccess.group(4) == null;
+    if (propertyAccess.matches()) {
+      return propertyAccess.group(4) != null;
+    }
+
+    if (expression.length() < 2) {
+      return false;
+    }
+    char quote = expression.charAt(0);
+    return JUEL_STRING_LITERAL_PATTERN.matcher(expression).matches()
+        && decodeJuelStringLiteral(expression.substring(1, expression.length() - 1), quote)
+            != null;
   }
 
   private List<ExpressionSegment> splitInterpolatedExpression(String expression) {
