@@ -253,6 +253,63 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
     assertThatProcessInstanceCountIsEqualTo(0);
   }
 
+  @Test
+  public void shouldSkipProcessInstanceWhenOmittedJoiningGatewayIsNotParallelGatewayInC8() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayChangedToExclusiveMergeModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("joiningGatewayChangedToExclusiveMergeProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", PROCESS_SCOPE, instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  @Test
+  public void shouldSkipProcessInstanceWhenActiveTaskCanLeavePathToOmittedJoiningGatewayThroughInterruptingTimer() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayWithInterruptingTimerOnActiveTaskModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("joiningGatewayWithInterruptingTimerProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, instance.getId(),
+        formatMessage(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, "[join]", PROCESS_SCOPE, instance.getId())));
+    assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  @Test
+  public void shouldMigrateProcessInstanceWhenRemainingBranchToOmittedJoiningGatewayIsInSubprocess() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayReachedFromSubprocessModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("joiningGatewayReachedFromSubprocessProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    assertThat(byProcessId("joiningGatewayReachedFromSubprocessProcessId")).isActive()
+        .hasActiveElements(byId("subProcess"), byId("innerTask"))
+        .hasNotActivatedElements(byId("join"), byId("end"))
+        .hasVariables(Map.of(LEGACY_ID_VAR_NAME, instance.getProcessInstanceId()));
+
+    // when the remaining branch leaves the subprocess and reaches the gateway
+    processTestContext.completeUserTask("innerTask");
+
+    // then the gateway keeps waiting for the branch that already arrived in C7
+    assertThat(byProcessId("joiningGatewayReachedFromSubprocessProcessId")).isActive()
+        .hasCompletedElements(byId("subProcess"))
+        .hasNotActivatedElements(byId("join"), byId("end"));
+  }
+
   protected void deployOnlyJoiningGatewayRemainsActiveModels() {
     String process = "onlyJoiningGatewayProcessId";
     var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
@@ -307,9 +364,11 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .parallelGateway("fork")
         .userTask("task")
         .endEvent("branchEnd")
+        .moveToNode("fork")
         .parallelGateway("join")
         .endEvent("end")
         .moveToNode("fork")
+        .manualTask("otherTask")
         .connectTo("join")
         .done();
 
@@ -484,9 +543,11 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .parallelGateway("innerFork")
         .userTask("innerTask")
         .endEvent("branchEnd")
+        .moveToNode("innerFork")
         .parallelGateway("join")
         .endEvent("innerEnd")
         .moveToNode("innerFork")
+        .manualTask("otherInnerTask")
         .connectTo("join")
         .subProcessDone()
         .parallelGateway("outerJoin")
@@ -560,6 +621,102 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .moveToNode("outerFork")
         .userTask("outsideTask")
         .connectTo("outerJoin")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayChangedToExclusiveMergeModels() {
+    String process = "joiningGatewayChangedToExclusiveMergeProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .userTask("task")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .done();
+
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .userTask("task")
+        .exclusiveGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayWithInterruptingTimerOnActiveTaskModels() {
+    String process = "joiningGatewayWithInterruptingTimerProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .userTask("task")
+        .boundaryEvent("timer")
+        .timerWithDuration("PT1H")
+        .endEvent("timerEnd")
+        .moveToActivity("task")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .done();
+
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .userTask("task")
+        .boundaryEvent("timer")
+        .timerWithDuration("PT1H")
+        .endEvent("timerEnd")
+        .moveToActivity("task")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .done();
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayReachedFromSubprocessModels() {
+    String process = "joiningGatewayReachedFromSubprocessProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .subProcess("subProcess")
+        .embeddedSubProcess()
+        .startEvent("innerStart")
+        .userTask("innerTask")
+        .endEvent("innerEnd")
+        .subProcessDone()
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
+        .done();
+
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .subProcess("subProcess")
+        .embeddedSubProcess()
+        .startEvent("innerStart")
+        .userTask("innerTask")
+        .endEvent("innerEnd")
+        .subProcessDone()
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .connectTo("join")
         .done();
 
     deployer.deployModelInstance(process, c7Model, c8Model);

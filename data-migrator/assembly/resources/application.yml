@@ -73,7 +73,9 @@ camunda:
     ## - SKIP: skip such process instances.
     ## - MIGRATE_WITHOUT_GATEWAY: migrate all other active elements but don't activate the gateway. Once the remaining
     ##   branches reach the gateway, the C8 process instance waits there and must be resolved manually,
-    ##   e.g., via process instance modification in Operate.
+    ##   e.g., via process instance modification in Operate. Process instances are still skipped when the gateway is
+    ##   not a joining parallel gateway in the C8 model, or when no other active element in the same scope is
+    ##   guaranteed to reach it (e.g., the path is conditional or can be left via an interrupting boundary event).
     #active-joining-parallel-gateway-strategy: SKIP
 
     ## History migration configuration

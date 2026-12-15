@@ -38,7 +38,9 @@ import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.migration.data.impl.model.FlowNode;
 import io.camunda.zeebe.model.bpmn.impl.instance.ProcessImpl;
 import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersImpl;
+import io.camunda.zeebe.model.bpmn.instance.BoundaryEvent;
 import io.camunda.zeebe.model.bpmn.instance.BpmnModelElementInstance;
+import io.camunda.zeebe.model.bpmn.instance.CompensateEventDefinition;
 import io.camunda.zeebe.model.bpmn.instance.Gateway;
 import io.camunda.zeebe.model.bpmn.instance.ParallelGateway;
 import io.camunda.zeebe.model.bpmn.instance.SequenceFlow;
@@ -253,8 +255,8 @@ public class RuntimeValidator {
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
 
       var processScope = getBpmnScope(c8BpmnModelInstance, c8DefinitionId);
-      validateActiveJoiningParallelGateways(getActiveActivityIdsInScope(activityInstanceTree).values(),
-          PROCESS_SCOPE, processInstanceId, c8BpmnModelInstance, processScope);
+      validateActiveJoiningParallelGateways(activityInstanceTree, PROCESS_SCOPE, processInstanceId,
+          c8BpmnModelInstance, processScope);
 
       for (FlowNode flowNode : activityInstanceMap.values()) {
         if (isNotActivatedInC8(flowNode)) {
@@ -275,39 +277,48 @@ public class RuntimeValidator {
   }
 
   /**
-   * Ensures every omitted joining gateway remains reachable from an active flow node in C8 within the same scope.
+   * Ensures every omitted joining gateway is still a joining parallel gateway in C8 and remains reachable from an
+   * active flow node within the same scope along a path that the token cannot leave.
    */
   protected void validateActiveJoiningParallelGateways(
-      Collection<FlowNode> flowNodes,
+      ActivityInstance scopeInstance,
       String scope,
       String processInstanceId,
       io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance,
       BpmnModelElementInstance scopeElement) {
-    List<ScopedFlowNode> scopedFlowNodes = flowNodes.stream()
-        .map(flowNode -> new ScopedFlowNode(flowNode, bpmnModelInstance.getModelElementById(flowNode.activityId())))
-        .toList();
-    Set<String> omittedGatewayIds = scopedFlowNodes.stream()
-        .filter(scoped -> isNotActivatedInC8(scoped.flowNode()))
-        .map(scoped -> scoped.flowNode().activityId())
+    Collection<FlowNode> flowNodes = getActiveActivityIdsInScope(scopeInstance).values();
+    Set<String> omittedGatewayIds = flowNodes.stream()
+        .filter(this::isNotActivatedInC8)
+        .map(FlowNode::activityId)
         .collect(Collectors.toSet());
-    Set<String> activeFlowNodeIds = scopedFlowNodes.stream()
-        .filter(scoped -> !isNotActivatedInC8(scoped.flowNode()))
-        .filter(scoped -> scoped.modelElement() instanceof io.camunda.zeebe.model.bpmn.instance.FlowNode)
-        .filter(scoped -> scoped.modelElement().getScope() == scopeElement)
-        .map(scoped -> scoped.flowNode().activityId())
+    if (omittedGatewayIds.isEmpty()) {
+      return;
+    }
+
+    Set<String> sourceIds = new HashSet<>();
+    flowNodes.stream()
+        .filter(flowNode -> !isNotActivatedInC8(flowNode))
+        .map(FlowNode::activityId)
+        .forEach(sourceIds::add);
+    // Embedded subprocesses are not activated themselves, but C8 recreates them for their activated descendants.
+    for (ActivityInstance child : scopeInstance.getChildActivityInstances()) {
+      if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType()) && hasDescendantActivatedInC8(child)) {
+        sourceIds.add(child.getActivityId());
+      }
+    }
+    Set<String> activeFlowNodeIds = sourceIds.stream()
+        .filter(id -> bpmnModelInstance.getModelElementById(id) instanceof io.camunda.zeebe.model.bpmn.instance.FlowNode
+            flowNode && flowNode.getScope() == scopeElement)
         .collect(Collectors.toSet());
 
-    List<String> unreachableGatewayIds = scopedFlowNodes.stream()
-        .filter(scoped -> isNotActivatedInC8(scoped.flowNode()))
-        .filter(gateway -> !(gateway.modelElement() instanceof io.camunda.zeebe.model.bpmn.instance.FlowNode)
-            || gateway.modelElement().getScope() != scopeElement
-            || !isReachableFromActiveFlowNode(
-                (io.camunda.zeebe.model.bpmn.instance.FlowNode) gateway.modelElement(),
-                scopeElement,
-                activeFlowNodeIds,
-                omittedGatewayIds))
-        .map(scoped -> scoped.flowNode().activityId())
-        .distinct()
+    List<String> unreachableGatewayIds = omittedGatewayIds.stream()
+        .filter(gatewayId -> {
+          var element = bpmnModelInstance.getModelElementById(gatewayId);
+          return !(element instanceof ParallelGateway gateway)
+              || gateway.getIncoming().size() < 2
+              || gateway.getScope() != scopeElement
+              || !isReachableFromActiveFlowNode(gateway, scopeElement, activeFlowNodeIds, omittedGatewayIds);
+        })
         .sorted()
         .toList();
 
@@ -315,6 +326,12 @@ public class RuntimeValidator {
       throw new IllegalStateException(
           String.format(ONLY_ACTIVE_JOINING_PARALLEL_GATEWAYS_ERROR, unreachableGatewayIds, scope, processInstanceId));
     }
+  }
+
+  protected boolean hasDescendantActivatedInC8(ActivityInstance subprocessInstance) {
+    return getActiveActivityIdsById(subprocessInstance, new HashMap<>()).values()
+        .stream()
+        .anyMatch(flowNode -> !isNotActivatedInC8(flowNode));
   }
 
   protected boolean isReachableFromActiveFlowNode(
@@ -336,8 +353,8 @@ public class RuntimeValidator {
         var source = sequenceFlow.getSource();
         if (source.getScope() != scopeElement
             || omittedGatewayIds.contains(source.getId())
-            || sequenceFlow.getConditionExpression() != null
-            || (source instanceof Gateway && !(source instanceof ParallelGateway))) {
+            || !isAlwaysTaken(sequenceFlow, source)
+            || canLeavePathBeforeCompletion(source)) {
           continue;
         }
         if (activeFlowNodeIds.contains(source.getId())) {
@@ -351,10 +368,37 @@ public class RuntimeValidator {
     return false;
   }
 
+  /**
+   * Returns whether the token always takes the sequence flow when it leaves the source: the flow is unconditional,
+   * is not a default flow, and does not leave a gateway that chooses between its outgoing flows.
+   */
+  protected boolean isAlwaysTaken(SequenceFlow sequenceFlow, io.camunda.zeebe.model.bpmn.instance.FlowNode source) {
+    if (sequenceFlow.getConditionExpression() != null) {
+      return false;
+    }
+    if (source instanceof Gateway) {
+      return source instanceof ParallelGateway;
+    }
+    return !(source instanceof io.camunda.zeebe.model.bpmn.instance.Activity activity)
+        || activity.getDefault() != sequenceFlow;
+  }
+
+  /**
+   * Returns whether an interrupting boundary event can cancel the flow node, letting the token escape the path to the
+   * omitted joining gateway.
+   */
+  protected boolean canLeavePathBeforeCompletion(io.camunda.zeebe.model.bpmn.instance.FlowNode flowNode) {
+    return flowNode instanceof io.camunda.zeebe.model.bpmn.instance.Activity activity
+        && activity.getBoundaryEvents().stream()
+            .filter(BoundaryEvent::cancelActivity)
+            .anyMatch(boundaryEvent -> boundaryEvent.getEventDefinitions().stream()
+                .noneMatch(CompensateEventDefinition.class::isInstance));
+  }
+
   protected BpmnModelElementInstance getBpmnScope(
       io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance,
       String scopeId) {
-    var scopeElement = bpmnModelInstance.getModelElementById(scopeId);
+    BpmnModelElementInstance scopeElement = bpmnModelInstance.getModelElementById(scopeId);
     if (scopeElement == null) {
       throw new IllegalStateException(String.format(FLOW_NODE_NOT_EXISTS_ERROR, scopeId));
     }
@@ -369,16 +413,12 @@ public class RuntimeValidator {
       if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
         // Validate nested scopes first so the error names the innermost offending subprocess.
         validateActiveJoiningParallelGatewaysInSubprocesses(child, processInstanceId, bpmnModelInstance);
-        validateActiveJoiningParallelGateways(getActiveActivityIdsInScope(child).values(),
+        validateActiveJoiningParallelGateways(child,
             String.format(EMBEDDED_SUBPROCESS_SCOPE, child.getActivityId()), processInstanceId,
             bpmnModelInstance, getBpmnScope(bpmnModelInstance, child.getActivityId()));
       }
     }
   }
-
-  protected record ScopedFlowNode(
-      FlowNode flowNode,
-      BpmnModelElementInstance modelElement) {}
 
   protected void validateMultiTenancy(String tenantId) {
     if (hasTenant(tenantId)) {
