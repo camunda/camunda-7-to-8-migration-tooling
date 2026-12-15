@@ -1,0 +1,26 @@
+camunda:
+  client:
+    request-timeout-offset: PT10S
+  migrator:
+    auto-ddl: true
+    c7:
+      data-source:
+        auto-ddl: false
+        jdbc-url: jdbc:postgresql://postgres:5432/camunda7
+        username: camunda
+        password: camunda
+        driver-class-name: org.postgresql.Driver
+    c8:
+      data-source:
+        auto-ddl: false
+        jdbc-url: jdbc:postgresql://postgres:5432/camunda8
+        username: camunda
+        password: camunda
+        driver-class-name: org.postgresql.Driver
+    history:
+      partition-count: 1
+
+logging:
+  level:
+    root: WARN
+    io.camunda.migration.data: INFO

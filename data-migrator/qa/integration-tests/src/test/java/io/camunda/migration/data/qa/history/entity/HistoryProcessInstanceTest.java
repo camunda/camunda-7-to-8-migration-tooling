@@ -36,7 +36,6 @@ import org.camunda.bpm.engine.impl.util.ClockUtil;
 import org.camunda.bpm.engine.runtime.ProcessInstance;
 import org.camunda.bpm.model.bpmn.Bpmn;
 import org.camunda.bpm.model.bpmn.BpmnModelInstance;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.slf4j.event.Level;
@@ -181,7 +180,6 @@ public class HistoryProcessInstanceTest extends HistoryMigrationAbstractTest {
   }
 
   @Test
-  @Disabled("https://github.com/camunda/camunda-7-to-8-migration-tooling/issues/428")
   public void shouldMigrateProcessInstanceWithIncident() {
     // given
     deployer.deployCamunda7Process("incidentProcess.bpmn");
@@ -201,6 +199,30 @@ public class HistoryProcessInstanceTest extends HistoryMigrationAbstractTest {
 
     verifyProcessInstanceFields(processInstance, historicProcessInstance, "incidentProcessId",
         ProcessInstanceEntity.ProcessInstanceState.CANCELED, null, C8_DEFAULT_TENANT, false, true, false);
+  }
+
+  @Test
+  public void shouldNotFlagIncidentForProcessInstanceTerminatedInC7() {
+    // given
+    deployer.deployCamunda7Process("incidentProcess.bpmn");
+    ProcessInstance c7Process = runtimeService.startProcessInstanceByKey("incidentProcessId");
+    triggerIncident(c7Process.getId());
+    runtimeService.deleteProcessInstance(c7Process.getId(), "Test cancellation");
+    assertThat(historyService.createHistoricIncidentQuery().processInstanceId(c7Process.getId()).count())
+        .isEqualTo(1);
+    HistoricProcessInstance historicProcessInstance = historyService.createHistoricProcessInstanceQuery()
+        .processInstanceId(c7Process.getId())
+        .singleResult();
+
+    // when
+    historyMigrator.migrate();
+
+    // then
+    List<ProcessInstanceEntity> processInstances = searchHistoricProcessInstances("incidentProcessId");
+    assertThat(processInstances).hasSize(1);
+
+    verifyProcessInstanceFields(processInstances.getFirst(), historicProcessInstance, "incidentProcessId",
+        ProcessInstanceEntity.ProcessInstanceState.CANCELED, null, C8_DEFAULT_TENANT, false, false, true);
   }
 
   @Test
