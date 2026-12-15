@@ -85,6 +85,15 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
                 .hasMethodInvocation(true),
             expressionToFeel("${execution.getVariable(\"a\") == \"x\"}").isMappedTo("=a = \"x\""),
+            expressionToFeel("${execution[\"getVariable\"](\"a\")}").isMappedTo("=a"),
+            expressionToFeel("${execution['getVariable']('my-var')}").isMappedTo("=`my-var`"),
+            expressionToFeel("${execution[\"getVariable\"](\"a\").size()}")
+                .isMappedTo("${execution[\"getVariable\"](\"a\").size()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution[\"hasVariable\"](\"a\")}")
+                .isMappedTo("${execution[\"hasVariable\"](\"a\")}")
+                .hasUsedExecution(true)
+                .hasMethodInvocation(true),
             expressionToFeel("Say \"${name}\"").isMappedTo("=\"Say \\\"\" + name + \"\\\"\""),
             expressionToFeel("C:\\dir\\${name}").isMappedTo("=\"C:\\\\dir\\\\\" + name"),
             expressionToFeel("Say \"${bean.getX()}\"")

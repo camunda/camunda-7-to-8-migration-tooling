@@ -37,6 +37,9 @@ public class ExpressionTransformer {
       Pattern.compile(LITERAL_PLACEHOLDER_START + "(\\d+)" + LITERAL_PLACEHOLDER_END);
   private static final Pattern BRACKET_PROPERTY_ACCESS =
       Pattern.compile("\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]");
+  // execution["getVariable"](...) is the bracket form of execution.getVariable(...)
+  private static final Pattern EXECUTION_BRACKET_METHOD_CALL =
+      Pattern.compile("(?<![\\w$.])execution\\[\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"]\\(");
   private static final Pattern EXECUTION_GET_VARIABLE_CALL =
       Pattern.compile(EXECUTION_RECEIVER + "\"(" + LITERAL_PLACEHOLDER.pattern() + ")\"\\)");
   private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -196,6 +199,13 @@ public class ExpressionTransformer {
             .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
             // replace all not x with not(x)
             .replaceAll("not (?![\\(=])([\\S-^]*)", "not($1)");
+    replaced =
+        EXECUTION_BRACKET_METHOD_CALL
+            .matcher(replaced)
+            .replaceAll(match ->
+                "getVariable".equals(stringLiteralValue(match.group(1), literals))
+                    ? "execution.getVariable("
+                    : Matcher.quoteReplacement(match.group()));
     // convert quoted property access to FEEL path access
     replaced =
         BRACKET_PROPERTY_ACCESS
