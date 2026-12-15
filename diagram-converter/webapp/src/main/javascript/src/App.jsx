@@ -52,9 +52,9 @@ import FindingsSection from "./FindingsSection";
 import { parseFormSchema } from "./formSchema";
 import { getPreviewType } from "./modelType";
 import {
+  AVAILABLE_PLATFORM_VERSIONS,
   DEFAULT_PLATFORM_VERSION,
   getPlatformVersionAriaLabel,
-  SUPPORTED_PLATFORM_VERSIONS,
 } from "./platformVersions";
 
 const DmnPreview = lazy(() => import("./DmnPreview"));
@@ -212,7 +212,6 @@ function App() {
 
   const [showConfig, setShowConfig] = useState(false);
   const findingSummaryRef = useRef(null);
-  const versionSegmentedRef = useRef(null);
   const bpmnPreviewRef = useRef(null);
   const bpmnViewerRef = useRef(null);
   const selectedFindingElementIdRef = useRef(null);
@@ -243,25 +242,6 @@ function App() {
     focusAddFilesAfterResetRef.current = false;
     addFilesHeadingRef.current?.focus();
   }, [step]);
-
-  function handleVersionKeyDown(e) {
-    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
-    if (!keys.includes(e.key)) return;
-    e.preventDefault();
-    const currentIdx = SUPPORTED_PLATFORM_VERSIONS.findIndex(v => v.value === platformVersion);
-    let nextIdx = currentIdx;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-      nextIdx = (currentIdx + 1) % SUPPORTED_PLATFORM_VERSIONS.length;
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-      nextIdx = (currentIdx - 1 + SUPPORTED_PLATFORM_VERSIONS.length) % SUPPORTED_PLATFORM_VERSIONS.length;
-    } else if (e.key === 'Home') {
-      nextIdx = 0;
-    } else if (e.key === 'End') {
-      nextIdx = SUPPORTED_PLATFORM_VERSIONS.length - 1;
-    }
-    setPlatformVersion(SUPPORTED_PLATFORM_VERSIONS[nextIdx].value);
-    versionSegmentedRef.current?.querySelectorAll('button')[nextIdx]?.focus();
-  }
 
   const allDone = fileResults.length > 0 && fileResults.every(r => r.status !== 'uploading');
   const fileFindingEntries = files.map((file, index) => {
@@ -1313,34 +1293,21 @@ function App() {
                 <h2>Configure conversion</h2>
               </div>
               <p>Choose the Camunda 8 version to convert to.</p>
-              <div
-                ref={versionSegmentedRef}
-                className="versionSegmented"
-                role="radiogroup"
-                aria-label="Target Camunda 8 version"
-                onKeyDown={handleVersionKeyDown}
+              <label className="platformVersionLabel" htmlFor="platformVersion">
+                Target Camunda 8 version
+              </label>
+              <select
+                id="platformVersion"
+                className="platformVersionSelect"
+                value={platformVersion}
+                onChange={(event) => setPlatformVersion(event.target.value)}
               >
-                {SUPPORTED_PLATFORM_VERSIONS.map((version) => (
-                  <button
-                    key={version.value}
-                    type="button"
-                    role="radio"
-                    aria-label={getPlatformVersionAriaLabel(version)}
-                    aria-checked={platformVersion === version.value}
-                    tabIndex={platformVersion === version.value ? 0 : -1}
-                    className={
-                      "versionSegment" +
-                      (platformVersion === version.value ? " versionSegment--selected" : "")
-                    }
-                    onClick={() => setPlatformVersion(version.value)}
-                  >
-                    <span className="versionSegmentNumber">{version.label}</span>
-                    {version.hint && (
-                      <span className="versionSegmentHint">{version.hint}</span>
-                    )}
-                  </button>
+                {AVAILABLE_PLATFORM_VERSIONS.map((version) => (
+                  <option key={version.value} value={version.value}>
+                    {getPlatformVersionAriaLabel(version)}
+                  </option>
                 ))}
-              </div>
+              </select>
 
               <fieldset
                 className="flex flex-col gap-2 rounded-md border bg-background p-4"
