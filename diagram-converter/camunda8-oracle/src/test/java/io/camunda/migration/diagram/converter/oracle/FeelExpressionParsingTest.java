@@ -117,7 +117,12 @@ class FeelExpressionParsingTest {
         parseXml(
             """
             <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" expressionLanguage="javascript">
-              <literalExpression><text>x = [1,2]</text></literalExpression>
+              <literalExpression id="inheritedJavascript">
+                <text>var x = 1;</text>
+              </literalExpression>
+              <literalExpression id="javascriptOverride" expressionLanguage="javascript">
+                <text>var x = 1;</text>
+              </literalExpression>
               <literalExpression expressionLanguage="feel"><text>if then</text></literalExpression>
               <literalExpression id="juel" expressionLanguage="juel"><text>if then</text></literalExpression>
             </definitions>
