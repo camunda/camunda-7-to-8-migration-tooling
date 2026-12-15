@@ -46,7 +46,7 @@ Patterns:
     - [Handling Process Variables](#handling-process-variables)
   - [Glue Code — Listeners](#glue-code-listeners)
     - [Listeners (Execution Listener / Task Listener) → Camunda 8 Listeners](#listeners-execution-listener-task-listener-camunda-8-listeners)
-  - [Script Task &#8594; Script Connector](#script-task-8594-script-connector)
+  - [Script Task to Script Connector](#script-task-to-script-connector)
 - [Test Code](#test-code)
   - [Camunda Platform Assert to Camunda Process Test (CPT)](#camunda-platform-assert-to-camunda-process-test-cpt)
     - [Complete Test Case](#complete-test-case)
@@ -2963,7 +2963,7 @@ Camunda 7 task listeners often veto transitions by throwing an exception. In Cam
 
 ---
 
-### Script Task &#8594; Script Connector
+### Script Task to Script Connector
 
 In Camunda 7, script tasks run Groovy, JavaScript, or other JSR-223 scripts inside the engine. Camunda 8 only evaluates FEEL in the engine, so scripts in any other language need an external worker. The community [Script Connector](https://github.com/camunda-community-hub/script-connector) is that worker.
 
@@ -3106,6 +3106,29 @@ If you migrate a Spring Boot process application anyway, you can run the connect
   <version>${version.script-connector}</version>
 </dependency>
 ```
+
+For Kotlin scripts in a repackaged Spring Boot executable JAR, configure the Spring Boot Maven plugin to unpack `kotlin-compiler-embeddable`:
+
+```xml
+<build>
+  <plugins>
+    <plugin>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-maven-plugin</artifactId>
+      <configuration>
+        <requiresUnpack>
+          <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-compiler-embeddable</artifactId>
+          </dependency>
+        </requiresUnpack>
+      </configuration>
+    </plugin>
+  </plugins>
+</build>
+```
+
+This configuration is only needed when the application evaluates Kotlin scripts. See the [Script Connector runtime configuration](https://github.com/camunda-community-hub/script-connector/blob/105678fc43e64b037533430a4a05d19bcd71db8c/runtime/pom.xml#L33-L44).
 
 The connectors starter discovers the Script Connector through its service-loader registration. Both the legacy `script` job type and the `io.camunda.community:script-connector:1` job type are served without extra code. Choose versions that match your Camunda 8 version; see the [Script Connector releases](https://github.com/camunda-community-hub/script-connector/releases).
 
