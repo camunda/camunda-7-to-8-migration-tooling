@@ -26,7 +26,7 @@ public class CompletionConditionVisitor extends AbstractBpmnElementVisitor {
   protected void visitBpmnElement(DomElementVisitorContext context) {
     String textContent = context.getElement().getTextContent();
     ExpressionTransformationResult transformationResult =
-        ExpressionTransformer.transformToFeel("Completion condition", textContent);
+        ExpressionTransformer.transformToFeel(context, "Completion condition", textContent);
     context.addConversion(
         AbstractActivityConvertible.class,
         conversion ->

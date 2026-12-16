@@ -35,7 +35,9 @@ public class CallActivityVisitor extends AbstractActivityVisitor {
   protected void postCreationVisitor(DomElementVisitorContext context) {
     ExpressionTransformationResult transformationResult =
         ExpressionTransformer.transformToFeel(
-            "Called process", context.getElement().getAttribute(NamespaceUri.BPMN, CALLED_ELEMENT));
+            context,
+            "Called process",
+            context.getElement().getAttribute(NamespaceUri.BPMN, CALLED_ELEMENT));
     if (transformationResult != null) {
       context.addConversion(
           CallActivityConvertible.class,

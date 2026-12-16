@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.DiagramCheckResult;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.Severity;
 import io.camunda.migration.diagram.converter.DiagramConverter;
 import io.camunda.migration.diagram.converter.DiagramConverterFactory;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +29,7 @@ import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
 import org.camunda.dmn.DmnEngine;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
@@ -54,7 +56,9 @@ class RequiredDecisionOutputReferenceCamunda8Test {
           "items",
           List.of(-1, 2),
           "contextItems",
-          List.of(Map.of("limit", -1), Map.of("limit", 2)));
+          List.of(Map.of("limit", -1), Map.of("limit", 2)),
+          "labeledItems",
+          List.of(Map.of("label", "x"), Map.of("label", "y")));
 
   private static DmnEngine camunda8;
 
@@ -98,6 +102,10 @@ class RequiredDecisionOutputReferenceCamunda8Test {
       assertThat(conversion.findingsOn(decisionId))
           .as("a finding would be a false positive")
           .isEmpty();
+    } else if ("rewrite".equals(marker)) {
+      assertThat(conversion.findingsOn(decisionId))
+          .as("the expression must report its required-decision rewrite")
+          .anyMatch(m -> m.contains("the reference was rewritten to 'Base'."));
     } else {
       assertThat(conversion.reviewFindings())
           .as("the conversion must report what it rewrote")
@@ -121,6 +129,71 @@ class RequiredDecisionOutputReferenceCamunda8Test {
     assertThat(conversion.reviewFindings()).isEmpty();
     assertThat(conversion.taskFindings()).isEmpty();
     assertThat(evaluate(conversion.convertedXml(), decisionId)).isEqualTo(camunda7Result);
+  }
+
+  @Test
+  void shouldParseConvertedSpinJsonNumericLiteralsWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn(
+                "numbers",
+                "${S('{\"nested\":[0.0000001,{\"large\":123456789012345678901234567890.123456789}]}')}")
+            .result();
+    String dmn =
+        """
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="test" name="test" namespace="test">
+          <decision id="numbers" name="numbers">
+            <literalExpression id="numbersExpression"><text>%s</text></literalExpression>
+          </decision>
+        </definitions>
+        """
+            .formatted(feelExpression);
+
+    var evaluation =
+        camunda8.eval(
+            new ByteArrayInputStream(dmn.getBytes(StandardCharsets.UTF_8)), "numbers", Map.of());
+
+    assertThat(evaluation.isLeft())
+        .as("Camunda 8 must parse the converted FEEL numeric literals")
+        .isFalse();
+  }
+
+  @Test
+  void shouldPreserveJuelEscapedStringValuesWithCamunda8() {
+    String spinExpression =
+        "${S('{\"newline\":\"\\\\n\",\"slash\":\"\\\\\\\\\",\"quote\":\"it\\'s\"}')}";
+    String feelContext = ExpressionTransformer.transformToFeelDmn("value", spinExpression).result();
+
+    assertThat(evaluateFeelExpression("get value(" + feelContext + ", \"newline\")"))
+        .isEqualTo("\n");
+    assertThat(evaluateFeelExpression("get value(" + feelContext + ", \"slash\")")).isEqualTo("\\");
+    assertThat(evaluateFeelExpression("get value(" + feelContext + ", \"quote\")"))
+        .isEqualTo("it's");
+
+    String feelString = ExpressionTransformer.transformToFeelDmn("value", "${'O\"Brien'}").result();
+    assertThat(evaluateFeelExpression(feelString)).isEqualTo("O\"Brien");
+  }
+
+  @Test
+  void shouldPreserveStaticInterpolationTextWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn("text", "prefix\" ${'value'}").result();
+
+    assertThat(evaluateFeelExpression(feelExpression)).isEqualTo("prefix\" value");
+  }
+
+  @Test
+  void shouldReadQuotedKeysConvertedToBacktickNamesWithCamunda8() {
+    String feelExpression =
+        ExpressionTransformer.transformToFeelDmn(
+                "text", "${customer[\"O'Brien\"] + customer['a gt b'] + customer['a.b']}")
+            .result();
+
+    assertThat(
+            evaluateFeelExpression(
+                "{customer: {\"O'Brien\": \"1\", \"a gt b\": \"2\", \"a.b\": \"3\"}, result: "
+                    + feelExpression
+                    + "}.result"))
+        .isEqualTo("123");
   }
 
   private record Conversion(
@@ -162,6 +235,30 @@ class RequiredDecisionOutputReferenceCamunda8Test {
                       .add(m.getMessage());
                 }));
     return new Conversion(converted.toString(), findingsByElement, reviewFindings, taskFindings);
+  }
+
+  private static Object evaluateFeelExpression(String expression) {
+    String dmn =
+        """
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="test" name="test" namespace="test">
+          <decision id="testDecision" name="testDecision">
+            <literalExpression id="testDecisionExpression"><text>%s</text></literalExpression>
+          </decision>
+        </definitions>
+        """
+            .formatted(expression);
+    var evaluation =
+        camunda8.eval(
+            new ByteArrayInputStream(dmn.getBytes(StandardCharsets.UTF_8)),
+            "testDecision",
+            Map.of());
+
+    assertThat(evaluation.isLeft())
+        .as("Camunda 8 must parse the converted FEEL expression")
+        .isFalse();
+    DmnEngine.EvalResult result = evaluation.toOption().get();
+    assertThat(result).isInstanceOf(DmnEngine.Result.class);
+    return ((DmnEngine.Result) result).value();
   }
 
   private static String evaluate(String xml, String decisionId) {

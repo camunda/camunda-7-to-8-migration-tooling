@@ -118,4 +118,58 @@ public class MigrateExecutionRecipeWarningTest implements RewriteTest {
             }
             """));
   }
+
+  @Test
+  void migratesConcreteDelegateExtendingEmptyAbstractBase() {
+    rewriteRun(
+        spec -> spec.recipeFromResources("io.camunda.migration.code.recipes.AllDelegateRecipes"),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.JavaDelegate;
+
+            abstract class Base implements JavaDelegate {
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            abstract class Base {
+            }
+            """),
+        java(
+            """
+            package org.camunda.community.migration.example;
+
+            import org.camunda.bpm.engine.delegate.DelegateExecution;
+
+            class Child extends Base {
+
+                @Override
+                public void execute(DelegateExecution execution) throws Exception {
+                    execution.setVariable("done", true);
+                }
+            }
+            """,
+            """
+            package org.camunda.community.migration.example;
+
+            import io.camunda.client.annotation.JobWorker;
+            import io.camunda.client.api.response.ActivatedJob;
+
+            import java.util.HashMap;
+            import java.util.Map;
+
+            class Child extends Base {
+
+                @JobWorker(type = "child", autoComplete = true)
+                public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+                    Map<String, Object> resultMap = new HashMap<>();
+                    resultMap.put("done", true);
+                    return resultMap;
+                }
+            }
+            """));
+  }
 }

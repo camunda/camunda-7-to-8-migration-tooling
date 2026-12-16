@@ -14,6 +14,14 @@ check results to show a link to its matching rows in the findings table. Focus
 an element with check results and press Enter or Space, or click or tap it, to
 select the element and jump to those results.
 
+If the converter fails while analyzing an element, the analysis continues and
+the error is reported alongside the findings: the results list and findings
+summary flag the affected files, and the preview lists each failed element with
+its error message and technical details. The findings for those elements may be
+incomplete, so review them manually. Diagrams that are already Camunda 8
+diagrams are rejected before analysis, and the error message is shown for the
+file.
+
 ## Rest API
 
 ### CORS policy
@@ -47,8 +55,11 @@ server proxies API requests to `http://localhost:8080` and forwards the browser'
       implemented as delegates or expressions should have. _(optional)_
     - `platformVersion` (`String`): version of the target platform _(optional)_
     - `adapterEnabled` (`Boolean`): whether the adapter job type should be set in the converted diagram _(default: `true`)_
+    - `expressionMappings` (`MultipartFile`): JSON file that maps Camunda 7
+      expressions to Camunda 8 expressions. See
+      [Expression mappings](../README.md#expression-mappings) _(optional)_
   - Headers
-    - `Accept`: Either `application/json`, `application/vnd.camunda.analysis+json`, `text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+    - `Accept`: Either `application/json`, `application/vnd.camunda.analysis+json`, `application/vnd.camunda.expressions+json`, `text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
 - Response:
   - `200`: Everything fine. The body contains a
     [check results](https://github.com/camunda/camunda-7-to-8-migration-tooling/blob/main/diagram-converter/core/src/main/java/io/camunda/migration/diagram/converter/DiagramCheckResult.java),
@@ -56,6 +67,10 @@ server proxies API requests to `http://localhost:8080` and forwards the browser'
     In `application/json`, each check result includes an `errors` array grouped by `bpmnElement`,
     `elementTree`, and `visitorName`; each group's `details` contain the error `message` and
     `stacktrace`.
+    With `application/vnd.camunda.expressions+json`, the body is an
+    `expressions.json` attachment that lists every expression once, with its
+    automatic or mapped Camunda 8 translation, its status and its locations.
+  - `400`: A diagram or the expression mappings file is invalid.
 
 `POST /convert`: convert the provided BPMN, DMN or form model from Camunda 7 to 8
 
@@ -81,6 +96,9 @@ server proxies API requests to `http://localhost:8080` and forwards the browser'
       migration execution listener _(default: `migrator`)_
     - `preserveOriginalFilename` (`Boolean`): use the uploaded filename (without
       its directory path) instead of the `converted-c8-` prefix _(default: `false`)_
+    - `expressionMappings` (`MultipartFile`): JSON file that maps Camunda 7
+      expressions to Camunda 8 expressions. Invalid files are rejected with `400`.
+      See [Expression mappings](../README.md#expression-mappings) _(optional)_
 - Response:
   - `200`: Everything fine. The body contains the converted model. The header
     contains a `Content-Disposition` field that declares this as attachment and
@@ -92,4 +110,5 @@ server proxies API requests to `http://localhost:8080` and forwards the browser'
 The optional `preserveOriginalFilename` form field has the same behavior as for
 `POST /convert`: when enabled, ZIP entries use each uploaded filename without its
 directory path or the `converted-c8-` prefix. Duplicate entry names are
-disambiguated by appending ` (1)`, ` (2)`, and so on before the extension.
+disambiguated by appending ` (1)`, ` (2)`, and so on before the extension. The
+optional `expressionMappings` form field also behaves as for `POST /convert`.

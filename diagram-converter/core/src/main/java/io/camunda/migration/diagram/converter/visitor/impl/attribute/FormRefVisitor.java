@@ -24,7 +24,7 @@ public class FormRefVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult transformationResult =
-        ExpressionTransformer.transformToFeel("Form Id", attribute);
+        ExpressionTransformer.transformToFeel(context, "Form Id", attribute);
     context.addConversion(
         FormDefinitionConvertible.class,
         conversion -> conversion.getZeebeFormDefinition().setFormId(transformationResult.result()));

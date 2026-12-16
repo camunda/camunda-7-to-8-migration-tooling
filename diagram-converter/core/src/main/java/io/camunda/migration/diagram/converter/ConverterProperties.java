@@ -7,6 +7,8 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import java.util.Map;
+
 public interface ConverterProperties {
 
   String getScriptHeader();
@@ -44,4 +46,15 @@ public interface ConverterProperties {
   Boolean getAddDataMigrationExecutionListener();
 
   String getDataMigrationExecutionListenerJobType();
+
+  /**
+   * Returns user-provided mappings from Camunda 7 expressions to Camunda 8 expressions. When an
+   * expression found during conversion matches a key (ignoring leading and trailing whitespace),
+   * the mapped value is used verbatim instead of the automatic transformation.
+   *
+   * @return the expression mappings, never {@code null}
+   */
+  default Map<String, String> getExpressionMappings() {
+    return Map.of();
+  }
 }

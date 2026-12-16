@@ -7,11 +7,19 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl.attribute;
 
-import io.camunda.migration.diagram.converter.visitor.AbstractCurrentlyNotSupportedAttributeVisitor;
+import io.camunda.migration.diagram.converter.DomElementVisitorContext;
+import io.camunda.migration.diagram.converter.message.MessageFactory;
+import io.camunda.migration.diagram.converter.visitor.AbstractCamundaAttributeVisitor;
 
-public class ErrorCodeVariableVisitor extends AbstractCurrentlyNotSupportedAttributeVisitor {
+public class ErrorCodeVariableVisitor extends AbstractCamundaAttributeVisitor {
   @Override
   public String attributeLocalName() {
     return "errorCodeVariable";
+  }
+
+  @Override
+  protected void visitAttribute(DomElementVisitorContext context, String attribute) {
+    context.addMessage(
+        MessageFactory.errorCodeVariable(context.getElement().getLocalName(), attribute));
   }
 }
