@@ -101,6 +101,7 @@ camunda:
 #      # Skip the migration of users (enable when  IdP is configured for users; default: false)
 #      skip-users: false
 #      # Skip the migration of groups (enable when  IdP is configured for groups; default: false)
+#      # Requires skip-users: true; the migrator fails on startup if skip-groups is enabled while skip-users is disabled.
 #      skip-groups: false
 #      sync:
 #        # Timeout in milliseconds for identity synchronization operations (default: 3000)
