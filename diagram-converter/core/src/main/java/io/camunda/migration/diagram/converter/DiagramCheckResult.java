@@ -7,21 +7,29 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionUsage;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.ref.WeakReference;
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 public class DiagramCheckResult {
   private List<ElementCheckResult> results = new ArrayList<>();
   private List<VisitorErrorGroup> errors = new ArrayList<>();
+  private final List<ExpressionUsage> expressions = new ArrayList<>();
+  private final Set<ExpressionUsage> expressionUsages = new HashSet<>();
+  private final Map<ExpressionUsageKey, List<Integer>> expressionIndexesByKey = new HashMap<>();
   private String filename;
   private String converterVersion;
 
@@ -69,6 +77,43 @@ public class DiagramCheckResult {
   public void setErrors(List<VisitorErrorGroup> errors) {
     this.errors = new ArrayList<>(errors);
   }
+
+  /** Expressions found while visiting the diagram, in visiting order. */
+  @JsonIgnore
+  public List<ExpressionUsage> getExpressions() {
+    return Collections.unmodifiableList(expressions);
+  }
+
+  void addExpression(ExpressionUsage usage) {
+    if (expressionUsages.add(usage)) {
+      expressionIndexesByKey
+          .computeIfAbsent(
+              new ExpressionUsageKey(usage.elementId(), usage.transformation().juelExpression()),
+              ignored -> new ArrayList<>())
+          .add(expressions.size());
+      expressions.add(usage);
+    }
+  }
+
+  void markExpressionManualTranslation(String elementId, String expression) {
+    List<Integer> indexes =
+        expressionIndexesByKey.get(new ExpressionUsageKey(elementId, expression));
+    if (indexes == null) {
+      return;
+    }
+    for (int i : indexes) {
+      ExpressionUsage usage = expressions.get(i);
+      if (usage.camunda8Expression() != null) {
+        expressionUsages.remove(usage);
+        ExpressionUsage manualUsage = new ExpressionUsage(elementId, usage.transformation(), null);
+        expressions.set(i, manualUsage);
+        expressionUsages.add(manualUsage);
+        return;
+      }
+    }
+  }
+
+  private record ExpressionUsageKey(String elementId, String expression) {}
 
   void addVisitorError(VisitorException visitorException) {
     String bpmnElement = visitorException.getBpmnElement();
@@ -341,6 +386,7 @@ public class DiagramCheckResult {
     private String message;
     private String link;
     private String id;
+    private String plannedTargetVersion;
 
     public Severity getSeverity() {
       return severity;
@@ -374,6 +420,15 @@ public class DiagramCheckResult {
       this.id = id;
     }
 
+    /** Returns the first supported target version for the feature, or {@code null} when unknown. */
+    public String getPlannedTargetVersion() {
+      return plannedTargetVersion;
+    }
+
+    public void setPlannedTargetVersion(String plannedTargetVersion) {
+      this.plannedTargetVersion = plannedTargetVersion;
+    }
+
     @Override
     public String toString() {
       return "ElementCheckMessage{"
@@ -387,6 +442,9 @@ public class DiagramCheckResult {
           + '\''
           + ", id='"
           + id
+          + '\''
+          + ", plannedTargetVersion='"
+          + plannedTargetVersion
           + '\''
           + '}';
     }

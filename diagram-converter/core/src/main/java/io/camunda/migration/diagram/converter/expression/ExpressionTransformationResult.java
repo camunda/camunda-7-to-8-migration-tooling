@@ -7,13 +7,21 @@
  */
 package io.camunda.migration.diagram.converter.expression;
 
+/**
+ * Result of transforming a Camunda 7 expression.
+ *
+ * @param hasUnsupportedSyntax whether the source expression could not be safely transformed
+ * @param mapped whether the result was taken from a user-provided expression mapping instead of the
+ *     automatic transformation
+ */
 public record ExpressionTransformationResult(
     String context,
     String juelExpression,
     String result,
     Boolean hasMethodInvocation,
     Boolean hasExecutionOnly,
-    Boolean hasUnsupportedSyntax) {
+    Boolean hasUnsupportedSyntax,
+    boolean mapped) {
 
   public ExpressionTransformationResult(
       String context,
@@ -21,7 +29,24 @@ public record ExpressionTransformationResult(
       String result,
       Boolean hasMethodInvocation,
       Boolean hasExecutionOnly) {
-    this(context, juelExpression, result, hasMethodInvocation, hasExecutionOnly, false);
+    this(context, juelExpression, result, hasMethodInvocation, hasExecutionOnly, false, false);
+  }
+
+  public ExpressionTransformationResult(
+      String context,
+      String juelExpression,
+      String result,
+      Boolean hasMethodInvocation,
+      Boolean hasExecutionOnly,
+      Boolean hasUnsupportedSyntax) {
+    this(
+        context,
+        juelExpression,
+        result,
+        hasMethodInvocation,
+        hasExecutionOnly,
+        hasUnsupportedSyntax,
+        false);
   }
 
   /** The result is the unchanged JUEL expression and must be migrated manually. */

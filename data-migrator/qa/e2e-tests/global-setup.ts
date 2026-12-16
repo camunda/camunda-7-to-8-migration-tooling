@@ -22,6 +22,11 @@ async function globalSetup() {
 
   while (elapsed < timeout) {
     try {
+      // Read the state before the logs, so the logs of an exited container are complete
+      const state = execSync(
+        "docker compose ps -a --format '{{.State}} {{.ExitCode}}' data-migrator",
+        { encoding: 'utf-8', stdio: 'pipe' }
+      ).trim();
       // Check docker logs for migration completion message
       const logs = execSync('docker compose logs data-migrator 2>/dev/null', {
         encoding: 'utf-8',
@@ -32,7 +37,15 @@ async function globalSetup() {
         console.log('Global Setup: ✓ Migration completed! Tests can now run.');
         return;
       }
+
+      if (state.startsWith('exited')) {
+        console.error(logs);
+        throw new Error(`Global Setup: data-migrator exited before completing the migration (${state})`);
+      }
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Global Setup:')) {
+        throw error;
+      }
       // Container might not be running yet, continue waiting
     }
 

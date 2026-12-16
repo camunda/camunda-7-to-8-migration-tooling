@@ -25,7 +25,7 @@ public class CollectionVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult transformationResult =
-        ExpressionTransformer.transformToFeel("Collection", attribute);
+        ExpressionTransformer.transformToFeel(context, "Collection", attribute);
     context.addConversion(
         AbstractActivityConvertible.class,
         AbstractActivityConvertible::initializeLoopCharacteristics);

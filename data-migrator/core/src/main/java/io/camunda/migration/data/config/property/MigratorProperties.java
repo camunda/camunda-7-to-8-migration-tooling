@@ -33,6 +33,7 @@ public class MigratorProperties {
   protected String validationJobType;
   protected Set<String> tenantIds;
   protected boolean saveSkipReason = false;
+  protected JoiningParallelGatewayStrategy activeJoiningParallelGatewayStrategy = JoiningParallelGatewayStrategy.SKIP;
 
   protected Boolean autoDdl;
   protected String tablePrefix;
@@ -125,6 +126,22 @@ public class MigratorProperties {
     this.saveSkipReason = saveSkipReason;
   }
 
+  public JoiningParallelGatewayStrategy getActiveJoiningParallelGatewayStrategy() {
+    return activeJoiningParallelGatewayStrategy;
+  }
+
+  public void setActiveJoiningParallelGatewayStrategy(JoiningParallelGatewayStrategy activeJoiningParallelGatewayStrategy) {
+    this.activeJoiningParallelGatewayStrategy = activeJoiningParallelGatewayStrategy;
+  }
+
+  /**
+   * Returns whether process instances with an active joining parallel gateway are migrated without activating the
+   * gateway in C8.
+   */
+  public boolean isMigrateWithoutJoiningParallelGateway() {
+    return JoiningParallelGatewayStrategy.MIGRATE_WITHOUT_GATEWAY == activeJoiningParallelGatewayStrategy;
+  }
+
   /**
    * Returns the job type to use for validation purposes.
    * If validation-job-type is defined, it returns that value.
@@ -148,6 +165,14 @@ public class MigratorProperties {
    */
   public String getJobActivationType() {
     return jobType;
+  }
+
+  /**
+   * Returns the job type of the migrator execution listener that the auto-deployment adds to BPMN models.
+   * This is the validation job type, or the job-type value if job type validation is disabled.
+   */
+  public String getMigratorListenerJobType() {
+    return isJobTypeValidationDisabled() ? jobType : getEffectiveValidationJobType();
   }
 
   public List<InterceptorConfig> getInterceptors() {

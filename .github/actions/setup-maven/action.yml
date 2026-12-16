@@ -8,6 +8,12 @@ inputs:
       Camunda Nexus is automatically disabled for fork PRs.
     required: false
     default: "true"
+  cache:
+    description: |
+      Dependency cache passed to setup-java. Set to an empty string for jobs that resolve only
+      part of the dependencies, so they do not save an incomplete cache for the full builds.
+    required: false
+    default: "maven"
   java-version:
     description: Java version to be used
     required: false
@@ -71,7 +77,7 @@ runs:
     with:
       java-version: ${{ inputs.java-version }}
       distribution: ${{ inputs.distribution }}
-      cache: "maven"
+      cache: ${{ inputs.cache }}
   - name: Check preinstalled Maven
     id: check-maven
     shell: pwsh

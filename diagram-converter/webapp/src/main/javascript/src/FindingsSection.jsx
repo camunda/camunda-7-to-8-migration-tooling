@@ -28,6 +28,7 @@ const SORTABLE_COLUMNS = new Set([
   "elementName",
   "severity",
   "message",
+  "plannedTargetVersion",
 ]);
 
 function normalizeSeverity(severity) {
@@ -72,6 +73,8 @@ export default function FindingsSection({
   rows,
   onSelectElement,
   selectedElementId,
+  scrollRequest = 0,
+  focusRequest = 0,
   hiddenSeverities: controlledHiddenSeverities,
   onHiddenSeveritiesChange,
 }) {
@@ -84,6 +87,7 @@ export default function FindingsSection({
   }));
   const isFilterControlled = controlledHiddenSeverities !== undefined;
   const tableWrapperRef = useRef(null);
+  const lastFocusRequestRef = useRef(focusRequest);
   const currentState =
     tableState.rows === rows
       ? tableState
@@ -157,7 +161,16 @@ export default function FindingsSection({
       ...(tableWrapperRef.current?.querySelectorAll("tr[data-finding-element-id]") ?? []),
     ].filter((row) => row.dataset.findingElementId === selectedElementId);
     selectedRows.forEach((row) => row.scrollIntoView?.({ block: "nearest" }));
-  }, [rows, selectedElementId]);
+    if (focusRequest > lastFocusRequestRef.current) {
+      const firstFindingLink = selectedRows[0]?.querySelector(
+        ".findingElementLink"
+      );
+      if (firstFindingLink) {
+        firstFindingLink.focus();
+        lastFocusRequestRef.current = focusRequest;
+      }
+    }
+  }, [rows, selectedElementId, scrollRequest, focusRequest]);
 
   if (rows.length === 0) {
     return (
@@ -350,6 +363,13 @@ export default function FindingsSection({
                         return (
                           <TableCell key={`${row.id}-${h.key}`}>
                             <SeverityCell severity={value} />
+                          </TableCell>
+                        );
+                      }
+                      if (h.key === "plannedTargetVersion") {
+                        return (
+                          <TableCell key={`${row.id}-${h.key}`}>
+                            {value || "-"}
                           </TableCell>
                         );
                       }

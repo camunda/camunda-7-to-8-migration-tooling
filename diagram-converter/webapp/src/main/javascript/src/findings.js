@@ -58,8 +58,25 @@ export const FINDINGS_TABLE_HEADER = [
   { key: 'elementName', header: 'Element name' },
   { key: 'severity', header: 'Severity' },
   { key: 'message', header: 'Message' },
+  { key: 'plannedTargetVersion', header: 'Planned target version' },
   { key: 'link', header: 'Link' },
 ];
+
+// Values match the backend's `elementType`, which is the XML local name
+// (DomElementVisitorContext uses element.getLocalName()).
+const REFERENCE_ONLY_ELEMENT_TYPES = new Set([
+  'error',
+  'escalation',
+  'message',
+  'signal',
+]);
+
+function isUnreferencedDefinition(element) {
+  return (
+    REFERENCE_ONLY_ELEMENT_TYPES.has(element.elementType) &&
+    (!Array.isArray(element.referencedBy) || element.referencedBy.length === 0)
+  );
+}
 
 // Maps each severity to a CSS class suffix (used for both diagram highlight
 // classes, e.g. `highlight-warning`, and the findings count badge). Kept as
@@ -126,7 +143,12 @@ export function buildFindingsRows(checkResponseJson) {
     }
 
     return item.results.flatMap((element, elementIdx) => {
-      if (!element || typeof element !== 'object' || !Array.isArray(element.messages)) {
+      if (
+        !element ||
+        typeof element !== 'object' ||
+        isUnreferencedDefinition(element) ||
+        !Array.isArray(element.messages)
+      ) {
         return [];
       }
 
@@ -142,6 +164,7 @@ export function buildFindingsRows(checkResponseJson) {
           elementName: element.elementName || '(unnamed)',
           severity: message.severity,
           message: message.message,
+          plannedTargetVersion: message.plannedTargetVersion || null,
           link: message.link || null,
         }];
       });

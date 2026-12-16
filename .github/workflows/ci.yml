@@ -128,13 +128,13 @@ jobs:
             echo "diagram-converter-frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "shared=true" >> "$GITHUB_OUTPUT"
           else
             echo "shared=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
             echo "run-identity=true" >> "$GITHUB_OUTPUT"
@@ -153,6 +153,43 @@ jobs:
           else
             echo "run-compile-previous-version=false" >> "$GITHUB_OUTPUT"
           fi
+
+  # Fails fast, before the Maven-heavy jobs, on unresolvable dependencies or imported BOMs,
+  # and on SNAPSHOT version properties on maintenance branches (Maven Central rejects them).
+  dependency-check:
+    permissions:
+      contents: read
+      id-token: write
+    needs: [detect-changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RESOLVE_MAVEN: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Reject SNAPSHOT version properties on maintenance branches
+        if: startsWith(github.base_ref || github.ref_name, 'maintenance/')
+        run: |
+          # shellcheck disable=SC2016 # Perl variables, not shell expansions
+          git ls-files -z '*pom.xml' | xargs -0 perl -0ne '
+            while (/<(version\.[^>]+)>\s*([^<]*?-SNAPSHOT)\s*<\//g) { print "::error file=${ARGV}::$1 is $2\n"; $found = 1 }
+            END { if ($found) { print "::error::Maintenance branches must not use SNAPSHOT dependency versions.\n"; exit 1 } }'
+
+      - name: Setup Maven
+        if: env.RESOLVE_MAVEN == 'true'
+        uses: ./.github/actions/setup-maven
+        with:
+          vault-address: ${{ secrets.VAULT_ADDR }}
+          vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          cache: ""
+
+      - name: Resolve dependencies
+        if: env.RESOLVE_MAVEN == 'true'
+        run: mvn validate --batch-mode -Pdistro,integration,e2e
 
   npm-audit:
     runs-on: ubuntu-latest
@@ -200,7 +237,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     if: |
@@ -267,7 +304,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     # Gradle Tooling API dependency resolution can exceed 30 minutes on cold runners.
     timeout-minutes: 45
@@ -368,7 +405,7 @@ jobs:
           build_status: ${{ job.status }}
 
   code-conversion-windows:
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: windows-latest
     # Gradle Tooling API dependency resolution can exceed 30 minutes on cold Windows runners.
     timeout-minutes: 45
@@ -436,7 +473,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
@@ -538,7 +575,7 @@ jobs:
           build_status: ${{ job.status }}
 
   diagram-converter-windows:
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -604,7 +641,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [read-versions, detect-changes]
+    needs: [read-versions, detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
@@ -666,7 +703,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # Split the runtime suite into 4 parallel shards (was 1 serial job, ~53 min).
@@ -744,7 +781,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     outputs:
@@ -805,7 +842,7 @@ jobs:
 
   # Determine which databases to test based on PR labels
   prepare-db-matrix:
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -968,6 +1005,7 @@ jobs:
   # Cross-vendor history integration tests: Camunda 7 on MS SQL Server, Camunda 8 on PostgreSQL.
   # Not part of the single-vendor DB matrix; label-gated on PRs, runs on schedule and manual dispatch.
   it-history-cross-vendor:
+    needs: [dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions:
@@ -1026,7 +1064,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: windows-latest
     timeout-minutes: 70
     outputs:
@@ -1093,7 +1131,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     outputs:
@@ -1208,7 +1246,7 @@ jobs:
           job_name_override: it-identity-db/${{ matrix.database }}
 
   e2e:
-    needs: [detect-changes]
+    needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -1310,7 +1348,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
@@ -1378,7 +1416,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
@@ -1434,7 +1472,7 @@ jobs:
 
   # Nightly: run E2E tests against previous Camunda 8 version
   e2e-previous-version:
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -1521,7 +1559,7 @@ jobs:
 
   # Database and Camunda version compatibility matrix testing - runs daily on main branch
   it-database-camunda-matrix:
-    needs: [read-versions]
+    needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -1598,6 +1636,7 @@ jobs:
     name: CI Summary Gate
     needs:
       - detect-changes
+      - dependency-check
       - npm-audit
       - distro
       - code-conversion
@@ -1657,6 +1696,7 @@ jobs:
             const needsResults = ${{ toJSON(needs) }};
 
             const requiredChecks = [
+              { key: "dependency-check", label: "dependency-check", expected: true },
               { key: "npm-audit", label: "npm-audit", expected: true },
               { key: "distro", label: "distro", expected: parseBool(process.env.EXPECT_DISTRO) },
               { key: "code-conversion", label: "code-conversion", expected: parseBool(process.env.EXPECT_CODE_CONVERSION) },

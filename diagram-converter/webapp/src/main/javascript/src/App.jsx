@@ -52,9 +52,9 @@ import FindingsSection from "./FindingsSection";
 import { parseFormSchema } from "./formSchema";
 import { getPreviewType } from "./modelType";
 import {
+  AVAILABLE_PLATFORM_VERSIONS,
   DEFAULT_PLATFORM_VERSION,
   getPlatformVersionAriaLabel,
-  SUPPORTED_PLATFORM_VERSIONS,
 } from "./platformVersions";
 
 const DmnPreview = lazy(() => import("./DmnPreview"));
@@ -67,13 +67,46 @@ const FormPreview = lazy(() => import("./FormPreview"));
 // server-side FILE_COUNT_LIMIT_EXCEEDED error originates; keep the two in
 // sync if that value ever changes). createFormData() always appends
 // FIXED_FORM_FIELD_COUNT non-file fields (platformVersion + the 6 default
-// config options); filename preservation adds a part only when enabled.
+// config options); filename preservation and an uploaded expression mappings
+// file each add a part only when enabled.
 const MAX_MULTIPART_PARTS = 100;
 const FIXED_FORM_FIELD_COUNT = 7;
 const MAX_BATCH_FILES = MAX_MULTIPART_PARTS - FIXED_FORM_FIELD_COUNT;
 
 const LOCAL_CONVERTER_DOCS_URL =
   "https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/#local-web-application";
+const INVALID_DIAGRAM_MESSAGE_PREFIX =
+  "The uploaded file is not a valid BPMN or DMN file.";
+const INVALID_FORM_MESSAGE =
+  "The uploaded .form file is not a valid JSON form.";
+const ALREADY_CONVERTED_MESSAGE_PREFIX =
+  "This diagram is already a Camunda 8 diagram";
+const INVALID_EXPRESSION_MAPPINGS_MESSAGE_PREFIX =
+  "The uploaded expression mappings file is not valid.";
+const INVALID_EXPRESSION_MAPPINGS_MESSAGE =
+  "The uploaded expression mappings file is not valid. Upload a JSON file exported by the converter or a JSON object of Camunda 7 to Camunda 8 expressions, or remove the file and try again.";
+
+// Known, sanitized server messages. Checked before any Content-Type handling,
+// because the server may label plain-text bodies with the requested type.
+function safePlainTextErrorMessage(status, message) {
+  if (status === 400 && message.startsWith(INVALID_DIAGRAM_MESSAGE_PREFIX)) {
+    return message;
+  }
+  if (status === 400 && message === INVALID_FORM_MESSAGE) {
+    return message;
+  }
+  // The server appends parser details; show a fixed, actionable message instead.
+  if (
+    status === 400 &&
+    message.startsWith(INVALID_EXPRESSION_MAPPINGS_MESSAGE_PREFIX)
+  ) {
+    return INVALID_EXPRESSION_MAPPINGS_MESSAGE;
+  }
+  if (status === 422 && message.startsWith(ALREADY_CONVERTED_MESSAGE_PREFIX)) {
+    return ALREADY_CONVERTED_MESSAGE_PREFIX;
+  }
+  return null;
+}
 
 class PreviewErrorBoundary extends Component {
   state = { hasError: false };
@@ -177,6 +210,8 @@ function App() {
   const [previewCheckJson, setPreviewCheckJson] = useState([]);
   const [previewFileName, setPreviewFileName] = useState("");
   const [selectedFindingElementId, setSelectedFindingElementId] = useState(null);
+  const [findingScrollRequest, setFindingScrollRequest] = useState(0);
+  const [findingFocusRequest, setFindingFocusRequest] = useState(0);
 
   const [previewTableHeader, setPreviewTableHeader] = useState([]);
   const [previewTableRows, setPreviewTableRows] = useState([]);
@@ -189,7 +224,6 @@ function App() {
 
   const [showConfig, setShowConfig] = useState(false);
   const findingSummaryRef = useRef(null);
-  const versionSegmentedRef = useRef(null);
   const bpmnPreviewRef = useRef(null);
   const bpmnViewerRef = useRef(null);
   const selectedFindingElementIdRef = useRef(null);
@@ -220,25 +254,6 @@ function App() {
     focusAddFilesAfterResetRef.current = false;
     addFilesHeadingRef.current?.focus();
   }, [step]);
-
-  function handleVersionKeyDown(e) {
-    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
-    if (!keys.includes(e.key)) return;
-    e.preventDefault();
-    const currentIdx = SUPPORTED_PLATFORM_VERSIONS.findIndex(v => v.value === platformVersion);
-    let nextIdx = currentIdx;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-      nextIdx = (currentIdx + 1) % SUPPORTED_PLATFORM_VERSIONS.length;
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-      nextIdx = (currentIdx - 1 + SUPPORTED_PLATFORM_VERSIONS.length) % SUPPORTED_PLATFORM_VERSIONS.length;
-    } else if (e.key === 'Home') {
-      nextIdx = 0;
-    } else if (e.key === 'End') {
-      nextIdx = SUPPORTED_PLATFORM_VERSIONS.length - 1;
-    }
-    setPlatformVersion(SUPPORTED_PLATFORM_VERSIONS[nextIdx].value);
-    versionSegmentedRef.current?.querySelectorAll('button')[nextIdx]?.focus();
-  }
 
   const allDone = fileResults.length > 0 && fileResults.every(r => r.status !== 'uploading');
   const fileFindingEntries = files.map((file, index) => {
@@ -297,11 +312,48 @@ function App() {
     preserveOriginalFilename: false,
   });
 
+  const [expressionMappingsFile, setExpressionMappingsFile] = useState(null);
+  const expressionMappingsInputRef = useRef(null);
+
   const batchFileLimit =
-    MAX_BATCH_FILES - (configOptions.preserveOriginalFilename ? 1 : 0);
+    MAX_BATCH_FILES -
+    (configOptions.preserveOriginalFilename ? 1 : 0) -
+    (expressionMappingsFile ? 1 : 0);
   // Warn a bit before the hard limit so users can trim the batch (or switch to
   // the local converter) before a combined download fails outright.
   const batchFileWarningThreshold = Math.round(batchFileLimit * 0.9);
+
+  // Locates a finding's element in the rendered BPMN diagram: scrolls it
+  // into view, applies bpmn-js's own selection outline, and layers an
+  // extra `finding-selected` marker so the row ↔ element relationship is
+  // visible even once the built-in selection outline fades. No-ops when
+  // the diagram isn't ready or the element can't be found (e.g. a stale
+  // reference), preserving the existing graceful fallback behavior.
+  const selectFindingElement = useCallback((elementId) => {
+    if (!elementId || elementId === '-') return;
+    const viewer = bpmnViewerRef.current;
+    if (!viewer) return;
+
+    try {
+      const elementRegistry = viewer.get('elementRegistry');
+      const element = elementRegistry.get(elementId);
+      if (!element) return;
+
+      const canvas = viewer.get('canvas');
+      if (selectedMarkerElementIdRef.current && selectedMarkerElementIdRef.current !== elementId) {
+        canvas.removeMarker(selectedMarkerElementIdRef.current, 'finding-selected');
+      }
+      canvas.addMarker(elementId, 'finding-selected');
+      selectedMarkerElementIdRef.current = elementId;
+      canvas.scrollToElement(element);
+      viewer.get('selection').select(element);
+      selectedFindingElementIdRef.current = elementId;
+      setSelectedFindingElementId(elementId);
+      setFindingScrollRequest((request) => request + 1);
+    } catch (error) {
+      console.error("Unable to locate finding element in the diagram:", error);
+    }
+  }, []);
 
   useEffect(() => {
     if (
@@ -313,16 +365,27 @@ function App() {
       return;
     }
 
+    const previewContainer = bpmnPreviewRef.current;
+    if (!previewContainer) return;
+
     let isActive = true;
     let viewer;
     let eventBus;
     let handleSelectionChanged;
+    let handleElementClick;
+    let handleFindingElementKeyDown;
+    let handleViewboxChanged;
+    let overlays;
+    let handleElementHover;
+    let handlePointerLeave;
+    let activeFindingOverlayId;
+    let activeFindingOverlayLink;
 
     import("bpmn-js/lib/NavigatedViewer")
       .then(({ default: BpmnJS }) => {
         if (!isActive) return;
 
-        viewer = new BpmnJS({ container: bpmnPreviewRef.current });
+        viewer = new BpmnJS({ container: previewContainer });
         return viewer.importXML(previewModelXml).then(() => {
           if (!isActive) return;
 
@@ -372,6 +435,40 @@ function App() {
 
           bpmnViewerRef.current = viewer;
           eventBus = viewer.get("eventBus");
+          overlays = viewer.get("overlays");
+          const updateFindingOverlayPosition = (link) => {
+            if (!link?.isConnected) return;
+
+            const previewBounds = previewContainer.getBoundingClientRect();
+            link.style.maxWidth = `${Math.max(0, previewBounds.width)}px`;
+            link.style.transform = "";
+            const linkBounds = link.getBoundingClientRect();
+            const maxLeft = Math.max(
+              previewBounds.left,
+              previewBounds.right - linkBounds.width
+            );
+            const maxTop = Math.max(
+              previewBounds.top,
+              previewBounds.bottom - linkBounds.height
+            );
+            const left = Math.min(
+              Math.max(linkBounds.left, previewBounds.left),
+              maxLeft
+            );
+            const top = Math.min(
+              Math.max(linkBounds.top, previewBounds.top),
+              maxTop
+            );
+            const offsetX = left - linkBounds.left;
+            const offsetY = top - linkBounds.top;
+
+            if (offsetX || offsetY) {
+              link.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+            }
+          };
+          handleViewboxChanged = () =>
+            updateFindingOverlayPosition(activeFindingOverlayLink);
+          eventBus.on("canvas.viewbox.changed", 100, handleViewboxChanged);
           handleSelectionChanged = ({ newSelection }) => {
             const selectedElement =
               Array.isArray(newSelection) && newSelection.length === 1
@@ -424,6 +521,115 @@ function App() {
             }
           };
           eventBus.on("selection.changed", handleSelectionChanged);
+
+          const findingsByElementId = new Map();
+          previewTableRows.forEach((row) => {
+            if (!row.elementId || row.elementId === "-") return;
+
+            const findings = findingsByElementId.get(row.elementId) || [];
+            findings.push(row);
+            findingsByElementId.set(row.elementId, findings);
+          });
+          findingsByElementId.forEach((findings, elementId) => {
+            const element = elementRegistry.get(elementId);
+            const graphics = element && elementRegistry.getGraphics(element);
+            if (!graphics) return;
+
+            const resultLabel =
+              findings.length === 1 ? "check result" : "check results";
+            const elementName =
+              element.businessObject?.name ||
+              element.name ||
+              findings[0]?.elementName ||
+              elementId;
+            graphics.setAttribute("tabindex", "0");
+            graphics.setAttribute("role", "button");
+            graphics.setAttribute(
+              "aria-label",
+              `Show ${findings.length} ${resultLabel} for ${elementName}`
+            );
+            graphics.setAttribute("data-finding-element-id", elementId);
+          });
+
+          const navigateToFindings = (elementId, focusFindings = false) => {
+            selectFindingElement(elementId);
+            if (focusFindings) {
+              setFindingFocusRequest((request) => request + 1);
+            }
+            document
+              .getElementById("findings-table")
+              ?.scrollIntoView?.({ block: "start" });
+          };
+          handleElementClick = ({ element }) => {
+            if (findingsByElementId.has(element?.id)) {
+              navigateToFindings(element.id);
+            }
+          };
+          eventBus.on("element.click", handleElementClick);
+
+          handleFindingElementKeyDown = (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            const elementId = event.target
+              ?.closest?.("[data-finding-element-id]")
+              ?.getAttribute("data-finding-element-id");
+            if (!elementId) return;
+
+            event.preventDefault();
+            navigateToFindings(elementId, true);
+          };
+          previewContainer.addEventListener(
+            "keydown",
+            handleFindingElementKeyDown
+          );
+
+          handleElementHover = ({ element }) => {
+            if (activeFindingOverlayId) {
+              overlays.remove(activeFindingOverlayId);
+              activeFindingOverlayId = null;
+              activeFindingOverlayLink = null;
+            }
+
+            const elementId = element?.id;
+            const findings = elementId
+              ? findingsByElementId.get(elementId)
+              : null;
+            if (!findings?.length) return;
+
+            const link = document.createElement("a");
+            const elementName =
+              element.businessObject?.name || element.name || elementId;
+            const resultLabel =
+              findings.length === 1 ? "check result" : "check results";
+            link.href = "#findings-table";
+            link.className = "bpmn-finding-details-link";
+            link.textContent = `View details (${findings.length})`;
+            link.setAttribute(
+              "aria-label",
+              `View ${findings.length} ${resultLabel} for ${elementName}`
+            );
+            link.addEventListener("click", (event) => {
+              event.preventDefault();
+              navigateToFindings(elementId, event.detail === 0);
+            });
+
+            activeFindingOverlayLink = link;
+            activeFindingOverlayId = overlays.add(element, {
+              position: { top: -8, right: 0 },
+              html: link,
+              scale: false,
+            });
+            updateFindingOverlayPosition(link);
+          };
+          eventBus.on("element.hover", handleElementHover);
+
+          // Keep the link visible when moving from the shape onto its overlay.
+          handlePointerLeave = () => {
+            if (!activeFindingOverlayId) return;
+            overlays.remove(activeFindingOverlayId);
+            activeFindingOverlayId = null;
+            activeFindingOverlayLink = null;
+          };
+          previewContainer.addEventListener("pointerleave", handlePointerLeave);
           setBpmnPreviewReady(true);
         });
       })
@@ -439,6 +645,30 @@ function App() {
       if (eventBus && handleSelectionChanged) {
         eventBus.off("selection.changed", handleSelectionChanged);
       }
+      if (eventBus && handleElementClick) {
+        eventBus.off("element.click", handleElementClick);
+      }
+      if (eventBus && handleElementHover) {
+        eventBus.off("element.hover", handleElementHover);
+      }
+      if (eventBus && handleViewboxChanged) {
+        eventBus.off("canvas.viewbox.changed", handleViewboxChanged);
+      }
+      if (handleFindingElementKeyDown) {
+        previewContainer.removeEventListener(
+          "keydown",
+          handleFindingElementKeyDown
+        );
+      }
+      if (handlePointerLeave) {
+        previewContainer.removeEventListener(
+          "pointerleave",
+          handlePointerLeave
+        );
+      }
+      if (activeFindingOverlayId && overlays) {
+        overlays.remove(activeFindingOverlayId);
+      }
       bpmnViewerRef.current = null;
       selectedMarkerElementIdRef.current = null;
       viewer?.destroy();
@@ -450,38 +680,8 @@ function App() {
     previewModelXml,
     previewCheckJson,
     previewTableRows,
+    selectFindingElement,
   ]);
-
-  // Locates a finding's element in the rendered BPMN diagram: scrolls it
-  // into view, applies bpmn-js's own selection outline, and layers an
-  // extra `finding-selected` marker so the row ↔ element relationship is
-  // visible even once the built-in selection outline fades. No-ops when
-  // the diagram isn't ready or the element can't be found (e.g. a stale
-  // reference), preserving the existing graceful fallback behavior.
-  function selectFindingElement(elementId) {
-    if (!elementId || elementId === '-') return;
-    const viewer = bpmnViewerRef.current;
-    if (!viewer) return;
-
-    try {
-      const elementRegistry = viewer.get('elementRegistry');
-      const element = elementRegistry.get(elementId);
-      if (!element) return;
-
-      const canvas = viewer.get('canvas');
-      if (selectedMarkerElementIdRef.current && selectedMarkerElementIdRef.current !== elementId) {
-        canvas.removeMarker(selectedMarkerElementIdRef.current, 'finding-selected');
-      }
-      canvas.addMarker(elementId, 'finding-selected');
-      selectedMarkerElementIdRef.current = elementId;
-      canvas.scrollToElement(element);
-      viewer.get('selection').select(element);
-      selectedFindingElementIdRef.current = elementId;
-      setSelectedFindingElementId(elementId);
-    } catch (error) {
-      console.error("Unable to locate finding element in the diagram:", error);
-    }
-  }
 
   function zoomBpmnPreview(direction) {
     const viewer = bpmnViewerRef.current;
@@ -543,6 +743,10 @@ function App() {
       );
     if (configOptions.preserveOriginalFilename)
       formData.append("preserveOriginalFilename", configOptions.preserveOriginalFilename);
+    // Camunda 7 -> Camunda 8 expression translations, replacing the automatic
+    // transformation of matching expressions on /check, /convert and /convertBatch.
+    if (expressionMappingsFile)
+      formData.append("expressionMappings", expressionMappingsFile);
     return formData;
   }
 
@@ -780,11 +984,21 @@ function App() {
   }
 
   async function responseErrorMessage(response, fallback) {
-    const message = (await response.text()).trim();
+    if (response.status >= 500) return fallback;
+
+    let message;
+    try {
+      message = (await response.text()).trim();
+    } catch {
+      return fallback;
+    }
     if (!message) return fallback;
 
+    const safeMessage = safePlainTextErrorMessage(response.status, message);
+    if (safeMessage) return safeMessage;
+
     const contentType = response.headers.get("Content-Type") || "";
-    if (!contentType.includes("application/json")) return message;
+    if (!contentType.includes("application/json")) return fallback;
 
     try {
       const errorBody = JSON.parse(message);
@@ -800,7 +1014,7 @@ function App() {
       }
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      return message;
+      return fallback;
     }
   }
 
@@ -823,11 +1037,27 @@ function App() {
   async function handleDownloadResponse(filename, response, title) {
     if (!response.ok) {
       let errorMessage = "Download failed. Try again.";
-      try {
-        const errorBody = await response.json();
-        errorMessage = buildErrorMessage(errorBody);
-      } catch {
-        // Response body is not JSON, use default message
+      const contentType = response.headers?.get?.("Content-Type") || "";
+      if (response.status < 500 && typeof response.text !== "function") {
+        try {
+          const errorBody = await response.json();
+          errorMessage = buildErrorMessage(errorBody);
+        } catch {
+          // Keep the generic message when a JSON error body cannot be read.
+        }
+      } else if (response.status < 500) {
+        try {
+          const responseMessage = (await response.text()).trim();
+          const safeMessage =
+            responseMessage && safePlainTextErrorMessage(response.status, responseMessage);
+          if (safeMessage) {
+            errorMessage = safeMessage;
+          } else if (responseMessage && contentType.includes("application/json")) {
+            errorMessage = buildErrorMessage(JSON.parse(responseMessage));
+          }
+        } catch {
+          // Keep the generic message when the error body cannot be read or parsed.
+        }
       }
       setDownloadErrorTitle(title);
       setDownloadError(errorMessage);
@@ -875,6 +1105,19 @@ function App() {
         },
       }),
       "JSON download failed"
+    );
+  }
+  async function downloadExpressions() {
+    const formData = createFormData(validFiles);
+    await handleDownloadResponse("expressions.json",
+      await fetch(baseUrl + "/check", {
+        body: formData,
+        method: "POST",
+        headers: {
+          Accept: "application/vnd.camunda.expressions+json",
+        },
+      }),
+      "Expressions download failed"
     );
   }
   async function downloadZIP() {
@@ -1084,34 +1327,21 @@ function App() {
                 <h2>Configure conversion</h2>
               </div>
               <p>Choose the Camunda 8 version to convert to.</p>
-              <div
-                ref={versionSegmentedRef}
-                className="versionSegmented"
-                role="radiogroup"
-                aria-label="Target Camunda 8 version"
-                onKeyDown={handleVersionKeyDown}
+              <label className="platformVersionLabel" htmlFor="platformVersion">
+                Target Camunda 8 version
+              </label>
+              <select
+                id="platformVersion"
+                className="platformVersionSelect"
+                value={platformVersion}
+                onChange={(event) => setPlatformVersion(event.target.value)}
               >
-                {SUPPORTED_PLATFORM_VERSIONS.map((version) => (
-                  <button
-                    key={version.value}
-                    type="button"
-                    role="radio"
-                    aria-label={getPlatformVersionAriaLabel(version)}
-                    aria-checked={platformVersion === version.value}
-                    tabIndex={platformVersion === version.value ? 0 : -1}
-                    className={
-                      "versionSegment" +
-                      (platformVersion === version.value ? " versionSegment--selected" : "")
-                    }
-                    onClick={() => setPlatformVersion(version.value)}
-                  >
-                    <span className="versionSegmentNumber">{version.label}</span>
-                    {version.hint && (
-                      <span className="versionSegmentHint">{version.hint}</span>
-                    )}
-                  </button>
+                {AVAILABLE_PLATFORM_VERSIONS.map((version) => (
+                  <option key={version.value} value={version.value}>
+                    {getPlatformVersionAriaLabel(version)}
+                  </option>
                 ))}
-              </div>
+              </select>
 
               <fieldset
                 className="flex flex-col gap-2 rounded-md border bg-background p-4"
@@ -1280,6 +1510,45 @@ function App() {
                       <p id="defaultJobTypeHint" className="configOptionHint">
                         Job type applied when "Always use default job type" is selected.
                         Available when "Keep job type blank" is cleared.
+                      </p>
+                    </div>
+                    <div className="form-spacer" />
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="expressionMappings" className="text-sm font-medium">
+                        Expression mappings (JSON)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="expressionMappings"
+                          className="text-sm"
+                          ref={expressionMappingsInputRef}
+                          type="file"
+                          accept=".json,application/json"
+                          aria-describedby="expressionMappingsHint"
+                          onChange={(e) =>
+                            setExpressionMappingsFile(e.target.files?.[0] ?? null)
+                          }
+                        />
+                        {expressionMappingsFile && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setExpressionMappingsFile(null);
+                              if (expressionMappingsInputRef.current)
+                                expressionMappingsInputRef.current.value = "";
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                      <p id="expressionMappingsHint" className="configOptionHint">
+                        Replaces matching Camunda 7 expressions with your own Camunda 8
+                        translations instead of transforming them automatically. Use the
+                        "Download expressions" file from a previous run, fill in the missing
+                        translations, and upload it here.
                       </p>
                     </div>
                   </fieldset>
@@ -1470,6 +1739,21 @@ function App() {
                     AI-assisted migration tooling.
                   </p>
                 </div>
+                <div className="download-row">
+                  <Button
+                    variant="secondary"
+                    size="default"
+                    onClick={downloadExpressions}
+                    disabled={validFiles.length === 0}
+                  >
+                    <Download />
+                    Download expressions
+                  </Button>
+                  <p>
+                    All expressions without duplicates. Translate the missing ones, manually
+                    or with AI, and upload the file as expression mappings.
+                  </p>
+                </div>
               </div>
               <p>
                 Learn more about the findings in the{" "}
@@ -1638,8 +1922,10 @@ function App() {
                       className="bpmn-preview-hint"
                       id="bpmn-preview-instructions"
                     >
-                      Drag the diagram to pan or scroll within it to move. Hold
-                      Ctrl or Command while scrolling to zoom.
+                      Focus an element with findings and press Enter or Space,
+                      or click or tap it to view its results. Drag the diagram
+                      to pan or scroll within it to move. Hold Ctrl or Command
+                      while scrolling to zoom.
                     </p>
                   </div>
                   <div
@@ -1708,6 +1994,8 @@ function App() {
                       : undefined
                   }
                   selectedElementId={selectedFindingElementId}
+                  scrollRequest={findingScrollRequest}
+                  focusRequest={findingFocusRequest}
                   hiddenSeverities={hiddenSeverities}
                   onHiddenSeveritiesChange={setHiddenSeverities}
                 />

@@ -1,0 +1,2 @@
+CREATE DATABASE camunda7;
+CREATE DATABASE camunda8;

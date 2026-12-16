@@ -11,6 +11,8 @@ import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMes
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionUsage;
 import io.camunda.migration.diagram.converter.message.EmptyMessage;
 import io.camunda.migration.diagram.converter.message.Message;
 import java.util.ArrayList;
@@ -82,6 +84,19 @@ public interface DomElementVisitorContext {
    */
   void references(String referencedElementId);
 
+  /**
+   * Registers an expression found on the currently handled element, so it can be exported as part
+   * of the expression list.
+   *
+   * @param transformation the transformation that was applied to the expression
+   * @param camunda8Expression the Camunda 8 expression to export, in its BPMN form
+   */
+  default void addExpression(
+      ExpressionTransformationResult transformation, String camunda8Expression) {}
+
+  /** Marks the current expression as requiring manual translation before it can be re-imported. */
+  default void markExpressionManualTranslation(String expression) {}
+
   class DefaultDomElementVisitorContext implements DomElementVisitorContext {
     private final DomElement element;
     private final DiagramCheckContext context;
@@ -151,6 +166,22 @@ public interface DomElementVisitorContext {
       references(element, referencedElementId);
     }
 
+    @Override
+    public void addExpression(
+        ExpressionTransformationResult transformation, String camunda8Expression) {
+      result.addExpression(
+          new ExpressionUsage(
+              findBpmnElementCheckResult(element).getElementId(),
+              transformation,
+              camunda8Expression));
+    }
+
+    @Override
+    public void markExpressionManualTranslation(String expression) {
+      result.markExpressionManualTranslation(
+          findBpmnElementCheckResult(element).getElementId(), expression);
+    }
+
     private void references(DomElement element, String referencedElementId) {
       ElementCheckResult currentElementCheckResult = findBpmnElementCheckResult(element);
       ElementCheckResult referencedResult = result.getResult(referencedElementId);
@@ -181,6 +212,7 @@ public interface DomElementVisitorContext {
       m.setSeverity(message.getSeverity());
       m.setLink(message.getLink());
       m.setId(message.getId());
+      m.setPlannedTargetVersion(message.getPlannedTargetVersion());
       return m;
     }
 
