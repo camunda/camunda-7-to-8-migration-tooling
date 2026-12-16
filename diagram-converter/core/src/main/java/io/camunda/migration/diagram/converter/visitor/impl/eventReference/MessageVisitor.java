@@ -16,16 +16,13 @@ import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractEventReferenceVisitor;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class MessageVisitor extends AbstractEventReferenceVisitor {
   private static final String XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
-  private static final Map<DomDocument, Set<String>> CORRELATING_RECEIVER_MESSAGE_IDS =
-      new WeakHashMap<>();
+  private static final Object CORRELATING_RECEIVER_MESSAGE_IDS = new Object();
 
   @Override
   public String localName() {
@@ -39,24 +36,26 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
 
   @Override
   protected void postCreationVisitor(DomElementVisitorContext context) {
-    if (isReferencedByCorrelatingReceiver(context.getElement())) {
+    if (isReferencedByCorrelatingReceiver(context)) {
       context.addMessage(MessageFactory.correlationKeyHint());
     }
   }
 
-  private boolean isReferencedByCorrelatingReceiver(DomElement message) {
-    String messageId = message.getAttribute("id");
-    return messageId != null
-        && correlatingReceiverMessageIds(message.getDocument()).contains(messageId);
-  }
-
   /**
-   * Collects the message IDs referenced by correlating receivers once per diagram, so checking N
-   * messages against N receivers stays linear.
+   * The message IDs referenced by correlating receivers are collected once per diagram check, so
+   * checking N messages against N receivers stays linear.
    */
-  private static synchronized Set<String> correlatingReceiverMessageIds(DomDocument document) {
-    return CORRELATING_RECEIVER_MESSAGE_IDS.computeIfAbsent(
-        document, MessageVisitor::collectCorrelatingReceiverMessageIds);
+  private boolean isReferencedByCorrelatingReceiver(DomElementVisitorContext context) {
+    DomElement message = context.getElement();
+    String messageId = message.getAttribute("id");
+    if (messageId == null) {
+      return false;
+    }
+    Set<String> messageIds =
+        context.computeCheckScopedIfAbsent(
+            CORRELATING_RECEIVER_MESSAGE_IDS,
+            () -> collectCorrelatingReceiverMessageIds(message.getDocument()));
+    return messageIds.contains(messageId);
   }
 
   private static Set<String> collectCorrelatingReceiverMessageIds(DomDocument document) {
