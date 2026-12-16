@@ -749,23 +749,32 @@ public class ExpressionTransformer {
 
   private int findMatchingColon(String expression, int from) {
     int nested = 0;
-    int index = from;
-    while (true) {
-      int colon = findTopLevel(expression, index, ':');
-      if (colon < 0) {
-        return -1;
-      }
-      int questionMark = findTopLevel(expression, index, '?');
-      if (questionMark >= 0 && questionMark < colon) {
+    int depth = 0;
+    char quote = 0;
+    for (int i = from; i < expression.length(); i++) {
+      char c = expression.charAt(i);
+      if (quote != 0) {
+        if (c == '\\') {
+          i++;
+        } else if (c == quote) {
+          quote = 0;
+        }
+      } else if (c == '"' || c == '\'' || c == '`') {
+        quote = c;
+      } else if (c == '(' || c == '[' || c == '{') {
+        depth++;
+      } else if (c == ')' || c == ']' || c == '}') {
+        depth--;
+      } else if (depth == 0 && c == '?') {
         nested++;
-        index = questionMark + 1;
-      } else if (nested > 0) {
+      } else if (depth == 0 && c == ':') {
+        if (nested == 0) {
+          return i;
+        }
         nested--;
-        index = colon + 1;
-      } else {
-        return colon;
       }
     }
+    return -1;
   }
 
   private int findTopLevel(String expression, int from, char target) {

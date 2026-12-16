@@ -16,9 +16,25 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicContainer;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 public class ExpressionTransformerTest {
+
+  @Test
+  void shouldConvertDeeplyNestedConditionalOperators() {
+    String source = "1";
+    String expected = "1";
+    for (int i = 31; i >= 0; i--) {
+      source = "condition" + i + " ? " + source + " : 2";
+      expected = "if condition" + i + " then " + expected + " else 2";
+    }
+
+    assertThat(ExpressionTransformer.transformToFeel("Test", "${" + source + "}").result())
+        .isEqualTo("=" + expected);
+    assertThat(ExpressionTransformer.transformToFeelDmn("Test", "${" + source + "}").result())
+        .isEqualTo(expected);
+  }
 
   private static ExpressionTestBuilder expressionToFeel(String expression) {
     return new ExpressionTestBuilder(expression, TransformationType.feel);
