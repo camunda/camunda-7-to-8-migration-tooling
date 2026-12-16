@@ -1030,6 +1030,85 @@ categories:
           </bpmn:scriptTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+      - name: Keep script connector template over Camunda 7 modeler template
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Inline Groovy" scriptFormat="groovy" camunda:modelerTemplate="com.example:groovy" camunda:modelerTemplateVersion="3">
+            <bpmn:script>x = 1</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Inline Groovy" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="={}" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="groovy" target="script.language"/>
+                <zeebe:input source="x = 1" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Attribute 'modelerTemplate' with value 'com.example:groovy' was not transferred, because the script task now uses the community script connector element template.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'modelerTemplateVersion' with value '3' was not transferred, because the script task now uses the community script connector element template.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+      - name: Report conflicting script connector template headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Inline Groovy" scriptFormat="groovy">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="elementTemplateId" value="com.example:groovy"/>
+                <zeebe:header key="elementTemplateVersion" value="3"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+            <bpmn:script>x = 1</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Inline Groovy" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="com.example:groovy"/>
+                <zeebe:header key="elementTemplateVersion" value="3"/>
+              </zeebe:taskHeaders>
+              <zeebe:ioMapping>
+                <zeebe:input source="={}" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="groovy" target="script.language"/>
+                <zeebe:input source="x = 1" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'elementTemplateId' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'elementTemplateVersion' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+      - name: Transfer Camunda 7 modeler template on legacy script worker task
+        properties:
+          scriptJobType: legacy-script
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Legacy worker" scriptFormat="groovy" camunda:modelerTemplate="com.example:groovy" camunda:modelerTemplateVersion="3">
+            <bpmn:script>x = 1</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Legacy worker" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="com.example:groovy" zeebe:modelerTemplateVersion="3">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="script" value="x = 1"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="legacy-script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="INFO">Element template has been transferred to Zeebe namespace.</conversion:message>
+          <conversion:message severity="INFO">Element template version has been transferred to Zeebe namespace.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'legacy-script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Script was set to header 'script'. Please review.</conversion:message>
       - name: Convert JUEL with result variable
         givenBpmn: |
           <bpmn:scriptTask id="script1" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">

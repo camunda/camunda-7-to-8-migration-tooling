@@ -26,6 +26,8 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   private static final String SCRIPT_CONNECTOR_TYPE =
       SCRIPT_CONNECTOR_ID + ":" + SCRIPT_CONNECTOR_VERSION;
   private static final String LEGACY_SCRIPT_JOB_TYPE = "script";
+  private static final String TEMPLATE_ID_HEADER = "elementTemplateId";
+  private static final String TEMPLATE_VERSION_HEADER = "elementTemplateVersion";
 
   public static boolean canBeInternalScript(DomElementVisitorContext context) {
     DomElement element = context.getElement();
@@ -101,6 +103,14 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
         && !scriptFormat.trim().equalsIgnoreCase("feel");
   }
 
+  /**
+   * Returns whether the current element is a script task converted to the connector, whose element
+   * template replaces any Camunda 7 modeler template on the task.
+   */
+  public static boolean usesScriptConnectorTemplate(DomElementVisitorContext context) {
+    return "scriptTask".equals(context.getElement().getLocalName()) && usesScriptConnector(context);
+  }
+
   /** FEEL scripts that cannot run in-engine fall back to the legacy script worker. */
   private static String legacyScriptJobType(DomElementVisitorContext context) {
     String jobType = context.getProperties().getScriptJobType();
@@ -122,8 +132,8 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
           convertible.getZeebeTaskDefinition().setType(SCRIPT_CONNECTOR_TYPE);
           convertible.setZeebeModelerTemplate(SCRIPT_CONNECTOR_ID);
           convertible.setZeebeModelerTemplateVersion(SCRIPT_CONNECTOR_VERSION);
-          convertible.addZeebeTaskHeader("elementTemplateId", SCRIPT_CONNECTOR_ID);
-          convertible.addZeebeTaskHeader("elementTemplateVersion", SCRIPT_CONNECTOR_VERSION);
+          convertible.addZeebeTaskHeader(TEMPLATE_ID_HEADER, SCRIPT_CONNECTOR_ID);
+          convertible.addZeebeTaskHeader(TEMPLATE_VERSION_HEADER, SCRIPT_CONNECTOR_VERSION);
           convertible.addZeebeIoMapping(INPUT, "={}", "context");
           if (resource == null) {
             convertible.addZeebeIoMapping(INPUT, "embedded", "script.type");
@@ -134,12 +144,23 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
                 INPUT, connectorResource == null ? resource : connectorResource, "script.resource");
           }
         });
+    reportTemplateHeaderConflict(context, TEMPLATE_ID_HEADER, SCRIPT_CONNECTOR_ID);
+    reportTemplateHeaderConflict(context, TEMPLATE_VERSION_HEADER, SCRIPT_CONNECTOR_VERSION);
     context.addMessage(MessageFactory.scriptConnector());
     if (resource != null) {
       context.addMessage(
           connectorResource == null
               ? MessageFactory.scriptConnectorResourceManual(resource)
               : MessageFactory.scriptConnectorResource(resource, connectorResource));
+    }
+  }
+
+  /** Existing task headers are kept on merge, so a conflicting template header is reported. */
+  private static void reportTemplateHeaderConflict(
+      DomElementVisitorContext context, String header, String value) {
+    if (ExistingZeebeTaskHeaders.hasConflictingHeader(context.getElement(), header, value)) {
+      context.addMessage(
+          MessageFactory.taskHeaderConflict(context.getElement().getLocalName(), header));
     }
   }
 

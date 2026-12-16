@@ -825,6 +825,15 @@ public class MessageFactory {
     return INSTANCE.staticMessage("all-in-signal-event");
   }
 
+  public static Message scriptConnectorModelerTemplate(String attributeName, String value) {
+    return INSTANCE.composeMessage(
+        "script-connector-modeler-template",
+        ContextBuilder.builder()
+            .entry("attributeName", attributeName)
+            .entry("value", value)
+            .build());
+  }
+
   public static Message modelerTemplate() {
     return INSTANCE.staticMessage("modeler-template");
   }
