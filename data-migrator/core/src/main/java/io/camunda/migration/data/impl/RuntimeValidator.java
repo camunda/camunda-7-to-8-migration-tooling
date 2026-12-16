@@ -356,15 +356,17 @@ public class RuntimeValidator {
             }
           }
 
-          String firstDestinationScopeActivation = C7Utils.findFirstActivatableActivityInstanceId(
+          // Reject regardless of activation order: C7 does not guarantee the order of sibling activity instances.
+          String outsideActivation = C7Utils.findActivatableActivityInstanceIdOutside(
+              child,
               activityInstanceMap,
               flowNode -> !isNotActivatedInC8(flowNode)
                   && isStrictDescendantOf(c8BpmnModelInstance.getModelElementById(flowNode.activityId()), c8Element));
-          if (firstDestinationScopeActivation != null && !firstDestinationScopeActivation.equals(activationId)) {
+          if (outsideActivation != null) {
             throw new IllegalStateException(String.format(
                 SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR,
                 child.getActivityId(),
-                activityInstanceMap.get(firstDestinationScopeActivation).activityId(),
+                activityInstanceMap.get(outsideActivation).activityId(),
                 processInstanceId));
           }
         }

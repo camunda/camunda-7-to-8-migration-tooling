@@ -58,18 +58,41 @@ class C7UtilsTest {
   }
 
   @Test
-  void shouldFindFirstActivatableAcrossAllScopesInActivationOrder() {
+  void shouldFindActivatableOutsideDescendantRegardlessOfActivationOrder() {
     // given
+    ActivityInstance subprocess = activityInstance("subprocess",
+        new ActivityInstance[] {activityInstance("inside", new ActivityInstance[0])});
+    Map<String, FlowNode> outsideFirst = new LinkedHashMap<>();
+    outsideFirst.put("outside", new FlowNode("destinationOutside", null));
+    outsideFirst.put("inside", new FlowNode("destinationInside", null));
+    Map<String, FlowNode> insideFirst = new LinkedHashMap<>();
+    insideFirst.put("inside", new FlowNode("destinationInside", null));
+    insideFirst.put("outside", new FlowNode("destinationOutside", null));
+
+    // when / then
+    assertThat(C7Utils.findActivatableActivityInstanceIdOutside(
+        subprocess, outsideFirst, flowNode -> flowNode.activityId().startsWith("destination")))
+        .isEqualTo("outside");
+    assertThat(C7Utils.findActivatableActivityInstanceIdOutside(
+        subprocess, insideFirst, flowNode -> flowNode.activityId().startsWith("destination")))
+        .isEqualTo("outside");
+  }
+
+  @Test
+  void shouldIgnoreOutsideInstancesThatAreNotActivatable() {
+    // given
+    ActivityInstance subprocess = activityInstance("subprocess",
+        new ActivityInstance[] {activityInstance("inside", new ActivityInstance[0])});
     Map<String, FlowNode> activationOrder = new LinkedHashMap<>();
-    activationOrder.put("outside", new FlowNode("destinationOutside", null));
     activationOrder.put("inside", new FlowNode("destinationInside", null));
+    activationOrder.put("outside", new FlowNode("elsewhere", null));
 
     // when
-    String activationId = C7Utils.findFirstActivatableActivityInstanceId(
-        activationOrder, flowNode -> flowNode.activityId().startsWith("destination"));
+    String activationId = C7Utils.findActivatableActivityInstanceIdOutside(
+        subprocess, activationOrder, flowNode -> flowNode.activityId().startsWith("destination"));
 
     // then
-    assertThat(activationId).isEqualTo("outside");
+    assertThat(activationId).isNull();
   }
 
   protected ActivityInstance activityInstance(String id, ActivityInstance[] children) {

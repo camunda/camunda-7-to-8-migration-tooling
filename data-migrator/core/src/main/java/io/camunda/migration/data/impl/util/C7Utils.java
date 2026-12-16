@@ -81,10 +81,19 @@ public class C7Utils {
         .orElse(null);
   }
 
-  public static String findFirstActivatableActivityInstanceId(
+  /**
+   * Finds an activatable activity or transition instance that is not a descendant of the given activity instance,
+   * independent of the order in which the activity instance tree lists sibling instances.
+   */
+  public static String findActivatableActivityInstanceIdOutside(
+      ActivityInstance activityInstance,
       Map<String, FlowNode> activityInstanceMap,
       Predicate<FlowNode> isActivatable) {
+    Set<String> descendantIds = new HashSet<>();
+    collectDescendantActivityInstanceIds(activityInstance, descendantIds);
+
     return activityInstanceMap.entrySet().stream()
+        .filter(entry -> !descendantIds.contains(entry.getKey()))
         .filter(entry -> isActivatable.test(entry.getValue()))
         .map(Map.Entry::getKey)
         .findFirst()
