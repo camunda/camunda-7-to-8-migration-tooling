@@ -191,13 +191,11 @@ public class ExpressionTransformer {
       transform = doTransform(juelExpression, dmnMode);
     } catch (UnconvertibleExpressionException exception) {
       LOG.debug("Unable to convert JUEL expression to FEEL: {}", exception.getMessage());
-      return new ExpressionTransformationResult(
+      return ExpressionTransformationResult.unsupportedSyntax(
           context,
           juelExpression,
-          juelExpression,
           hasMethodInvocation(juelExpression, false),
-          hasExecutionOnly(juelExpression, false),
-          true);
+          hasExecutionOnly(juelExpression, false));
     }
     boolean hasMethodInvocation = transform != null && hasMethodInvocation(transform, true);
     boolean hasExecutionOnly = transform != null && hasExecutionOnly(transform, true);

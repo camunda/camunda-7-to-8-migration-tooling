@@ -54,8 +54,8 @@ class ExpressionTransformationResultMessageFactoryTest {
   @Test
   void shouldReturnNotConvertibleMessageWhenExpressionHasUnsupportedSyntax() {
     ExpressionTransformationResult result =
-        new ExpressionTransformationResult(
-            "Job priority", "${order['']}", "${order['']}", false, false, true);
+        ExpressionTransformationResult.unsupportedSyntax(
+            "Job priority", "${order['']}", false, false);
 
     Message message =
         ExpressionTransformationResultMessageFactory.getMessage(result, "https://example.test");
@@ -63,6 +63,17 @@ class ExpressionTransformationResultMessageFactoryTest {
     assertThat(message.getId()).isEqualTo("expression-not-convertible");
     assertThat(message.getSeverity()).isEqualTo(Severity.TASK);
     assertThat(result.requiresManualReview()).isTrue();
+  }
+
+  @Test
+  void shouldKeepSixArgumentConstructorAsMappedResult() {
+    ExpressionTransformationResult result =
+        new ExpressionTransformationResult(
+            "Job priority", "${jobPriority}", "=priority", false, false, true);
+
+    assertThat(result.mapped()).isTrue();
+    assertThat(result.hasUnsupportedSyntax()).isFalse();
+    assertThat(result.requiresManualReview()).isFalse();
   }
 
   @Test

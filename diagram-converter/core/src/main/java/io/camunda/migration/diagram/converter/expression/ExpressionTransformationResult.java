@@ -38,14 +38,23 @@ public record ExpressionTransformationResult(
       String result,
       Boolean hasMethodInvocation,
       Boolean hasExecutionOnly,
-      Boolean hasUnsupportedSyntax) {
-    this(
+      boolean mapped) {
+    this(context, juelExpression, result, hasMethodInvocation, hasExecutionOnly, false, mapped);
+  }
+
+  /** A result for an expression that could not be safely transformed and is kept unchanged. */
+  public static ExpressionTransformationResult unsupportedSyntax(
+      String context,
+      String juelExpression,
+      Boolean hasMethodInvocation,
+      Boolean hasExecutionOnly) {
+    return new ExpressionTransformationResult(
         context,
         juelExpression,
-        result,
+        juelExpression,
         hasMethodInvocation,
         hasExecutionOnly,
-        hasUnsupportedSyntax,
+        true,
         false);
   }
 
