@@ -46,6 +46,10 @@
 
   <build>
     <testResources>
+      <!-- the Camunda 8-only expectations of this module -->
+      <testResource>
+        <directory>src/test/resources</directory>
+      </testResource>
       <!-- the fixtures and Camunda 7 results pinned by the Camunda 7 oracle tests in core -->
       <testResource>
         <targetPath>required-decision-outputs</targetPath>
