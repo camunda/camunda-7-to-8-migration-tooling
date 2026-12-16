@@ -33,6 +33,7 @@ public class RuntimeMigratorLogs {
   public static final String MIGRATOR_JOBS_FOUND = "Migrator jobs found: {}";
   public static final String COLLECTING_ACTIVE_DESCENDANT_ACTIVITIES = "Collecting active descendant activity instances for activityId [{}]";
   public static final String FOUND_ACTIVE_ACTIVITIES_TO_ACTIVATE = "Found {} active activity instances to activate";
+  public static final String NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY = "Not activating joining parallel gateway [{}] for C8 process instance with key [{}] (C7 ID [{}]). Once all remaining incoming branches have reached the gateway, the process instance waits there and must be resolved manually, e.g., via process instance modification in Operate.";
   public static final String EXTERNALLY_STARTED_PROCESS_INSTANCE = "Process instance with key [{}] was externally started, skipping migrator job activation.";
 
   public static void startingNewC8ProcessInstance(String c7ProcessInstanceId) {
@@ -89,5 +90,9 @@ public class RuntimeMigratorLogs {
 
   public static void externallyStartedProcessInstance(long processInstanceKey) {
     LOGGER.info(EXTERNALLY_STARTED_PROCESS_INSTANCE, processInstanceKey);
+  }
+
+  public static void notActivatingJoiningParallelGateway(String activityId, long processInstanceKey, String c7ProcessInstanceId) {
+    LOGGER.warn(NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY, activityId, processInstanceKey, c7ProcessInstanceId);
   }
 }
