@@ -1811,7 +1811,7 @@ jobs:
 
             await core.summary
               .addHeading("CI summary gate")
-              .addRaw("Applicable single-vendor database matrix jobs gate merges. Opt-in cross-vendor and database/Camunda-version compatibility jobs, plus previous-version checks, stay asynchronous.\n\n")
+              .addRaw("Applicable single-vendor database matrix jobs gate merges. Opt-in cross-vendor and database/Camunda-version compatibility suites, plus previous-Camunda-version compatibility suites, stay asynchronous; compile-previous-version remains blocking when applicable.\n\n")
               .addTable([
                 [{ data: "Check", header: true }, { data: "Expected", header: true }, { data: "Result", header: true }],
                 ...rows.map((row) => [row.check, row.expected, row.result]),
