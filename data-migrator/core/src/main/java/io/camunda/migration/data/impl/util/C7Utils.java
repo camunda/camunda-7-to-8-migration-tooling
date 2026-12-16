@@ -9,8 +9,8 @@ package io.camunda.migration.data.impl.util;
 
 import io.camunda.migration.data.impl.model.FlowNode;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -40,7 +40,7 @@ public class C7Utils {
    * Collects only active activity and transition instances directly in the given process or subprocess scope.
    */
   public static Map<String, FlowNode> getActiveActivityIdsInScope(ActivityInstance activityInstance) {
-    Map<String, FlowNode> activeActivities = new HashMap<>();
+    Map<String, FlowNode> activeActivities = new LinkedHashMap<>();
     Arrays.asList(activityInstance.getChildActivityInstances()).forEach(actInst -> {
       if (!SUB_PROCESS_ACTIVITY_TYPE.equals(actInst.getActivityType())) {
         boolean joiningParallelGateway = PARALLEL_GATEWAY_ACTIVITY_TYPE.equals(actInst.getActivityType());
@@ -75,6 +75,16 @@ public class C7Utils {
 
     return activityInstanceMap.entrySet().stream()
         .filter(entry -> descendantIds.contains(entry.getKey()))
+        .filter(entry -> isActivatable.test(entry.getValue()))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  public static String findFirstActivatableActivityInstanceId(
+      Map<String, FlowNode> activityInstanceMap,
+      Predicate<FlowNode> isActivatable) {
+    return activityInstanceMap.entrySet().stream()
         .filter(entry -> isActivatable.test(entry.getValue()))
         .map(Map.Entry::getKey)
         .findFirst()

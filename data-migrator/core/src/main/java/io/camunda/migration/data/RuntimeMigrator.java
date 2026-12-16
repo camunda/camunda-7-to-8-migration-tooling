@@ -32,6 +32,7 @@ import io.camunda.migration.data.impl.util.ExceptionUtils;
 import io.camunda.migration.data.impl.util.PrintUtils;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -203,7 +204,8 @@ public class RuntimeMigrator {
           var activityInstanceTree = c7Client.getActivityInstance(c7Id);
 
           RuntimeMigratorLogs.collectingActiveDescendantActivities(activityInstanceTree.getActivityId());
-          Map<String, FlowNode> activityInstanceMap = C7Utils.getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
+          Map<String, FlowNode> activityInstanceMap = C7Utils.getActiveActivityIdsById(
+              activityInstanceTree, new LinkedHashMap<>());
           RuntimeMigratorLogs.foundActiveActivitiesToActivate(activityInstanceMap.size());
           Map<String, Map<String, Map<String, Object>>> scopedVariablesByActivityInstanceId =
               getSubprocessScopeVariablesByActivityInstanceId(activityInstanceTree, activityInstanceMap);

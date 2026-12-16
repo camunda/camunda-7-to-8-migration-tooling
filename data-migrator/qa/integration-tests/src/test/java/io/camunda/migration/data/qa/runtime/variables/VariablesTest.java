@@ -10,6 +10,7 @@ package io.camunda.migration.data.qa.runtime.variables;
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VARIABLE_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.BYTE_ARRAY_UNSUPPORTED_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.FILE_TYPE_UNSUPPORTED_ERROR;
@@ -534,6 +535,59 @@ public class VariablesTest extends AbstractMigratorTest {
     logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(),
         formatMessage(SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
             "sub_1", "userTask_1", processInstance.getId())));
+    runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  @Test
+  public void shouldSkipSubprocessVariableWhenC8ScopeIsEnteredByAnOutsideActivationFirst() {
+    // given
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .userTask("outside")
+        .endEvent("outsideEnd")
+        .moveToNode("fork")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("subStart")
+        .userTask("inside")
+        .endEvent("subEnd")
+        .subProcessDone()
+        .endEvent("end")
+        .done();
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("subStart")
+        .parallelGateway("subFork")
+        .userTask("outside")
+        .zeebeUserTask()
+        .endEvent("outsideEnd")
+        .moveToNode("subFork")
+        .userTask("inside")
+        .zeebeUserTask()
+        .endEvent("insideEnd")
+        .subProcessDone()
+        .endEvent("end")
+        .done();
+    deployer.deployModelInstance(SUB_PROCESS, c7Model, c8Model);
+    var processInstance = runtimeService.startProcessInstanceByKey(SUB_PROCESS);
+    assertThat(taskService.createTaskQuery().list())
+        .extracting(Task::getTaskDefinitionKey)
+        .containsExactlyInAnyOrder("outside", "inside");
+    Task insideTask = taskService.createTaskQuery().taskDefinitionKey("inside").singleResult();
+    assertThat(insideTask).isNotNull();
+    runtimeService.setVariableLocal(insideTask.getExecutionId(), "subprocessVariable", "subprocess value");
+
+    // when
+    runtimeMigration.getMigrator().start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(),
+        formatMessage(SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR,
+            "sub_1", "outside", processInstance.getId())));
     runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
   }
 

@@ -28,6 +28,7 @@ import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_EXE
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_NONE_START_EVENT_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.CALL_ACTIVITY_LEGACY_ID_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 
 import io.camunda.migration.data.impl.logging.RuntimeValidatorLogs;
@@ -61,8 +62,8 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -292,7 +293,8 @@ public class RuntimeValidator {
       }
 
       RuntimeValidatorLogs.collectingActiveDescendantActivitiesValidation(processInstanceId);
-      Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
+      Map<String, FlowNode> activityInstanceMap =
+          getActiveActivityIdsById(activityInstanceTree, new LinkedHashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
       Set<String> activatedFlowNodeIds = activityInstanceMap.values()
           .stream()
@@ -352,6 +354,18 @@ public class RuntimeValidator {
                   flowNode.activityId(),
                   processInstanceId));
             }
+          }
+
+          String firstDestinationScopeActivation = C7Utils.findFirstActivatableActivityInstanceId(
+              activityInstanceMap,
+              flowNode -> !isNotActivatedInC8(flowNode)
+                  && isStrictDescendantOf(c8BpmnModelInstance.getModelElementById(flowNode.activityId()), c8Element));
+          if (firstDestinationScopeActivation != null && !firstDestinationScopeActivation.equals(activationId)) {
+            throw new IllegalStateException(String.format(
+                SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR,
+                child.getActivityId(),
+                activityInstanceMap.get(firstDestinationScopeActivation).activityId(),
+                processInstanceId));
           }
         }
       }

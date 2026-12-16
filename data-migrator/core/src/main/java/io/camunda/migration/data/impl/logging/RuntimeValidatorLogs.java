@@ -33,6 +33,8 @@ public class RuntimeValidatorLogs {
       "Embedded subprocess [%s] with local variables does not exist in the equivalent deployed C8 model for process instance [%s].";
   public static final String SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR =
       "Embedded subprocess [%s] with local variables is not an ancestor scope of active flow node [%s] in the equivalent deployed C8 model for process instance [%s].";
+  public static final String SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR =
+      "Embedded subprocess [%s] with local variables is entered by active flow node [%s] outside its corresponding C7 scope in process instance [%s].";
   public static final String NO_C8_DEPLOYMENT_ERROR = "No C8 deployment found for process ID [%s] required for instance with C7 ID [%s].";
   public static final String NO_C8_TENANT_DEPLOYMENT_ERROR = "No C8 deployment found for process ID [%s] and tenant [%s] required for instance with C7 ID [%s].";
   public static final String FAILED_TO_PARSE_BPMN_MODEL = "Failed to parse BPMN model from XML";

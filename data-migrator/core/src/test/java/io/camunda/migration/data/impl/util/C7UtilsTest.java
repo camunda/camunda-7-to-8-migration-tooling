@@ -57,6 +57,21 @@ class C7UtilsTest {
     assertThat(activationId).isEqualTo("second");
   }
 
+  @Test
+  void shouldFindFirstActivatableAcrossAllScopesInActivationOrder() {
+    // given
+    Map<String, FlowNode> activationOrder = new LinkedHashMap<>();
+    activationOrder.put("outside", new FlowNode("destinationOutside", null));
+    activationOrder.put("inside", new FlowNode("destinationInside", null));
+
+    // when
+    String activationId = C7Utils.findFirstActivatableActivityInstanceId(
+        activationOrder, flowNode -> flowNode.activityId().startsWith("destination"));
+
+    // then
+    assertThat(activationId).isEqualTo("outside");
+  }
+
   protected ActivityInstance activityInstance(String id, ActivityInstance[] children) {
     return (ActivityInstance) Proxy.newProxyInstance(
         ActivityInstance.class.getClassLoader(),
