@@ -108,23 +108,14 @@ is reported as unsupported for an 8.9 target but is converted for an 8.10 target
 
 By default, non-FEEL script tasks are converted to the community
 [Script Connector](https://github.com/camunda-community-hub/script-connector)
-(`io.camunda.community:script-connector:1`). Install the connector in the target
-runtime and map the process variables the script needs into its `context` input.
-The converter adds an empty `context` only when no existing Zeebe or Camunda input
-mapping already targets `context` or one of its fields (such as `context.order`). Existing
-inputs for `script.type`, `script.language`, `script.resource` or `script.embedded` are reused
-when they match the converted value (`script.type` only as the static value the template's
-dropdown expects, such as `embedded`); otherwise they are kept and reported as a task. An existing
-input for the whole `script` object is kept as well: the converter then adds no `script.*` inputs
-and reports each one it skipped as a task. The connector element template replaces any
-Camunda 7 `modelerTemplate`/`modelerTemplateVersion` on the task. The connector detects a resource's language from
-its file suffix (`.js`, `.groovy`, `.gvy`, `.gy`, `.gsh`, `.kt`, `.mustache`), so
-a resource whose suffix is missing, unsupported (also when `scriptFormat` is absent) or does not match
-`scriptFormat` is reported as a task. External script resources without a scheme or with `classpath://` are rewritten to
-the connector's `classpath:` form, so the script must be on the connector runtime's
-classpath. `deployment://` resources, expressions and other schemes cannot be loaded
-by the connector and are reported as tasks for manual migration. FEEL scripts remain in-engine for
-Camunda 8.2 and later; older targets keep the legacy script job type.
+(`io.camunda.community:script-connector:1`), configured like its element template.
+Install the connector in the target runtime and map the process variables the script
+needs into its `context` input, which the converter initializes to an empty map.
+External script resources without a scheme or with `classpath://` are rewritten to the
+connector's `classpath:` form; the connector derives their language from the file suffix.
+`deployment://` resources, expressions and other schemes are reported for manual migration.
+FEEL scripts remain in-engine for Camunda 8.2 and later; older targets, and a custom
+`zeebe-job-type.script`, keep the legacy script worker conversion.
 
 See it in action in the **[Camunda 7 to 8 Migration Example](https://github.com/camunda-community-hub/camunda-7-to-8-migration-example)**.
 

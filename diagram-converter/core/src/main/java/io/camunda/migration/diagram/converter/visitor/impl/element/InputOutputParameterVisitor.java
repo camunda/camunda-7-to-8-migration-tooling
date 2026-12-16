@@ -140,13 +140,7 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
     return !escaped;
   }
 
-  /** Escapes a plain string as a FEEL expression ({@code =}-prefixed) evaluating to it. */
-  public static String toFeelStringExpression(String value) {
-    return "=" + toFeelStringLiteral(value);
-  }
-
-  /** Escapes a plain string as a FEEL string literal. */
-  public static String toFeelStringLiteral(String value) {
+  private String toFeelStringLiteral(String value) {
     String escaped =
         value
             .replace("\\", "\\\\")

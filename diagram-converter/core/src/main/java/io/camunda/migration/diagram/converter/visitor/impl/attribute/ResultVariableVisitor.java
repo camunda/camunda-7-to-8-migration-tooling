@@ -57,18 +57,20 @@ public abstract class ResultVariableVisitor extends AbstractSupportedAttributeVi
 
     @Override
     protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
-      String header =
-          ScriptTaskVisitor.usesScriptConnector(context)
-              ? ScriptTaskVisitor.SCRIPT_CONNECTOR_RESULT_VARIABLE_HEADER
-              : context.getProperties().getResultVariableHeader();
-      if (ExistingZeebeTaskHeaders.hasConflictingHeader(context.getElement(), header, attribute)) {
-        return MessageFactory.taskHeaderConflict(context.getElement().getLocalName(), header);
+      if (ExistingZeebeTaskHeaders.hasConflictingHeader(
+          context.getElement(), context.getProperties().getResultVariableHeader(), attribute)) {
+        return MessageFactory.taskHeaderConflict(
+            context.getElement().getLocalName(), context.getProperties().getResultVariableHeader());
       }
       context.addConversion(
           AbstractDataMapperConvertible.class,
-          convertible -> convertible.addZeebeTaskHeader(header, attribute));
+          convertible ->
+              convertible.addZeebeTaskHeader(
+                  context.getProperties().getResultVariableHeader(), attribute));
       return MessageFactory.resultVariableRest(
-          attributeLocalName(), context.getElement().getLocalName(), header);
+          attributeLocalName(),
+          context.getElement().getLocalName(),
+          context.getProperties().getResultVariableHeader());
     }
 
     @Override

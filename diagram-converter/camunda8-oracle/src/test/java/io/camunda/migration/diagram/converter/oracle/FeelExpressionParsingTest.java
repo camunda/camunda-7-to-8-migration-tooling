@@ -18,10 +18,8 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -320,34 +318,17 @@ class FeelExpressionParsingTest {
   private static void applyProperties(
       DefaultConverterProperties target, Map<String, String> properties) {
     properties.forEach((key, value) -> {
-      String setterName = "set" + Character.toUpperCase(key.charAt(0)) + key.substring(1);
-      Method setter =
-          Arrays.stream(DefaultConverterProperties.class.getMethods())
-              .filter(method -> method.getName().equals(setterName))
-              .filter(method -> method.getParameterCount() == 1)
-              .findFirst()
-              .orElseThrow(
-                  () -> new IllegalArgumentException("Unknown conversion test property: " + key));
-      try {
-        setter.invoke(target, convertProperty(key, value, setter.getParameterTypes()[0]));
-      } catch (ReflectiveOperationException e) {
-        throw new IllegalStateException("Failed to set conversion test property: " + key, e);
+      switch (key) {
+        case "addDataMigrationExecutionListener" ->
+            target.setAddDataMigrationExecutionListener(Boolean.valueOf(value));
+        case "alwaysUseDefaultJobType" -> target.setAlwaysUseDefaultJobType(Boolean.valueOf(value));
+        case "defaultJobType" -> target.setDefaultJobType(value);
+        case "keepJobTypeBlank" -> target.setKeepJobTypeBlank(Boolean.valueOf(value));
+        case "platformVersion" -> target.setPlatformVersion(value);
+        case "scriptJobType" -> target.setScriptJobType(value);
+        default -> throw new IllegalArgumentException("Unknown conversion test property: " + key);
       }
     });
-  }
-
-  private static Object convertProperty(String key, String value, Class<?> type) {
-    if (type == String.class) {
-      return value;
-    }
-    if (type == Boolean.class || type == boolean.class) {
-      return Boolean.valueOf(value);
-    }
-    if (type == Integer.class || type == int.class) {
-      return Integer.valueOf(value);
-    }
-    throw new IllegalArgumentException(
-        "Unsupported type " + type.getName() + " for conversion test property: " + key);
   }
 
   private static List<BpmnConversionCase> loadBpmnConversionCases() throws IOException {
