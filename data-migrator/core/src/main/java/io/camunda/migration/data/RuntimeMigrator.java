@@ -37,7 +37,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.camunda.bpm.engine.runtime.ActivityInstance;
-import org.camunda.bpm.engine.runtime.TransitionInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -254,7 +253,8 @@ public class RuntimeMigrator {
       Map<String, Map<String, Map<String, Object>>> variablesByActivityInstanceId) {
     for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
       if (C7Utils.SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
-        String activationId = findFirstActivatableActivityInstanceId(child, activityInstanceMap);
+        String activationId = C7Utils.findFirstActivatableActivityInstanceId(
+            child, activityInstanceMap, flowNode -> !runtimeValidator.isNotActivatedInC8(flowNode));
         if (activationId != null) {
           Map<String, Object> variables = variableService.getLocalVariables(child.getId(), null);
           if (!variables.isEmpty()) {
@@ -265,31 +265,6 @@ public class RuntimeMigrator {
       }
       collectSubprocessScopeVariables(child, activityInstanceMap, variablesByActivityInstanceId);
     }
-  }
-
-  protected String findFirstActivatableActivityInstanceId(
-      ActivityInstance activityInstance, Map<String, FlowNode> activityInstanceMap) {
-    for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
-      String activationId = findFirstActivatableActivityInstanceId(child, activityInstanceMap);
-      if (activationId != null) {
-        return activationId;
-      }
-    }
-
-    if (!C7Utils.SUB_PROCESS_ACTIVITY_TYPE.equals(activityInstance.getActivityType())) {
-      FlowNode flowNode = activityInstanceMap.get(activityInstance.getId());
-      if (flowNode != null && !runtimeValidator.isNotActivatedInC8(flowNode)) {
-        return activityInstance.getId();
-      }
-    }
-
-    for (TransitionInstance transition : activityInstance.getChildTransitionInstances()) {
-      FlowNode flowNode = activityInstanceMap.get(transition.getId());
-      if (flowNode != null && !runtimeValidator.isNotActivatedInC8(flowNode)) {
-        return transition.getId();
-      }
-    }
-    return null;
   }
 
   public void setMode(MigratorMode mode) {

@@ -37,6 +37,7 @@ import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.impl.clients.C7Client;
 import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.migration.data.impl.model.FlowNode;
+import io.camunda.migration.data.impl.util.C7Utils;
 import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.zeebe.model.bpmn.impl.instance.ProcessImpl;
 import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersImpl;
@@ -300,7 +301,7 @@ public class RuntimeValidator {
       if (c8BpmnModelInstance != null) {
         var bpmnModelInstance = c8BpmnModelInstance;
         collect(errors, () -> validateSubprocessScopeVariables(
-            activityInstanceTree, processInstanceId, bpmnModelInstance));
+            activityInstanceTree, processInstanceId, bpmnModelInstance, activityInstanceMap));
         collect(errors, () -> validateActiveJoiningParallelGatewaysInSubprocesses(
             activityInstanceTree, processInstanceId, bpmnModelInstance, activatedFlowNodeIds));
         collect(errors, () -> validateActiveJoiningParallelGateways(activityInstanceTree, PROCESS_SCOPE,
@@ -326,17 +327,46 @@ public class RuntimeValidator {
   protected void validateSubprocessScopeVariables(
       ActivityInstance activityInstance,
       String processInstanceId,
-      io.camunda.zeebe.model.bpmn.BpmnModelInstance c8BpmnModelInstance) {
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance c8BpmnModelInstance,
+      Map<String, FlowNode> activityInstanceMap) {
     for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
       if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
         BpmnModelElementInstance c8Element = c8BpmnModelInstance.getModelElementById(child.getActivityId());
-        if (!(c8Element instanceof SubProcess) && !c7Client.getLocalVariables(child.getId()).isEmpty()) {
-          throw new IllegalStateException(
-              String.format(SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, child.getActivityId(), processInstanceId));
+        if (!c7Client.getLocalVariables(child.getId()).isEmpty()) {
+          if (!(c8Element instanceof SubProcess)) {
+            throw new IllegalStateException(String.format(
+                SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, child.getActivityId(), processInstanceId));
+          }
+
+          String activationId = C7Utils.findFirstActivatableActivityInstanceId(
+              child, activityInstanceMap, flowNode -> !isNotActivatedInC8(flowNode));
+          if (activationId != null) {
+            FlowNode flowNode = activityInstanceMap.get(activationId);
+            BpmnModelElementInstance c8Activation = c8BpmnModelInstance.getModelElementById(flowNode.activityId());
+            if (!isStrictDescendantOf(c8Activation, c8Element)) {
+              throw new IllegalStateException(String.format(
+                  SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
+                  child.getActivityId(),
+                  flowNode.activityId(),
+                  processInstanceId));
+            }
+          }
         }
       }
-      validateSubprocessScopeVariables(child, processInstanceId, c8BpmnModelInstance);
+      validateSubprocessScopeVariables(child, processInstanceId, c8BpmnModelInstance, activityInstanceMap);
     }
+  }
+
+  protected boolean isStrictDescendantOf(
+      BpmnModelElementInstance element, BpmnModelElementInstance possibleAncestor) {
+    BpmnModelElementInstance parent = element == null ? null : element.getParentElement();
+    while (parent != null) {
+      if (possibleAncestor != null && possibleAncestor.getId().equals(parent.getId())) {
+        return true;
+      }
+      parent = parent.getParentElement();
+    }
+    return false;
   }
 
   /**

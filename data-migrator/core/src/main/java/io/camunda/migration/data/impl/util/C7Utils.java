@@ -10,7 +10,10 @@ package io.camunda.migration.data.impl.util;
 import io.camunda.migration.data.impl.model.FlowNode;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.camunda.bpm.engine.impl.persistence.entity.ActivityInstanceImpl;
 import org.camunda.bpm.engine.impl.persistence.entity.TransitionInstanceImpl;
 import org.camunda.bpm.engine.runtime.ActivityInstance;
@@ -58,6 +61,32 @@ public class C7Utils {
       }
     });
     return activeActivities;
+  }
+
+  /**
+   * Finds the first activatable descendant in the same order used to emit modification activations.
+   */
+  public static String findFirstActivatableActivityInstanceId(
+      ActivityInstance activityInstance,
+      Map<String, FlowNode> activityInstanceMap,
+      Predicate<FlowNode> isActivatable) {
+    Set<String> descendantIds = new HashSet<>();
+    collectDescendantActivityInstanceIds(activityInstance, descendantIds);
+
+    return activityInstanceMap.entrySet().stream()
+        .filter(entry -> descendantIds.contains(entry.getKey()))
+        .filter(entry -> isActivatable.test(entry.getValue()))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  protected static void collectDescendantActivityInstanceIds(ActivityInstance activityInstance, Set<String> ids) {
+    Arrays.asList(activityInstance.getChildTransitionInstances()).forEach(transition -> ids.add(transition.getId()));
+    Arrays.asList(activityInstance.getChildActivityInstances()).forEach(child -> {
+      ids.add(child.getId());
+      collectDescendantActivityInstanceIds(child, ids);
+    });
   }
 
 }

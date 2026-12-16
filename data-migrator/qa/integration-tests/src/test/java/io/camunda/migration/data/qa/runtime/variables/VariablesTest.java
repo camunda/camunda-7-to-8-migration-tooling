@@ -9,6 +9,7 @@ package io.camunda.migration.data.qa.runtime.variables;
 
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VARIABLE_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.BYTE_ARRAY_UNSUPPORTED_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.FILE_TYPE_UNSUPPORTED_ERROR;
@@ -497,8 +498,48 @@ public class VariablesTest extends AbstractMigratorTest {
     runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
   }
 
+  @Test
+  public void shouldSkipSubprocessVariableWhenC8ScopeIsNotAnAncestorOfActiveFlowNode() {
+    // given
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start_1")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("start_2")
+        .userTask("userTask_1")
+        .endEvent("end_2")
+        .subProcessDone()
+        .endEvent("end_1")
+        .done();
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start_1")
+        .zeebeEndExecutionListener("migrator")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("start_2")
+        .endEvent("end_2")
+        .subProcessDone()
+        .userTask("userTask_1")
+        .zeebeUserTask()
+        .endEvent("end_1")
+        .done();
+    deployer.deployModelInstance(SUB_PROCESS, c7Model, c8Model);
+    var processInstance = runtimeService.startProcessInstanceByKey(SUB_PROCESS);
+    setSubprocessLocalVariable();
+
+    // when
+    runtimeMigration.getMigrator().start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(),
+        formatMessage(SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
+            "sub_1", "userTask_1", processInstance.getId())));
+    runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
   protected void setSubprocessLocalVariable() {
-    Task currentTask = taskService.createTaskQuery().singleResult();
+    Task currentTask = taskService.createTaskQuery().taskDefinitionKey("userTask_1").singleResult();
+    assertThat(currentTask).isNotNull();
     runtimeService.setVariableLocal(currentTask.getExecutionId(), "subprocessVariable", "subprocess value");
   }
 
