@@ -1388,7 +1388,7 @@ public class ExpressionTransformer {
         char c = expression.charAt(i);
         if (quote != 0) {
           kinds[i] = QUOTED;
-          if (c == '\\') {
+          if (c == '\\' && quote != '`') {
             if (i + 1 < length) {
               kinds[i + 1] = QUOTED;
             }

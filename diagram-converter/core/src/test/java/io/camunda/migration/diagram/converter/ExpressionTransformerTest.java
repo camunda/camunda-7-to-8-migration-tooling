@@ -555,6 +555,8 @@ public class ExpressionTransformerTest {
             expressionToFeel("${not values[flag ? i : j] ? 1 : 2}")
                 .isMappedTo("=if not(values[if flag then i else j]) then 1 else 2"),
             expressionToFeel("${x[\"a?b\"] ? 1 : 2}").isMappedTo("=if x.`a?b` then 1 else 2"),
+            expressionToFeel("${x[\"a\\\\\"] ? 1 : 2}")
+                .isMappedTo("=if x.`a\\` then 1 else 2"),
             expressionToFeel("${x ? y[\"c:d\"] : 2}").isMappedTo("=if x then y.`c:d` else 2"),
             expressionToFeel("${ \"result is not ok\" }").isMappedTo("=\"result is not ok\""),
             expressionToFeel("${ 'result is not ok' }").isMappedTo("=\"result is not ok\""),
@@ -618,6 +620,8 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
             expressionToFeelDmn("${x ? 1 : 2}").isMappedTo("if x then 1 else 2"),
+            expressionToFeelDmn("${x[\"a\\\\\"] ? 1 : 2}")
+                .isMappedTo("if x.`a\\` then 1 else 2"),
             expressionToFeelDmn("${empty x?'a':'b'}").isMappedTo("if x=null then \"a\" else \"b\""),
             expressionToFeelDmn("${!flag?'a':'b'}")
                 .isMappedTo("if not(flag) then \"a\" else \"b\""),
