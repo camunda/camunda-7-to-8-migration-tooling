@@ -3222,12 +3222,29 @@ describe("preview overlay behaves as a modal dialog", () => {
       ],
     });
 
+    // Wait for the BPMN preview to finish importing so the zoom controls are
+    // enabled and the set of focusable elements is stable.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Zoom in" }).disabled).toBe(false)
+    );
+
     const closeButton = screen.getByRole("button", { name: "Close" });
     const technicalDetails = screen.getByText("Technical details");
     expect(document.activeElement).toBe(closeButton);
 
+    const focusableElements = Array.from(
+      screen
+        .getByRole("dialog")
+        .querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+    );
+    expect(focusableElements).toContain(technicalDetails);
+
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(technicalDetails);
+    expect(document.activeElement).toBe(
+      focusableElements[focusableElements.length - 1]
+    );
 
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(closeButton);
