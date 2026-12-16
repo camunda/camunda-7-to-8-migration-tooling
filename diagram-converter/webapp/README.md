@@ -12,6 +12,14 @@ results list. Preview dialogs let you move through the batch or jump directly
 to the next file with findings. BPMN diagrams can be panned by dragging or
 scrolling; use the zoom controls or hold Ctrl/Command while scrolling to zoom.
 
+If the converter fails while analyzing an element, the analysis continues and
+the error is reported alongside the findings: the results list and findings
+summary flag the affected files, and the preview lists each failed element with
+its error message and technical details. The findings for those elements may be
+incomplete, so review them manually. Diagrams that are already Camunda 8
+diagrams are rejected before analysis, and the error message is shown for the
+file.
+
 ## Rest API
 
 ### CORS policy
