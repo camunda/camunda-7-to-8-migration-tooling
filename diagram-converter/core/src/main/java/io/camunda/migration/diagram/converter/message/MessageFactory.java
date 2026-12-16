@@ -160,6 +160,10 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message synchronousServiceTask() {
+    return INSTANCE.staticMessage("synchronous-service-task");
+  }
+
   public static Message attributeNotSupported(
       String attributeLocalName, String elementLocalName, String attributeValue) {
     return INSTANCE.composeMessage(
