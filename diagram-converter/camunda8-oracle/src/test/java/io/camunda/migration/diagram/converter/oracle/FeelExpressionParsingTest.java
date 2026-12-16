@@ -18,8 +18,10 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -294,6 +296,7 @@ class FeelExpressionParsingTest {
                      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                      xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                      xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                     xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
                      xmlns:modeler="http://camunda.org/schema/modeler/1.0"
                      targetNamespace="http://camunda.org/examples"
                      modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.23.0">
@@ -315,17 +318,29 @@ class FeelExpressionParsingTest {
         .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
   }
 
+  /**
+   * Mirrors the core conversion harness: each key maps to its setter on {@link
+   * DefaultConverterProperties}, so every property a fixture may use there is honoured here too.
+   */
   private static void applyProperties(
       DefaultConverterProperties target, Map<String, String> properties) {
     properties.forEach((key, value) -> {
-      switch (key) {
-        case "addDataMigrationExecutionListener" ->
-            target.setAddDataMigrationExecutionListener(Boolean.valueOf(value));
-        case "alwaysUseDefaultJobType" -> target.setAlwaysUseDefaultJobType(Boolean.valueOf(value));
-        case "defaultJobType" -> target.setDefaultJobType(value);
-        case "keepJobTypeBlank" -> target.setKeepJobTypeBlank(Boolean.valueOf(value));
-        case "platformVersion" -> target.setPlatformVersion(value);
-        default -> throw new IllegalArgumentException("Unknown conversion test property: " + key);
+      String setterName = "set" + Character.toUpperCase(key.charAt(0)) + key.substring(1);
+      Method setter =
+          Arrays.stream(DefaultConverterProperties.class.getMethods())
+              .filter(m -> m.getName().equals(setterName) && m.getParameterCount() == 1)
+              .filter(m ->
+                  m.getParameterTypes()[0] == String.class
+                      || m.getParameterTypes()[0] == Boolean.class
+                      || m.getParameterTypes()[0] == boolean.class)
+              .findFirst()
+              .orElseThrow(
+                  () -> new IllegalArgumentException("Unknown conversion test property: " + key));
+      try {
+        setter.invoke(
+            target, setter.getParameterTypes()[0] == String.class ? value : Boolean.valueOf(value));
+      } catch (ReflectiveOperationException e) {
+        throw new IllegalStateException("Failed to set conversion test property: " + key, e);
       }
     });
   }
