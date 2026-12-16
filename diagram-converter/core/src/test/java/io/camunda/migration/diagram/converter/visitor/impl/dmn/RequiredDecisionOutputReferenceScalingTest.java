@@ -28,7 +28,7 @@ class RequiredDecisionOutputReferenceScalingTest {
 
   /** 4x the size: linear growth gives ~4x, quadratic growth ~16x. */
   @ParameterizedTest(name = "{0}x{1} -> {2}x{3}")
-  @CsvSource({"20, 25, 80, 25", "10, 100, 10, 400"})
+  @CsvSource({"20, 25, 80, 25", "10, 100, 10, 400", "2, 500, 2, 2000"})
   void checkTimeShouldGrowRoughlyLinearly(
       int smallDecisions, int smallRules, int largeDecisions, int largeRules) {
     // warm up the JIT so the measurements compare steady-state behaviour

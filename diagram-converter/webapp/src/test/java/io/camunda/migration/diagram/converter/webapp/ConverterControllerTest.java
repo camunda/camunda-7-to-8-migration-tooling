@@ -10,6 +10,7 @@ package io.camunda.migration.diagram.converter.webapp;
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.startsWith;
 
 import com.opencsv.CSVParserBuilder;
 import com.opencsv.CSVReader;
@@ -375,7 +376,10 @@ public class ConverterControllerTest {
             .withCSVParser(new CSVParserBuilder().withSeparator(';').build())
             .build()) {
       List<String[]> all = reader.readAll();
-      assertThat(all).hasSize(2);
+      assertThat(all).hasSize(3);
+      assertThat(all.subList(1, all.size()))
+          .extracting(row -> row[5])
+          .containsExactlyInAnyOrder("synchronous-service-task", "delegate-expression-as-job-type");
     } catch (CsvException e) {
       throw new RuntimeException(e);
     }
@@ -484,13 +488,14 @@ public class ConverterControllerTest {
       XSSFSheet sheet = workbook.getSheet("AnalysisResults");
       assertThat(sheet).as("Sheet 'AnalysisResults' should exist").isNotNull();
 
-      // Collect values from rows 1 and 2, column 0
-      String filename1 = sheet.getRow(1).getCell(0).getStringCellValue();
-      String filename2 = sheet.getRow(2).getCell(0).getStringCellValue();
+      // Collect the filename column of all data rows
+      List<String> filenames = new ArrayList<>();
+      for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+        filenames.add(sheet.getRow(i).getCell(0).getStringCellValue());
+      }
 
       // Assert both expected filenames are present, order-independent
-      assertThat(List.of(filename1, filename2))
-          .containsExactlyInAnyOrder("example.bpmn", "example2.bpmn");
+      assertThat(filenames).contains("example.bpmn", "example2.bpmn");
     }
   }
 
@@ -623,6 +628,133 @@ public class ConverterControllerTest {
         .contentType(containsString("text/plain"))
         .body(containsString("already a Camunda 8 diagram"))
         .body(containsString("8.8.0"));
+  }
+
+  private static final String EXPRESSION_BPMN =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" \
+      xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="definitions" \
+      targetNamespace="http://bpmn.io/schema/bpmn">
+        <bpmn:process id="expressions" isExecutable="true">
+          <bpmn:userTask id="approve" camunda:assignee="${owner}" \
+      camunda:candidateGroups="${groupService.groupsOf(owner)}" />
+        </bpmn:process>
+      </bpmn:definitions>
+      """;
+
+  private static final String EXPRESSION_MAPPINGS =
+      """
+      [{"camunda7Expression": "${groupService.groupsOf(owner)}",
+        "camunda8Expression": "=groupsByOwner[owner]"}]
+      """;
+
+  @Test
+  void checkReturnsDeduplicatedExpressions() {
+    List<Map<String, Object>> expressions =
+        RestAssured.given()
+            .contentType(ContentType.MULTIPART)
+            .multiPart(
+                "file", "a.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+            .multiPart(
+                "file", "b.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+            .accept(ConverterController.APPLICATION_EXPRESSIONS_JSON)
+            .post("/check")
+            .then()
+            .statusCode(200)
+            .header("Content-Disposition", containsString("expressions.json"))
+            .header(
+                "Content-Type",
+                equalTo(ConverterController.APPLICATION_EXPRESSIONS_JSON + ";charset=UTF-8"))
+            .extract()
+            .as(new TypeRef<List<Map<String, Object>>>() {});
+
+    assertThat(expressions)
+        .extracting(e -> e.get("camunda7Expression"))
+        .containsExactly("${owner}", "${groupService.groupsOf(owner)}");
+    assertThat(expressions.get(0)).containsEntry("camunda8Expression", "=owner");
+    assertThat(expressions.get(1))
+        .containsEntry("camunda8Expression", null)
+        .containsEntry("status", "MANUAL_TRANSLATION_REQUIRED");
+    assertThat((List<?>) expressions.get(1).get("locations")).hasSize(2);
+  }
+
+  @Test
+  void convertAppliesExpressionMappings() {
+    String xml =
+        RestAssured.given()
+            .contentType(ContentType.MULTIPART)
+            .multiPart(
+                "file", "a.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+            .multiPart(
+                "expressionMappings",
+                "mappings.json",
+                EXPRESSION_MAPPINGS.getBytes(StandardCharsets.UTF_8),
+                "application/json")
+            .accept("application/bpmn+xml")
+            .post("/convert")
+            .then()
+            .statusCode(200)
+            .extract()
+            .asString();
+
+    assertThat(xml).contains("candidateGroups=\"=groupsByOwner[owner]\"");
+  }
+
+  @Test
+  void checkWithMappedExpressionsReportsMappedStatus() {
+    List<Map<String, Object>> expressions =
+        RestAssured.given()
+            .contentType(ContentType.MULTIPART)
+            .multiPart(
+                "file", "a.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+            .multiPart(
+                "expressionMappings",
+                "mappings.json",
+                EXPRESSION_MAPPINGS.getBytes(StandardCharsets.UTF_8),
+                "application/json")
+            .accept(ConverterController.APPLICATION_EXPRESSIONS_JSON)
+            .post("/check")
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(new TypeRef<List<Map<String, Object>>>() {});
+
+    assertThat(expressions.get(1))
+        .containsEntry("camunda8Expression", "=groupsByOwner[owner]")
+        .containsEntry("status", "MAPPED");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/check", "/convert", "/convertBatch"})
+  void invalidExpressionMappingsReturn400(String path) {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart("file", "a.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+        .multiPart(
+            "expressionMappings",
+            "mappings.json",
+            "not json".getBytes(StandardCharsets.UTF_8),
+            "application/json")
+        .post(path)
+        .then()
+        .statusCode(400)
+        .contentType(containsString("text/plain"))
+        .body(startsWith("The uploaded expression mappings file is not valid."));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/check", "/convert", "/convertBatch"})
+  void emptyExpressionMappingsReturn400(String path) {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart("file", "a.bpmn", EXPRESSION_BPMN.getBytes(StandardCharsets.UTF_8), "text/xml")
+        .multiPart("expressionMappings", "mappings.json", new byte[0], "application/json")
+        .post(path)
+        .then()
+        .statusCode(400)
+        .contentType(containsString("text/plain"))
+        .body(startsWith("The uploaded expression mappings file is not valid."));
   }
 
   @Test

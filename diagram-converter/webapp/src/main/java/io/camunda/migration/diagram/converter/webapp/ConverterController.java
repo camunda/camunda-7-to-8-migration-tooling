@@ -16,10 +16,13 @@ import io.camunda.migration.diagram.converter.DiagramType;
 import io.camunda.migration.diagram.converter.FormConverter;
 import io.camunda.migration.diagram.converter.excel.ExcelWriter;
 import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -66,6 +69,8 @@ public class ConverterController {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   private static final String INVALID_DIAGRAM_MESSAGE =
       "The uploaded file is not a valid BPMN or DMN file.";
+  private static final String INVALID_EXPRESSION_MAPPINGS_MESSAGE =
+      "The uploaded expression mappings file is not valid.";
 
   /**
    * Media type for the flat, machine-readable analysis report: a JSON array with one flat object
@@ -73,6 +78,10 @@ public class ConverterController {
    * analysis.
    */
   public static final String APPLICATION_ANALYSIS_JSON = "application/vnd.camunda.analysis+json";
+
+  /** Media type of the deduplicated expression list that can be fed back as expression mappings. */
+  public static final String APPLICATION_EXPRESSIONS_JSON =
+      "application/vnd.camunda.expressions+json";
 
   private final DiagramConverterService bpmnConverter;
   private final BuildProperties buildProperties;
@@ -101,6 +110,7 @@ public class ConverterController {
       produces = {
         MediaType.APPLICATION_JSON_VALUE,
         APPLICATION_ANALYSIS_JSON,
+        APPLICATION_EXPRESSIONS_JSON,
         TEXT_CSV,
         APPLICATION_EXCEL,
         APPLICATION_MS_EXCEL,
@@ -125,7 +135,16 @@ public class ConverterController {
               required = false,
               defaultValue = "migrator")
           String dataMigrationExecutionListenerJobType,
+      @RequestParam(value = "expressionMappings", required = false)
+          MultipartFile expressionMappingsFile,
       @RequestHeader(HttpHeaders.ACCEPT) String[] contentType) {
+
+    Map<String, String> expressionMappings;
+    try {
+      expressionMappings = readExpressionMappings(expressionMappingsFile);
+    } catch (IllegalArgumentException e) {
+      return invalidExpressionMappingsResponse(e);
+    }
 
     ArrayList<DiagramCheckResult> resultList = new ArrayList<DiagramCheckResult>();
     // computed once per request instead of per uploaded form file
@@ -177,7 +196,8 @@ public class ConverterController {
                 keepJobTypeBlank,
                 alwaysUseDefaultJobType,
                 addDataMigrationExecutionListener,
-                dataMigrationExecutionListenerJobType);
+                dataMigrationExecutionListenerJobType,
+                expressionMappings);
         resultList.add(diagramCheckResult);
       } catch (IOException e) {
         LOG.error("Error while reading input stream of diagram file", e);
@@ -186,7 +206,17 @@ public class ConverterController {
     }
 
     // return response depending on the requested format
-    if (analysisJsonRequested(contentType)) { // flat machine-readable JSON report
+    if (expressionsJsonRequested(contentType)) { // deduplicated expression list
+
+      StringWriter sw = new StringWriter();
+      bpmnConverter.writeExpressionsFile(resultList, sw);
+      Resource file = new ByteArrayResource(sw.toString().getBytes(StandardCharsets.UTF_8));
+      return ResponseEntity.ok()
+          .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"expressions.json\"")
+          .contentType(MediaType.parseMediaType(APPLICATION_EXPRESSIONS_JSON + ";charset=UTF-8"))
+          .body(file);
+
+    } else if (analysisJsonRequested(contentType)) { // flat machine-readable JSON report
 
       StringWriter sw = new StringWriter();
       bpmnConverter.writeJsonFile(resultList, sw);
@@ -246,6 +276,13 @@ public class ConverterController {
         .orElse(false);
   }
 
+  private boolean expressionsJsonRequested(String[] contentType) {
+    return bestMatch(contentType)
+        .map(mediaType ->
+            mediaType.equalsTypeAndSubtype(MediaType.parseMediaType(APPLICATION_EXPRESSIONS_JSON)))
+        .orElse(false);
+  }
+
   private boolean jsonRequested(String[] contentType) {
     // JSON is the default representation: an absent Accept header or no determinable best match
     // (Spring's produces negotiation already accepted the request) counts as JSON; a wildcard best
@@ -274,6 +311,7 @@ public class ConverterController {
         List.of(
             MediaType.APPLICATION_JSON,
             MediaType.parseMediaType(APPLICATION_ANALYSIS_JSON),
+            MediaType.parseMediaType(APPLICATION_EXPRESSIONS_JSON),
             MediaType.valueOf(TEXT_CSV),
             MediaType.valueOf(APPLICATION_EXCEL),
             MediaType.valueOf(APPLICATION_MS_EXCEL),
@@ -356,8 +394,17 @@ public class ConverterController {
               required = false,
               defaultValue = "migrator")
           String dataMigrationExecutionListenerJobType,
+      @RequestParam(value = "expressionMappings", required = false)
+          MultipartFile expressionMappingsFile,
       @RequestParam(value = "preserveOriginalFilename", required = false, defaultValue = "false")
           Boolean preserveOriginalFilename) {
+
+    Map<String, String> expressionMappings;
+    try {
+      expressionMappings = readExpressionMappings(expressionMappingsFile);
+    } catch (IllegalArgumentException e) {
+      return invalidExpressionMappingsResponse(e);
+    }
 
     // Form files are JSON and use the combined conversion and checking traversal
     if (FormConverter.isFormFile(diagramFile.getOriginalFilename())) {
@@ -413,7 +460,8 @@ public class ConverterController {
           keepJobTypeBlank,
           alwaysUseDefaultJobType,
           addDataMigrationExecutionListener,
-          dataMigrationExecutionListenerJobType);
+          dataMigrationExecutionListenerJobType,
+          expressionMappings);
       String xml = bpmnConverter.printXml(modelInstance.getDocument(), true);
       Resource file = new ByteArrayResource(xml.getBytes(StandardCharsets.UTF_8));
       return ResponseEntity.ok()
@@ -467,8 +515,17 @@ public class ConverterController {
               required = false,
               defaultValue = "migrator")
           String dataMigrationExecutionListenerJobType,
+      @RequestParam(value = "expressionMappings", required = false)
+          MultipartFile expressionMappingsFile,
       @RequestParam(value = "preserveOriginalFilename", required = false, defaultValue = "false")
           Boolean preserveOriginalFilename) {
+
+    Map<String, String> expressionMappings;
+    try {
+      expressionMappings = readExpressionMappings(expressionMappingsFile);
+    } catch (IllegalArgumentException e) {
+      return invalidExpressionMappingsResponse(e);
+    }
 
     HashMap<String, Resource> resultList = new HashMap<String, Resource>();
 
@@ -530,7 +587,8 @@ public class ConverterController {
             keepJobTypeBlank,
             alwaysUseDefaultJobType,
             addDataMigrationExecutionListener,
-            dataMigrationExecutionListenerJobType);
+            dataMigrationExecutionListenerJobType,
+            expressionMappings);
         String xml = bpmnConverter.printXml(modelInstance.getDocument(), true);
         Resource file = new ByteArrayResource(xml.getBytes(StandardCharsets.UTF_8));
         putConverted(
@@ -618,6 +676,25 @@ public class ConverterController {
       cause = nextCause;
     }
     return invalidDiagramResponse();
+  }
+
+  private static ResponseEntity<String> invalidExpressionMappingsResponse(
+      IllegalArgumentException exception) {
+    return ResponseEntity.badRequest()
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(INVALID_EXPRESSION_MAPPINGS_MESSAGE + " " + exception.getMessage());
+  }
+
+  private Map<String, String> readExpressionMappings(MultipartFile expressionMappingsFile) {
+    if (expressionMappingsFile == null) {
+      return Map.of();
+    }
+    try (Reader reader =
+        new InputStreamReader(expressionMappingsFile.getInputStream(), StandardCharsets.UTF_8)) {
+      return ExpressionMappings.read(reader);
+    } catch (IOException e) {
+      throw new IllegalArgumentException("Could not read expression mappings file", e);
+    }
   }
 
   private ConverterProperties converterProperties(String platformVersion) {

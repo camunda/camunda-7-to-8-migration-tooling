@@ -9,12 +9,13 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run lint && npm run typecheck && npm run check:type-escapes && npm run test && vite build",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "npm run check:license && eslint . --max-warnings 0",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "check:type-escapes": "node scripts/check-type-escapes.mjs",
     "package": "npm run build && node copyfiles.cjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:license": "node ../../../../../scripts/check-license-headers.mjs"
   },
   "dependencies": {
     "@bpmn-io/form-js-viewer": "^2.0.0",

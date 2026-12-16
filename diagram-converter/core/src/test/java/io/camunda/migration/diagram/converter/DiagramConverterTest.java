@@ -711,6 +711,31 @@ public class DiagramConverterTest {
     assertThat(priorityOutput.getAttribute(ZEEBE, "source"))
         .as("Output parameter with method invocation should preserve JUEL wrapper")
         .isEqualTo("${resultSet.getCount()}");
+
+    // Verify a quoted key without a FEEL representation preserves the JUEL wrapper
+    DomElement unsupportedKeyInput =
+        ioMapping.getChildElementsByNameNs(ZEEBE, "input").stream()
+            .filter(e -> e.getAttribute(ZEEBE, "target").equals("unsupportedKey"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(unsupportedKeyInput.getAttribute(ZEEBE, "source"))
+        .as("Unconvertible quoted key should preserve JUEL wrapper")
+        .isEqualTo("${customer[\"x`y\"]}");
+
+    DomElement quotedKeyInput =
+        ioMapping.getChildElementsByNameNs(ZEEBE, "input").stream()
+            .filter(e -> e.getAttribute(ZEEBE, "target").equals("quotedKey"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(quotedKeyInput.getAttribute(ZEEBE, "source")).isEqualTo("=customer.`O'Brien`");
+
+    DiagramCheckResult checkResult = loadAndCheck("input-output-with-method-invocation.bpmn");
+    assertThat(checkResult.getResult("ServiceTaskWithMethodInvocation").getMessages())
+        .filteredOn(
+            message -> message.getMessage().contains("cannot be represented in FEEL automatically"))
+        .singleElement()
+        .extracting(ElementCheckMessage::getSeverity)
+        .isEqualTo(Severity.TASK);
   }
 
   @Test

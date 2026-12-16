@@ -160,6 +160,10 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message synchronousServiceTask() {
+    return INSTANCE.staticMessage("synchronous-service-task");
+  }
+
   public static Message attributeNotSupported(
       String attributeLocalName, String elementLocalName, String attributeValue) {
     return INSTANCE.composeMessage(
@@ -711,6 +715,27 @@ public class MessageFactory {
             .context(expressionTransformationResult(juelExpression, feelExpression))
             .build(),
         link);
+  }
+
+  public static Message expressionNotConvertible(
+      String context, String juelExpression, String feelExpression, String link) {
+    return INSTANCE.composeMessageWithCustomLink(
+        "expression-not-convertible",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build(),
+        link);
+  }
+
+  public static Message expressionMapped(
+      String context, String juelExpression, String feelExpression) {
+    return INSTANCE.composeMessage(
+        "expression-mapped",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build());
   }
 
   public static Message onlyFeelSupported() {

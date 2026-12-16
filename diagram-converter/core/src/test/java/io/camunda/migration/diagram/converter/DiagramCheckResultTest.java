@@ -10,6 +10,8 @@ package io.camunda.migration.diagram.converter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionUsage;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,13 @@ public class DiagramCheckResultTest {
     ElementCheckResult result = new ElementCheckResult();
     result.setElementId(elementId);
     return result;
+  }
+
+  private static ExpressionUsage expressionUsage(String elementId, String expression, String c8) {
+    return new ExpressionUsage(
+        elementId,
+        new ExpressionTransformationResult(null, expression, expression, false, false),
+        c8);
   }
 
   @Test
@@ -296,5 +305,39 @@ public class DiagramCheckResultTest {
 
     assertThat(checkResult.indexBuilds()).isEqualTo(builds);
     assertThat(checkResult.getResult("r9")).isNull();
+  }
+
+  @Test
+  void shouldMarkOnlyMatchingExpressionUsageAsManual() {
+    DiagramCheckResult checkResult = new DiagramCheckResult();
+    ExpressionUsage otherElement = expressionUsage("other", "${value}", "=value");
+    ExpressionUsage otherExpression = expressionUsage("target", "${other}", "=other");
+    ExpressionUsage target = expressionUsage("target", "${value}", "=value");
+    checkResult.addExpression(otherElement);
+    checkResult.addExpression(otherExpression);
+    checkResult.addExpression(target);
+
+    checkResult.markExpressionManualTranslation("target", "${value}");
+
+    assertThat(checkResult.getExpressions())
+        .containsExactly(
+            otherElement,
+            otherExpression,
+            new ExpressionUsage("target", target.transformation(), null));
+  }
+
+  @Test
+  void shouldMarkNextMatchingExportWhenEarlierUsageIsAlreadyManual() {
+    DiagramCheckResult checkResult = new DiagramCheckResult();
+    ExpressionUsage alreadyManual = expressionUsage("target", "${value}", null);
+    ExpressionUsage export = expressionUsage("target", "${value}", "=value");
+    checkResult.addExpression(alreadyManual);
+    checkResult.addExpression(export);
+
+    checkResult.markExpressionManualTranslation("target", "${value}");
+
+    assertThat(checkResult.getExpressions())
+        .containsExactly(
+            alreadyManual, new ExpressionUsage("target", export.transformation(), null));
   }
 }
