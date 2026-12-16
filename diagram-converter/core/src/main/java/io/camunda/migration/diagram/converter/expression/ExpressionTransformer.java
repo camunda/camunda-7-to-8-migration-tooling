@@ -7,21 +7,27 @@
  */
 package io.camunda.migration.diagram.converter.expression;
 
+import static io.camunda.migration.diagram.converter.NamespaceUri.DMN;
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.camunda.bpm.model.xml.instance.DomElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ExpressionTransformer {
   private static final Logger LOG = LoggerFactory.getLogger(ExpressionTransformer.class);
+  private static final Set<String> DMN_EXPRESSION_ELEMENTS =
+      Set.of("inputExpression", "literalExpression");
   private static final ExpressionTransformer INSTANCE = new ExpressionTransformer();
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
@@ -123,6 +129,98 @@ public class ExpressionTransformer {
     }
     return new ExpressionTransformationResult(
         context, juelExpression, transform, hasMethodInvocation, hasExecutionOnly);
+  }
+
+  /**
+   * Transforms the expression to FEEL like {@link #transformToFeel(String, String)}, but prefers a
+   * matching user-provided expression mapping and registers the expression in the check result.
+   */
+  public static ExpressionTransformationResult transformToFeel(
+      final DomElementVisitorContext visitorContext,
+      final String context,
+      final String juelExpression) {
+    return applyMapping(visitorContext, transformToFeel(context, juelExpression), false);
+  }
+
+  /**
+   * Transforms the expression to FEEL like {@link #transformToFeelDmn(String, String)}, but prefers
+   * a matching user-provided expression mapping and registers the expression in the check result.
+   */
+  public static ExpressionTransformationResult transformToFeelDmn(
+      final DomElementVisitorContext visitorContext,
+      final String context,
+      final String juelExpression) {
+    return applyMapping(visitorContext, transformToFeelDmn(context, juelExpression), true);
+  }
+
+  /**
+   * The Camunda 8 expression that a user-provided expression mapping defines for the expression on
+   * the currently visited element, or {@code null} if no mapping applies.
+   */
+  public static String mappedExpression(
+      final DomElementVisitorContext visitorContext, final String juelExpression) {
+    return mappedExpression(
+        visitorContext.getElement(),
+        visitorContext.getProperties().getExpressionMappings(),
+        juelExpression);
+  }
+
+  /** The mapped value for an expression on the given element, if that mapping applies. */
+  public static String mappedExpression(
+      final DomElement element, final Map<String, String> mappings, final String juelExpression) {
+    if (!isMappable(element, juelExpression)) {
+      return null;
+    }
+    return mappings.get(ExpressionMappings.normalize(juelExpression));
+  }
+
+  /**
+   * BPMN expressions are recognized by their {@code ${...}} or {@code #{...}} wrapper. DMN input
+   * expressions and literal expressions are expressions without a wrapper, so they are recognized
+   * by their element.
+   */
+  private static boolean isMappable(DomElementVisitorContext visitorContext, String expression) {
+    return isMappable(visitorContext.getElement(), expression);
+  }
+
+  private static boolean isMappable(DomElement element, String expression) {
+    if (expression == null || expression.isBlank()) {
+      return false;
+    }
+    if (ExpressionMappings.isExpression(expression)) {
+      return true;
+    }
+    DomElement parent = element == null ? null : element.getParentElement();
+    return parent != null
+        && Arrays.asList(DMN).contains(parent.getNamespaceURI())
+        && DMN_EXPRESSION_ELEMENTS.contains(parent.getLocalName());
+  }
+
+  private static ExpressionTransformationResult applyMapping(
+      DomElementVisitorContext visitorContext,
+      ExpressionTransformationResult transformation,
+      boolean dmn) {
+    if (transformation == null || !isMappable(visitorContext, transformation.juelExpression())) {
+      return transformation;
+    }
+    String mapping = mappedExpression(visitorContext, transformation.juelExpression());
+    if (mapping == null) {
+      visitorContext.addExpression(
+          transformation, ExpressionMappings.camunda8Expression(transformation, dmn));
+      return transformation;
+    }
+    // DMN FEEL has no leading '=', so an expression shared with BPMN can use the same mapping
+    String mappedExpression = dmn && mapping.startsWith("=") ? mapping.substring(1) : mapping;
+    ExpressionTransformationResult result =
+        new ExpressionTransformationResult(
+            transformation.context(),
+            transformation.juelExpression(),
+            mappedExpression,
+            false,
+            false,
+            true);
+    visitorContext.addExpression(result, mapping);
+    return result;
   }
 
   private static String capitalize(String name) {

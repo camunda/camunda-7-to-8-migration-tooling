@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -185,16 +186,24 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     if (decision == null) {
       return;
     }
+    // A user-provided expression mapping replaces the whole expression; its references are taken
+    // as written
+    if (ExpressionTransformer.mappedExpression(context, element.getTextContent()) != null) {
+      return;
+    }
     Resolution resolution = resolution(decision.getParentElement());
     String decisionId = decision.getAttribute("id");
     Map<String, Map<String, Set<String>>> visible = resolution.visibleOutputs(decisionId);
     if (visible.isEmpty()) {
       return;
     }
+    Map<String, String> expressionMappings = context.getProperties().getExpressionMappings();
     String expression = toFeel(element.getTextContent());
     if (expression == null || expression.isBlank()) {
       return;
     }
+    Set<String> mentionedNames =
+        resolution.effectiveMentionedNames(decisionId, decision, expressionMappings);
     List<String> directRequirements = requiredDecisionIds(decision);
     String code = blankCommentsAndStringLiterals(expression);
     String bareCode = blankMatches(BACKTICK_NAME, code);
@@ -210,6 +219,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
         continue;
       }
       if (providers.size() > 1) {
+        context.markExpressionManualTranslation(element.getTextContent());
         context.addMessage(
             MessageFactory.ambiguousRequiredDecisionOutputReference(
                 trimmedExpression, name, describeProviders(providers)));
@@ -229,12 +239,10 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       // required results by binding name, so the reference would read the other decision.
       String binding = rootSegment(replacement);
       boolean shadows =
-          (indirect
-                  && !binding.equals(name)
-                  && resolution.mentionedNames(decisionId).contains(binding))
+          (indirect && !binding.equals(name) && mentionedNames.contains(binding))
               || (indirect
                   && !resolution
-                      .plannedIndirectRequirements(decisionId, decision)
+                      .plannedIndirectRequirements(decisionId, decision, expressionMappings)
                       .contains(providerId))
               || collides(resolution, directRequirements, requirementsToAdd, providerId, binding);
       if (shadows
@@ -247,6 +255,7 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
               providerBinding,
               providers,
               resolution.evaluatedIn(decisionId))) {
+        context.markExpressionManualTranslation(element.getTextContent());
         context.addMessage(
             MessageFactory.requiredDecisionOutputReference(
                 trimmedExpression, name, providerId, replacement, indirect));
@@ -262,8 +271,11 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
           MessageFactory.requiredDecisionOutputReferenceFixed(
               trimmedExpression, name, providerId, replacement, indirect));
     }
+    String original = element.getTextContent();
+    if (!rewrites.isEmpty() || !requirementsToAdd.isEmpty()) {
+      context.markExpressionManualTranslation(original);
+    }
     if (!rewrites.isEmpty()) {
-      String original = element.getTextContent();
       context.addConversion(
           TextConvertible.class,
           c -> {
@@ -282,11 +294,21 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
    * providers with the same Camunda 8 binding cannot both be added safely.
    */
   private static Set<String> planIndirectRequirements(
-      String decisionId, DomElement decision, Resolution resolution) {
+      String decisionId,
+      DomElement decision,
+      Resolution resolution,
+      Map<String, String> expressionMappings) {
     List<String> directRequirements = requiredDecisionIds(decision);
-    Set<String> mentionedNames = resolution.mentionedNames(decisionId);
+    Set<String> mentionedNames =
+        resolution.effectiveMentionedNames(decisionId, decision, expressionMappings);
     Map<String, Set<String>> candidatesByBinding = new LinkedHashMap<>();
-    for (String rawExpression : decisionExpressions(decision)) {
+    for (DomElement expressionElement : decisionExpressionElements(decision)) {
+      String rawExpression = expressionElement.getTextContent();
+      if (ExpressionTransformer.mappedExpression(
+              expressionElement, expressionMappings, rawExpression)
+          != null) {
+        continue;
+      }
       String expression = toFeel(rawExpression);
       if (expression == null || expression.isBlank()) {
         continue;
@@ -792,7 +814,8 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     /** decision id -> top-level decisions whose evaluation reaches it */
     private final Map<String, Set<String>> evaluatedIn = new HashMap<>();
 
-    private final Map<String, Set<String>> plannedIndirectRequirementsByDecision = new HashMap<>();
+    /** decision id -> what was derived from its expressions under one mapping configuration */
+    private final Map<String, MappingState> mappingStateByDecision = new HashMap<>();
 
     static Resolution of(DomElement definitions) {
       Resolution resolution = new Resolution();
@@ -826,9 +849,32 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
       return decision.variableName();
     }
 
-    Set<String> plannedIndirectRequirements(String decisionId, DomElement decision) {
-      return plannedIndirectRequirementsByDecision.computeIfAbsent(
-          decisionId, ignored -> planIndirectRequirements(decisionId, decision, this));
+    /**
+     * Every simple name the decision's expressions mention after applying the expression mappings.
+     * Computed once per decision and mapping configuration, as each of the decision's texts needs
+     * it.
+     */
+    Set<String> effectiveMentionedNames(
+        String decisionId, DomElement decision, Map<String, String> expressionMappings) {
+      return mappingState(decisionId, expressionMappings)
+          .mentionedNames(() ->
+              RequiredDecisionOutputReferenceVisitor.mentionedNames(decision, expressionMappings));
+    }
+
+    Set<String> plannedIndirectRequirements(
+        String decisionId, DomElement decision, Map<String, String> expressionMappings) {
+      return mappingState(decisionId, expressionMappings)
+          .plannedIndirectRequirements(
+              () -> planIndirectRequirements(decisionId, decision, this, expressionMappings));
+    }
+
+    private MappingState mappingState(String decisionId, Map<String, String> expressionMappings) {
+      MappingState state = mappingStateByDecision.get(decisionId);
+      if (state == null || state.expressionMappings() != expressionMappings) {
+        state = new MappingState(expressionMappings);
+        mappingStateByDecision.put(decisionId, state);
+      }
+      return state;
     }
 
     /** Visible names that aren't simple identifiers, such as names with spaces. */
@@ -950,6 +996,35 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     }
   }
 
+  /** Lazily computed, decision-wide results that depend on the expression mappings. */
+  private static final class MappingState {
+    private final Map<String, String> expressionMappings;
+    private Set<String> mentionedNames;
+    private Set<String> plannedIndirectRequirements;
+
+    MappingState(Map<String, String> expressionMappings) {
+      this.expressionMappings = expressionMappings;
+    }
+
+    Map<String, String> expressionMappings() {
+      return expressionMappings;
+    }
+
+    Set<String> mentionedNames(Supplier<Set<String>> compute) {
+      if (mentionedNames == null) {
+        mentionedNames = compute.get();
+      }
+      return mentionedNames;
+    }
+
+    Set<String> plannedIndirectRequirements(Supplier<Set<String>> compute) {
+      if (plannedIndirectRequirements == null) {
+        plannedIndirectRequirements = compute.get();
+      }
+      return plannedIndirectRequirements;
+    }
+  }
+
   /** What the resolution needs to know about a decision, without references to the document. */
   private record Decision(
       String variableName,
@@ -987,19 +1062,31 @@ public class RequiredDecisionOutputReferenceVisitor extends AbstractDmnElementVi
     return text.toString();
   }
 
-  private static List<String> decisionExpressions(DomElement decision) {
-    List<String> expressions = new ArrayList<>();
+  private static Set<String> mentionedNames(
+      DomElement decision, Map<String, String> expressionMappings) {
+    Set<String> names = new HashSet<>();
+    for (DomElement expressionElement : decisionExpressionElements(decision)) {
+      String expression = expressionElement.getTextContent();
+      String mappedExpression =
+          ExpressionTransformer.mappedExpression(expressionElement, expressionMappings, expression);
+      names.addAll(simpleNames(mappedExpression == null ? expression : mappedExpression));
+    }
+    return names;
+  }
+
+  private static List<DomElement> decisionExpressionElements(DomElement decision) {
+    List<DomElement> expressions = new ArrayList<>();
     appendDecisionExpressions(decision, expressions);
     return expressions;
   }
 
-  private static void appendDecisionExpressions(DomElement element, List<String> expressions) {
+  private static void appendDecisionExpressions(DomElement element, List<DomElement> expressions) {
     for (DomElement child : element.getChildElements()) {
       if ("textAnnotation".equals(child.getLocalName())) {
         continue;
       }
       if ("text".equals(child.getLocalName())) {
-        expressions.add(child.getTextContent());
+        expressions.add(child);
       } else {
         appendDecisionExpressions(child, expressions);
       }

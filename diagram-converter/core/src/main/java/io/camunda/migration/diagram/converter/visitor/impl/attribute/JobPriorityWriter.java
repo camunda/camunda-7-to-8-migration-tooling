@@ -48,7 +48,7 @@ final class JobPriorityWriter {
     }
 
     ExpressionTransformationResult priority =
-        ExpressionTransformer.transformToFeel(expressionContextLabel, attribute);
+        ExpressionTransformer.transformToFeel(context, expressionContextLabel, attribute);
 
     if (isInvalidLiteral(priority)) {
       return MessageFactory.priorityInvalid(elementLocalName, attribute);
