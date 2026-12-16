@@ -218,7 +218,14 @@ public class MigrateExecutionRecipe extends Recipe {
             private boolean isEmptyAbstractDelegateBase(J.ClassDeclaration classDeclaration) {
               return classDeclaration.getBody().getStatements().isEmpty()
                   && classDeclaration.getModifiers().stream()
-                      .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract);
+                      .anyMatch(modifier -> modifier.getType() == J.Modifier.Type.Abstract)
+                  && classDeclaration.getExtends() == null
+                  && classDeclaration.getImplements() != null
+                  && classDeclaration.getImplements().stream()
+                      .allMatch(
+                          iface ->
+                              TypeUtils.isOfClassType(
+                                  iface.getType(), "org.camunda.bpm.engine.delegate.JavaDelegate"));
             }
           });
     }
