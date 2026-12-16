@@ -1347,6 +1347,48 @@ categories:
           <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
           <conversion:message severity="TASK">Script resource 'scripts/calculate.js' has no scriptFormat. Set a scriptFormat that matches its file suffix.</conversion:message>
+      - name: Do not apply script connector suffix rules to custom script workers
+        properties:
+          scriptJobType: python-worker
+        givenBpmn: |
+          <bpmn:scriptTask id="pythonSuffix" name="Python suffix" scriptFormat="python" camunda:resource="scripts/calculate.py"/>
+          <bpmn:scriptTask id="mismatch" name="Mismatched suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.js"/>
+          <bpmn:scriptTask id="missingFormat" name="Missing format" camunda:resource="scripts/calculate.py"/>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="pythonSuffix" isForCompensation="false" name="Python suffix" scriptFormat="python" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.py"/>
+                <zeebe:header key="language" value="python"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="python-worker"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="mismatch" isForCompensation="false" name="Mismatched suffix" scriptFormat="groovy" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="python-worker"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="missingFormat" isForCompensation="false" name="Missing format" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.py"/>
+              </zeebe:taskHeaders>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'python' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'python-worker'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'python-worker'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script task has no scriptFormat. Set a scriptFormat to define the script language and job type before migrating it.</conversion:message>
       - name: Require scriptFormat on embedded script tasks
         givenBpmn: |
           <bpmn:scriptTask id="missingFormat" name="Missing format">

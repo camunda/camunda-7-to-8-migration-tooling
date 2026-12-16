@@ -29,6 +29,8 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
       SCRIPT_CONNECTOR_ID + ":" + SCRIPT_CONNECTOR_VERSION;
   private static final String LEGACY_SCRIPT_JOB_TYPE = "script";
 
+  private static final String SCRIPT_CONNECTOR_JOB_TYPE = "script";
+
   private static final Map<String, String> RESOURCE_LANGUAGES =
       Map.of(
           "js", "javascript",
@@ -80,12 +82,7 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     String scriptFormat = context.getElement().getAttribute(NamespaceUri.BPMN, "scriptFormat");
     boolean internalScript = canBeInternalScript(context);
     if (!internalScript) {
-      checkScriptResource(context, scriptFormat);
-      String resource = context.getElement().getAttribute(NamespaceUri.CAMUNDA, "resource");
-      if ((scriptFormat == null || scriptFormat.isBlank())
-          && (resource == null || resource.isBlank())) {
-        context.addMessage(MessageFactory.scriptTaskMissingFormat());
-      }
+      checkScriptFormatAndResource(context, scriptFormat);
     }
     if (scriptFormat == null || scriptFormat.isBlank() || internalScript) {
       return;
@@ -191,25 +188,30 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     return schemeAndPath[0].equals("classpath") ? "classpath:" + schemeAndPath[1] : null;
   }
 
-  private void checkScriptResource(DomElementVisitorContext context, String scriptFormat) {
+  private void checkScriptFormatAndResource(DomElementVisitorContext context, String scriptFormat) {
     String resource = context.getElement().getAttribute(NamespaceUri.CAMUNDA, "resource");
-    if (resource == null || resource.isBlank()) {
-      return;
-    }
+    boolean hasFormat = scriptFormat != null && !scriptFormat.isBlank();
+    boolean hasResource = resource != null && !resource.isBlank();
+    // Suffix rules belong to the script connector; custom workers may resolve resources freely.
+    boolean connectorResource =
+        hasResource && SCRIPT_CONNECTOR_JOB_TYPE.equals(context.getProperties().getScriptJobType());
 
-    if (scriptFormat == null || scriptFormat.isBlank()) {
-      context.addMessage(MessageFactory.scriptResourceMissingFormat(resource));
+    if (!hasFormat) {
+      context.addMessage(
+          connectorResource
+              ? MessageFactory.scriptResourceMissingFormat(resource)
+              : MessageFactory.scriptTaskMissingFormat());
+    }
+    if (!connectorResource) {
+      return;
     }
 
     String resourceLanguage = resourceLanguage(resource);
     if (resourceLanguage == null) {
       context.addMessage(MessageFactory.scriptResourceUnsupportedSuffix(resource));
-    } else if (scriptFormat != null
-        && !scriptFormat.isBlank()
-        && !resourceLanguage.equals(normalizeScriptFormat(scriptFormat))) {
+    } else if (hasFormat && !resourceLanguage.equals(normalizeScriptFormat(scriptFormat))) {
       context.addMessage(
-          MessageFactory.scriptResourceLanguageMismatch(
-              resource, scriptFormat, resourceLanguage));
+          MessageFactory.scriptResourceLanguageMismatch(resource, scriptFormat, resourceLanguage));
     }
   }
 
