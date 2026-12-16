@@ -106,7 +106,11 @@ By default, non-FEEL script tasks are converted to the community
 [Script Connector](https://github.com/camunda-community-hub/script-connector)
 (`io.camunda.community:script-connector:1`). Install the connector in the target
 runtime and map the process variables the script needs into its `context` input.
-External script resources without a scheme or with `classpath://` are rewritten to
+The converter adds an empty `context` only when no existing Zeebe or Camunda input
+mapping already targets `context`. The connector detects a resource's language from
+its file suffix (`.js`, `.groovy`, `.gvy`, `.gy`, `.gsh`, `.kt`, `.mustache`), so
+a resource whose suffix is missing or does not match `scriptFormat` is reported
+as a task. External script resources without a scheme or with `classpath://` are rewritten to
 the connector's `classpath:` form, so the script must be on the connector runtime's
 classpath. `deployment://` resources, expressions and other schemes cannot be loaded
 by the connector and are reported as tasks for manual migration. FEEL scripts remain in-engine for
