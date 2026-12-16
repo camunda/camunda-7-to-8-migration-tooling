@@ -77,7 +77,9 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
   /**
    * Returns the converted task headers that cannot be applied because a header with the same key
    * but a different value is already present. Zeebe rejects duplicate header keys, so the value
-   * that is already present takes precedence and the converted value is dropped.
+   * that is already present takes precedence and the converted value is dropped. Among converted
+   * headers sharing a key, the first one added during conversion wins, which keeps the result
+   * deterministic.
    */
   public static List<TaskHeaderConflict> findTaskHeaderConflicts(
       DomElement element, AbstractDataMapperConvertible convertible) {
