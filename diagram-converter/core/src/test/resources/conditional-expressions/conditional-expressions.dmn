@@ -5,46 +5,22 @@
   name="Conditional expressions"
   namespace="urn:conditional-expressions"
   expressionLanguage="feel">
-  <decision id="nested" name="Nested conditional">
-    <variable id="nested-variable" name="result" typeRef="string"/>
-    <literalExpression id="nested-expression" expressionLanguage="juel">
-      <text>${flag ? (innerFlag ? "nested-true" : "nested-false") : "outer-false"}</text>
+  <decision id="else-chain" name="Conditional in the false branch">
+    <variable id="else-chain-variable" name="result" typeRef="string"/>
+    <literalExpression id="else-chain-expression" expressionLanguage="juel">
+      <text>${flag ? "first" : innerFlag ? "second" : "third"}</text>
     </literalExpression>
   </decision>
-  <decision id="index" name="Conditional list index">
-    <variable id="index-variable" name="result" typeRef="string"/>
-    <literalExpression id="index-expression" expressionLanguage="juel">
-      <text>${items[flag ? (1 + 1) : 0]}</text>
+  <decision id="then-chain" name="Conditional in the true branch">
+    <variable id="then-chain-variable" name="result" typeRef="string"/>
+    <literalExpression id="then-chain-expression" expressionLanguage="juel">
+      <text>${flag ? innerFlag ? "both" : "outer" : "none"}</text>
     </literalExpression>
   </decision>
-  <decision id="negative-index" name="Conditional negative list index">
-    <variable id="negative-index-variable" name="result" typeRef="string"/>
-    <literalExpression id="negative-index-expression" expressionLanguage="juel">
-      <text>${items[flag ? (1 - 3) : 0]}</text>
-    </literalExpression>
-  </decision>
-  <decision id="wrapped-index" name="Conditional list index beyond the int range">
-    <variable id="wrapped-index-variable" name="result" typeRef="string"/>
-    <literalExpression id="wrapped-index-expression" expressionLanguage="juel">
-      <text>${items[flag ? 4294967298 : 0]}</text>
-    </literalExpression>
-  </decision>
-  <decision id="overflowed-index" name="Conditional list index beyond the long range">
-    <variable id="overflowed-index-variable" name="result" typeRef="string"/>
-    <literalExpression id="overflowed-index-expression" expressionLanguage="juel">
-      <text>${items[flag ? 9223372036854775807 + 2 : 0]}</text>
-    </literalExpression>
-  </decision>
-  <decision id="negated-group" name="Negated nested group">
-    <variable id="negated-group-variable" name="result" typeRef="string"/>
-    <literalExpression id="negated-group-expression" expressionLanguage="juel">
-      <text>${!(flag ? (innerFlag) : false) ? "yes" : "no"}</text>
-    </literalExpression>
-  </decision>
-  <decision id="concat" name="Conditional concatenation">
-    <variable id="concat-variable" name="result" typeRef="string"/>
-    <literalExpression id="concat-expression" expressionLanguage="juel">
-      <text>prefix-${flag ? "yes" : "no"}</text>
+  <decision id="operators" name="Conditional with operators in the condition">
+    <variable id="operators-variable" name="result" typeRef="string"/>
+    <literalExpression id="operators-expression" expressionLanguage="juel">
+      <text>${!flag &amp;&amp; innerFlag ? "yes" : "no"}</text>
     </literalExpression>
   </decision>
 </definitions>

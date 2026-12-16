@@ -18,10 +18,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import java.math.BigDecimal;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +41,8 @@ public class ExpressionTransformer {
           .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
   // Keep exponent expansion bounded; larger literals stay on the manual-review path.
   private static final int MAX_PLAIN_DECIMAL_LENGTH = 1_000;
+  // Bounds the recursion of the conditional conversion; deeper nesting stays on manual review.
+  private static final int MAX_CONDITIONAL_NESTING = 100;
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern SPIN_METHOD_INVOCATION_PATTERN = Pattern.compile("\\bS\\s*\\(");
   private static final Pattern SPIN_JSON_CONSTRUCTOR_PATTERN =
@@ -56,12 +56,6 @@ public class ExpressionTransformer {
       Pattern.compile("^(?:'(?:[^'\\\\]|\\\\.)*+'|\"(?:[^\"\\\\]|\\\\.)*+\")$");
   private static final Pattern executionPattern = Pattern.compile("execution\\.");
   private static final Pattern methodParameters = Pattern.compile("\\(.*\\)");
-  private static final Pattern NOT_EMPTY_OPERATOR =
-      Pattern.compile("(?:(?<![\\w$.])not\\s+|!\\s*)empty ");
-  private static final Pattern EMPTY_OPERATOR = Pattern.compile("(?<![\\w$.])empty ");
-  private static final Pattern NOT_GROUP_OPERATOR = Pattern.compile("!\\s*(?=\\()");
-  private static final Pattern NOT_SYMBOL_OPERATOR = Pattern.compile("!(?![\\(=])");
-  private static final Pattern NOT_WORD_OPERATOR = Pattern.compile("(?<![\\w$.])not (?![\\(=])");
 
   private ExpressionTransformer() {}
 
@@ -316,63 +310,13 @@ public class ExpressionTransformer {
       }
       String value = segment.value().trim();
       if (!value.isEmpty()) {
-        String converted = handleExpression(value);
-        expressions.add(
-            segments.size() > 1 && converted.startsWith("if ") ? "(" + converted + ")" : converted);
+        expressions.add(handleExpression(value));
       }
     }
     return (dmnMode ? "" : "=") + String.join(" + ", expressions);
   }
 
   private boolean isKnownStringExpression(String expression) {
-    ExpressionGroups groups = new ExpressionGroups(expression);
-    Deque<ConditionalRange> pending = new ArrayDeque<>();
-    pending.push(
-        new ConditionalRange(
-            0,
-            expression.length(),
-            false,
-            false,
-            new ConditionalDelimiters(expression, groups, 0, expression.length())));
-    while (!pending.isEmpty()) {
-      ConditionalRange range = pending.pop();
-      int start = range.start();
-      int end = range.end();
-      while (start < end && Character.isWhitespace(expression.charAt(start))) {
-        start++;
-      }
-      while (end > start && Character.isWhitespace(expression.charAt(end - 1))) {
-        end--;
-      }
-      if (start == end) {
-        return false;
-      }
-      if (expression.charAt(start) == '(' && groups.groupClose(start) == end - 1) {
-        pending.push(
-            new ConditionalRange(
-                start + 1,
-                end - 1,
-                false,
-                false,
-                new ConditionalDelimiters(expression, groups, start + 1, end - 1)));
-        continue;
-      }
-      int question = range.delimiters().firstQuestionMark(start, end);
-      if (question >= 0) {
-        int colon = range.delimiters().matchingColon(question);
-        if (question == start || colon < 0 || colon >= end) {
-          return false;
-        }
-        pending.push(new ConditionalRange(question + 1, colon, false, false, range.delimiters()));
-        pending.push(new ConditionalRange(colon + 1, end, false, false, range.delimiters()));
-      } else if (!isKnownStringValue(expression.substring(start, end))) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private boolean isKnownStringValue(String expression) {
     Matcher propertyAccess = SPIN_PROPERTY_ACCESS_PATTERN.matcher(expression);
     if (propertyAccess.matches()) {
       return propertyAccess.group(4) != null;
@@ -452,18 +396,81 @@ public class ExpressionTransformer {
     protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     protectedExpression = replaceQuotedPropertyAccesses(protectedExpression, stringLiterals);
     String replaced =
-        rewriteUnaryOperator(protectedExpression, NOT_EMPTY_OPERATOR, false, "not(", "=null)");
-    replaced = rewriteUnaryOperator(replaced, EMPTY_OPERATOR, false, "", "=null");
-    replaced = rewriteUnaryOperator(replaced, NOT_GROUP_OPERATOR, true, "not", "");
-    replaced = rewriteUnaryOperator(replaced, NOT_SYMBOL_OPERATOR, false, "not(", ")");
-    replaced = rewriteUnaryOperator(replaced, NOT_WORD_OPERATOR, false, "not(", ")");
-    replaced =
-        replaced
+        protectedExpression.indexOf('?') < 0
+            ? replaceOperators(protectedExpression, stringLiterals)
+            : replaceConditionals(protectedExpression, stringLiterals);
+    return restoreStringLiterals(replaced, stringLiterals);
+  }
+
+  /**
+   * Rewrites the JUEL conditional operator {@code a ? b : c} as the FEEL expression {@code if a
+   * then b else c}. The operator has the lowest precedence and is right-associative, so the
+   * expression is split at its top-level {@code ?} and {@code :} and each operand is converted on
+   * its own. A conditional inside parentheses or brackets is left for manual review.
+   */
+  private String replaceConditionals(String expression, List<JuelStringLiteral> stringLiterals) {
+    int[] position = {0};
+    String converted = replaceConditional(expression, position, stringLiterals, 0);
+    if (position[0] < expression.length()) {
+      throw new UnconvertibleExpressionException("':' without matching '?'");
+    }
+    return converted;
+  }
+
+  private String replaceConditional(
+      String expression, int[] position, List<JuelStringLiteral> stringLiterals, int nesting) {
+    if (nesting > MAX_CONDITIONAL_NESTING) {
+      throw new UnconvertibleExpressionException("conditional nested too deeply");
+    }
+    int start = position[0];
+    int groupDepth = 0;
+    for (; position[0] < expression.length(); position[0]++) {
+      char character = expression.charAt(position[0]);
+      if (character == '(' || character == '[') {
+        groupDepth++;
+      } else if (character == ')' || character == ']') {
+        groupDepth--;
+      } else if (character == '?' && groupDepth != 0) {
+        throw new UnconvertibleExpressionException("conditional inside a group");
+      } else if ((character == '?' || character == ':') && groupDepth == 0) {
+        break;
+      }
+    }
+    String operand = expression.substring(start, position[0]).strip();
+    if (operand.isEmpty()) {
+      throw new UnconvertibleExpressionException("missing conditional operand");
+    }
+    operand = replaceOperators(operand, stringLiterals);
+    if (position[0] == expression.length() || expression.charAt(position[0]) == ':') {
+      return operand;
+    }
+    position[0]++;
+    String whenTrue = replaceConditional(expression, position, stringLiterals, nesting + 1);
+    if (position[0] == expression.length()) {
+      throw new UnconvertibleExpressionException("'?' without matching ':'");
+    }
+    position[0]++;
+    String whenFalse = replaceConditional(expression, position, stringLiterals, nesting + 1);
+    return "if " + operand + " then " + whenTrue + " else " + whenFalse;
+  }
+
+  private String replaceOperators(String expression, List<JuelStringLiteral> stringLiterals) {
+    String replaced =
+        expression
+            .replaceAll("empty (\\S*)", "$1=null")
+            // replace all !x with not(x)
+            .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
+            // replace all not x with not(x)
+            .replaceAll("not (?![\\(=])([\\S-^]*)", "not($1)")
+            // replace all x["y"] with x.y
+            .replaceAll("\\[\\\"(\\D[^\\]\\[]*)\\\"]", ".$1")
             .replaceAll(" gt ", " > ")
             .replaceAll(" lt ", " < ")
             .replaceAll("==", "=")
             .replaceAll(" eq ", " = ")
             .replaceAll(" ne ", " != ")
+            // replace all !(x and y) with not(x and y)
+            .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
             .replaceAll(" \\|\\| ", " or ");
     replaced = replaceExecutionGetVariableCalls(replaced, stringLiterals);
@@ -479,148 +486,7 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
-    return transformConditionalOperator(restoreStringLiterals(replaced, stringLiterals));
-  }
-
-  /**
-   * Rewrites every occurrence of a JUEL unary operator with its complete operand into {@code prefix
-   * + operand + suffix}, including the occurrences within the operand. The operand ends at the
-   * first top-level whitespace, conditional operator or closing bracket, so balanced groups such as
-   * {@code empty (a ? b : c)} are kept whole. A group operand is a balanced parenthesized group
-   * instead.
-   */
-  private static String rewriteUnaryOperator(
-      String expression, Pattern operator, boolean groupOperand, String prefix, String suffix) {
-    // transparent bounds keep the lookarounds of the operator as within the complete expression
-    Matcher matcher = operator.matcher(expression).useTransparentBounds(true);
-    if (!matcher.find()) {
-      return expression;
-    }
-    UnaryOperands operands = new UnaryOperands(expression);
-    StringBuilder result = new StringBuilder(expression.length() + 16);
-    // the ends of the operands being rewritten, innermost first; an operator within an operand is
-    // rewritten within it, without recursion
-    Deque<Integer> operandEnds = new ArrayDeque<>();
-    int last = 0;
-    while (true) {
-      int limit = operandEnds.isEmpty() ? expression.length() : operandEnds.peek();
-      matcher.region(last, limit);
-      if (last < limit && matcher.find()) {
-        int operandStart = matcher.end();
-        int end =
-            groupOperand
-                ? operands.groupEnd(operandStart, limit)
-                : operands.unaryEnd(operandStart, limit);
-        result.append(expression, last, matcher.start());
-        if (end == operandStart) {
-          result.append(expression, matcher.start(), operandStart);
-        } else {
-          result.append(prefix);
-          operandEnds.push(end);
-        }
-        last = operandStart;
-      } else {
-        result.append(expression, last, limit);
-        last = limit;
-        if (operandEnds.isEmpty()) {
-          return result.toString();
-        }
-        operandEnds.pop();
-        result.append(suffix);
-      }
-    }
-  }
-
-  /**
-   * The bracket structure of an expression, computed in one scan so that the end of every unary
-   * operand is found without rescanning nested groups or operands.
-   */
-  private static final class UnaryOperands {
-    private final int[] parenthesisCloses;
-    // per position, the first top-level operand end from it, or -1 if an unclosed bracket precedes
-    private final int[] operandStops;
-    // per position, the bracket depth before it
-    private final int[] depths;
-
-    private UnaryOperands(String expression) {
-      int length = expression.length();
-      parenthesisCloses = new int[length];
-      int[] bracketCloses = new int[length];
-      Arrays.fill(parenthesisCloses, -1);
-      Arrays.fill(bracketCloses, -1);
-      depths = new int[length + 1];
-      int[] openParentheses = new int[8];
-      int openParenthesisCount = 0;
-      int[] openBrackets = new int[8];
-      int openBracketCount = 0;
-      for (int i = 0; i < length; i++) {
-        char c = expression.charAt(i);
-        depths[i + 1] = depths[i];
-        if (c == '(' || c == '[') {
-          depths[i + 1]++;
-          if (openBracketCount == openBrackets.length) {
-            openBrackets = Arrays.copyOf(openBrackets, openBracketCount * 2);
-          }
-          openBrackets[openBracketCount++] = i;
-          if (c == '(') {
-            if (openParenthesisCount == openParentheses.length) {
-              openParentheses = Arrays.copyOf(openParentheses, openParenthesisCount * 2);
-            }
-            openParentheses[openParenthesisCount++] = i;
-          }
-        } else if (c == ')' || c == ']') {
-          depths[i + 1]--;
-          if (openBracketCount > 0) {
-            bracketCloses[openBrackets[--openBracketCount]] = i;
-          }
-          if (c == ')' && openParenthesisCount > 0) {
-            parenthesisCloses[openParentheses[--openParenthesisCount]] = i;
-          }
-        }
-      }
-      operandStops = new int[length + 1];
-      operandStops[length] = length;
-      for (int i = length - 1; i >= 0; i--) {
-        char c = expression.charAt(i);
-        if (c == '(' || c == '[') {
-          operandStops[i] = bracketCloses[i] < 0 ? -1 : operandStops[bracketCloses[i] + 1];
-        } else if (c == ')'
-            || c == ']'
-            || Character.isWhitespace(c)
-            || c == '?'
-            || c == ':'
-            || c == ',') {
-          operandStops[i] = i;
-        } else {
-          operandStops[i] = operandStops[i + 1];
-        }
-      }
-    }
-
-    /**
-     * Returns the end of the operand starting at {@code start} within {@code [start, limit)}, or
-     * {@code start} if it is empty or unbalanced.
-     */
-    private int unaryEnd(int start, int limit) {
-      int stop = operandStops[start];
-      if (stop >= 0 && stop <= limit) {
-        return stop;
-      }
-      // no top-level end before the limit: the operand extends to it unless a group is still open
-      return depths[limit] == depths[start] ? limit : start;
-    }
-
-    /**
-     * Returns the end of the balanced group starting at {@code start} within {@code [start,
-     * limit)}, or {@code start}.
-     */
-    private int groupEnd(int start, int limit) {
-      if (start >= limit) {
-        return start;
-      }
-      int close = parenthesisCloses[start];
-      return close >= 0 && close < limit ? close + 1 : start;
-    }
+    return replaced;
   }
 
   private String transformSpinExpression(String expression) {
@@ -1008,528 +874,6 @@ public class ExpressionTransformer {
   private static final class UnconvertibleExpressionException extends RuntimeException {
     private UnconvertibleExpressionException(String reason) {
       super(reason, null, false, false);
-    }
-  }
-
-  /**
-   * Transforms the JUEL conditional operator {@code cond ? a : b} into the FEEL expression {@code
-   * if cond then a else b}. Handles nested conditionals in grouped expressions and ignores {@code
-   * ?} and {@code :} inside string literals and FEEL backtick names.
-   */
-  private String transformConditionalOperator(String expression) {
-    ExpressionGroups groups = new ExpressionGroups(expression);
-    StringBuilder result = new StringBuilder(expression.length() + 16);
-    // the expression and its groups are expanded through one work stack, so neither nested
-    // groups nor nested conditionals recurse or rescan their content
-    Deque<Object> pending = new ArrayDeque<>();
-    pending.push(new ConditionalGroup(0, expression.length(), false));
-    while (!pending.isEmpty()) {
-      Object item = pending.pop();
-      if (item instanceof ConditionalText text) {
-        result.append(text.text());
-      } else if (item instanceof ConditionalSlice slice) {
-        result.append(expression, slice.start(), slice.end());
-      } else if (item instanceof ConditionalGroup group) {
-        ConditionalDelimiters delimiters =
-            new ConditionalDelimiters(expression, groups, group.start(), group.end());
-        pending.push(
-            new ConditionalRange(
-                group.start(), group.end(), group.indexContext(), false, delimiters));
-      } else {
-        expandConditionalRange(expression, groups, (ConditionalRange) item, pending);
-      }
-    }
-    return result.toString();
-  }
-
-  /**
-   * Expands the conditional of a range of a complete expression or group content into the work
-   * stack, or its groups if it has none.
-   */
-  private static void expandConditionalRange(
-      String expression, ExpressionGroups groups, ConditionalRange range, Deque<Object> pending) {
-    int rangeStart = range.start();
-    int rangeEnd = range.end();
-    if (range.operand()) {
-      // trimmed like String#trim
-      while (rangeStart < rangeEnd && expression.charAt(rangeStart) <= ' ') {
-        rangeStart++;
-      }
-      while (rangeEnd > rangeStart && expression.charAt(rangeEnd - 1) <= ' ') {
-        rangeEnd--;
-      }
-    }
-    ConditionalDelimiters delimiters = range.delimiters();
-    int questionMark = delimiters.firstQuestionMark(rangeStart, rangeEnd);
-    if (questionMark < 0) {
-      String constantIndex =
-          range.operand()
-                  && range.indexContext()
-                  && !groups.hasConditionalMarker(rangeStart, rangeEnd)
-              ? constantFeelIndex(expression.substring(rangeStart, rangeEnd))
-              : null;
-      if (constantIndex != null) {
-        pending.push(new ConditionalText(constantIndex));
-      } else {
-        pushGroups(expression, groups, rangeStart, rangeEnd, range.indexContext(), pending);
-      }
-      return;
-    }
-    int colon = delimiters.matchingColon(questionMark);
-    if (colon < 0) {
-      pending.push(new ConditionalSlice(rangeStart, rangeEnd));
-      return;
-    }
-    // the condition is never an index, the branches are when the conditional is one
-    pending.push(new ConditionalRange(colon + 1, rangeEnd, range.indexContext(), true, delimiters));
-    pending.push(new ConditionalText(" else "));
-    pending.push(
-        new ConditionalRange(questionMark + 1, colon, range.indexContext(), true, delimiters));
-    pending.push(new ConditionalText(" then "));
-    pending.push(new ConditionalRange(rangeStart, questionMark, false, true, delimiters));
-    pending.push(new ConditionalText("if "));
-  }
-
-  /**
-   * Evaluates a branch made only of numeric literals and arithmetic with JUEL semantics and returns
-   * the equivalent FEEL index, or {@code null} if the branch is not such a constant. A negative
-   * JUEL index is out of range and yields null, so it maps to the FEEL index 0, which also yields
-   * null. A branch that is not valid JUEL, such as an integer literal beyond the long range, is not
-   * a constant.
-   */
-  private static String constantFeelIndex(String expression) {
-    NumericExpressionParser parser = new NumericExpressionParser(expression);
-    Number value = parser.evaluate();
-    if (value == null) {
-      return null;
-    }
-    // JUEL coerces a numeric list index with Number#intValue, which wraps longs and saturates
-    // doubles
-    int index = value.intValue();
-    return index < 0 ? "0" : String.valueOf((long) index + 1);
-  }
-
-  /**
-   * Parses numeric literal arithmetic, evaluating it like JUEL (long with silent overflow, or
-   * double for decimals and /).
-   */
-  private static final class NumericExpressionParser {
-    private static final char PLUS_SIGN = 'p';
-    private static final char MINUS_SIGN = 'm';
-    private final String expression;
-    private int index;
-
-    private NumericExpressionParser(String expression) {
-      this.expression = expression;
-    }
-
-    /**
-     * Evaluates the expression with explicit operand and operator stacks, so that deeply nested
-     * groups or sign chains do not recurse.
-     */
-    private Number evaluate() {
-      Deque<Number> operands = new ArrayDeque<>();
-      Deque<Character> operators = new ArrayDeque<>();
-      boolean expectOperand = true;
-      while (true) {
-        if (expectOperand) {
-          if (consume('+')) {
-            operators.push(PLUS_SIGN);
-          } else if (consume('-')) {
-            operators.push(MINUS_SIGN);
-          } else if (consume('(')) {
-            operators.push('(');
-          } else {
-            Number number = parseNumber();
-            if (number == null) {
-              return null;
-            }
-            operands.push(number);
-            expectOperand = false;
-          }
-        } else if (consume(')')) {
-          while (!operators.isEmpty() && operators.peek() != '(') {
-            applyOperator(operators.pop(), operands);
-          }
-          if (operators.isEmpty()) {
-            return null;
-          }
-          operators.pop();
-        } else {
-          char operator;
-          if (consume('+')) {
-            operator = '+';
-          } else if (consume('-')) {
-            operator = '-';
-          } else if (consume('*')) {
-            operator = '*';
-          } else if (consume('/')) {
-            operator = '/';
-          } else {
-            break;
-          }
-          // the binary operators are left-associative
-          while (!operators.isEmpty()
-              && operators.peek() != '('
-              && precedence(operators.peek()) >= precedence(operator)) {
-            applyOperator(operators.pop(), operands);
-          }
-          operators.push(operator);
-          expectOperand = true;
-        }
-      }
-      while (!operators.isEmpty()) {
-        char operator = operators.pop();
-        if (operator == '(') {
-          return null;
-        }
-        applyOperator(operator, operands);
-      }
-      return atEnd() ? operands.pop() : null;
-    }
-
-    private static int precedence(char operator) {
-      return switch (operator) {
-        case PLUS_SIGN, MINUS_SIGN -> 3;
-        case '*', '/' -> 2;
-        default -> 1;
-      };
-    }
-
-    private static void applyOperator(char operator, Deque<Number> operands) {
-      Number right = operands.pop();
-      if (operator == PLUS_SIGN) {
-        operands.push(right);
-      } else if (operator == MINUS_SIGN) {
-        operands.push(right instanceof Long l ? (Number) (-l) : (Number) (-right.doubleValue()));
-      } else {
-        operands.push(apply(operands.pop(), right, operator));
-      }
-    }
-
-    private static Number apply(Number left, Number right, char operator) {
-      if (operator == '/' || left instanceof Double || right instanceof Double) {
-        double l = left.doubleValue();
-        double r = right.doubleValue();
-        return switch (operator) {
-          case '+' -> l + r;
-          case '-' -> l - r;
-          case '*' -> l * r;
-          default -> l / r;
-        };
-      }
-      long l = left.longValue();
-      long r = right.longValue();
-      return switch (operator) {
-        case '+' -> l + r;
-        case '-' -> l - r;
-        default -> l * r;
-      };
-    }
-
-    private Number parseNumber() {
-      skipWhitespace();
-      int numberStart = index;
-      boolean hasDigits = consumeDigits();
-      boolean decimal = false;
-      if (index < expression.length() && expression.charAt(index) == '.') {
-        index++;
-        decimal = true;
-        hasDigits |= consumeDigits();
-      }
-      if (!hasDigits) {
-        return null;
-      }
-      if (index < expression.length()
-          && (expression.charAt(index) == 'e' || expression.charAt(index) == 'E')) {
-        decimal = true;
-        index++;
-        if (index < expression.length()
-            && (expression.charAt(index) == '+' || expression.charAt(index) == '-')) {
-          index++;
-        }
-        if (!consumeDigits()) {
-          return null;
-        }
-      }
-      String literal = expression.substring(numberStart, index);
-      if (decimal) {
-        return Double.parseDouble(literal);
-      }
-      try {
-        return Long.parseLong(literal);
-      } catch (NumberFormatException e) {
-        // JUEL rejects integer literals beyond the long range
-        return null;
-      }
-    }
-
-    private boolean consumeDigits() {
-      int start = index;
-      while (index < expression.length() && Character.isDigit(expression.charAt(index))) {
-        index++;
-      }
-      return index > start;
-    }
-
-    private boolean consume(char expected) {
-      skipWhitespace();
-      if (index < expression.length() && expression.charAt(index) == expected) {
-        index++;
-        return true;
-      }
-      return false;
-    }
-
-    private void skipWhitespace() {
-      while (index < expression.length() && Character.isWhitespace(expression.charAt(index))) {
-        index++;
-      }
-    }
-
-    private boolean atEnd() {
-      skipWhitespace();
-      return index == expression.length();
-    }
-  }
-
-  /**
-   * Pushes the top-level text and groups of {@code expression[start, end)} to the work stack, or
-   * the range as is if one of its groups is unbalanced.
-   */
-  private static void pushGroups(
-      String expression,
-      ExpressionGroups groups,
-      int start,
-      int end,
-      boolean indexContext,
-      Deque<Object> pending) {
-    int firstCode = start;
-    while (firstCode < end && Character.isWhitespace(expression.charAt(firstCode))) {
-      firstCode++;
-    }
-    int lastCode = end - 1;
-    while (lastCode > firstCode && Character.isWhitespace(expression.charAt(lastCode))) {
-      lastCode--;
-    }
-    List<Object> items = new ArrayList<>();
-    int copied = start;
-    for (int i = start; i < end; i++) {
-      int close = groups.groupClose(i);
-      if (close == ExpressionGroups.NONE) {
-        continue;
-      }
-      if (close < 0 || close >= end) {
-        // unbalanced parentheses, leave the expression as is
-        pending.push(new ConditionalSlice(start, end));
-        return;
-      }
-      // a subscript is an index context; a group spanning a whole subscript stays one
-      boolean groupIndexContext =
-          expression.charAt(i) == '[' || (indexContext && i == firstCode && close == lastCode);
-      items.add(new ConditionalSlice(copied, i + 1));
-      items.add(new ConditionalGroup(i + 1, close, groupIndexContext));
-      copied = close;
-      i = close;
-    }
-    items.add(new ConditionalSlice(copied, end));
-    for (int i = items.size() - 1; i >= 0; i--) {
-      pending.push(items.get(i));
-    }
-  }
-
-  private record ConditionalRange(
-      int start,
-      int end,
-      boolean indexContext,
-      boolean operand,
-      ConditionalDelimiters delimiters) {}
-
-  /** The content of a complete expression or group whose conditionals are still to transform. */
-  private record ConditionalGroup(int start, int end, boolean indexContext) {}
-
-  private record ConditionalText(String text) {}
-
-  private record ConditionalSlice(int start, int end) {}
-
-  /**
-   * The quoting and bracket structure of an expression, computed in one scan so that the ranges of
-   * nested groups can be skipped without rescanning them.
-   */
-  private static final class ExpressionGroups {
-    private static final int NONE = -2;
-    private static final byte CODE = 0;
-    private static final byte QUOTED = 1;
-    private static final byte OPENING = 2;
-    private static final byte CLOSING = 3;
-
-    private final byte[] kinds;
-    private final int[] conditionalMarkers;
-    // per opening parenthesis or square bracket, its closing one or -1; otherwise NONE
-    private final int[] groupCloses;
-    // per opening bracket including curly brackets, its closing one or -1; otherwise NONE
-    private final int[] nestingCloses;
-
-    private ExpressionGroups(String expression) {
-      int length = expression.length();
-      kinds = new byte[length];
-      groupCloses = new int[length];
-      nestingCloses = new int[length];
-      int[] conditionalMarkers = new int[8];
-      int conditionalMarkerCount = 0;
-      Arrays.fill(groupCloses, NONE);
-      Arrays.fill(nestingCloses, NONE);
-      int[] openGroups = new int[8];
-      int openGroupCount = 0;
-      int[] openNestings = new int[8];
-      int openNestingCount = 0;
-      char quote = 0;
-      for (int i = 0; i < length; i++) {
-        char c = expression.charAt(i);
-        if (quote != 0) {
-          kinds[i] = QUOTED;
-          if (c == '\\' && quote != '`') {
-            if (i + 1 < length) {
-              kinds[i + 1] = QUOTED;
-            }
-            i++;
-          } else if (c == quote) {
-            quote = 0;
-          }
-        } else if (c == '"' || c == '\'' || c == '`') {
-          kinds[i] = QUOTED;
-          quote = c;
-        } else if (c == '(' || c == '[' || c == '{') {
-          kinds[i] = OPENING;
-          nestingCloses[i] = -1;
-          if (openNestingCount == openNestings.length) {
-            openNestings = Arrays.copyOf(openNestings, openNestingCount * 2);
-          }
-          openNestings[openNestingCount++] = i;
-          if (c != '{') {
-            groupCloses[i] = -1;
-            if (openGroupCount == openGroups.length) {
-              openGroups = Arrays.copyOf(openGroups, openGroupCount * 2);
-            }
-            openGroups[openGroupCount++] = i;
-          }
-        } else if (c == ')' || c == ']' || c == '}') {
-          kinds[i] = CLOSING;
-          if (openNestingCount > 0) {
-            nestingCloses[openNestings[--openNestingCount]] = i;
-          }
-          if (c != '}' && openGroupCount > 0) {
-            groupCloses[openGroups[--openGroupCount]] = i;
-          }
-        } else if (c == '?') {
-          if (conditionalMarkerCount == conditionalMarkers.length) {
-            conditionalMarkers = Arrays.copyOf(conditionalMarkers, conditionalMarkerCount * 2);
-          }
-          conditionalMarkers[conditionalMarkerCount++] = i;
-        }
-      }
-      this.conditionalMarkers = Arrays.copyOf(conditionalMarkers, conditionalMarkerCount);
-    }
-
-    private byte kind(int index) {
-      return kinds[index];
-    }
-
-    private boolean hasConditionalMarker(int start, int end) {
-      int index = Arrays.binarySearch(conditionalMarkers, start);
-      if (index < 0) {
-        index = -index - 1;
-      }
-      return index < conditionalMarkers.length && conditionalMarkers[index] < end;
-    }
-
-    /**
-     * Returns the bracket closing the parenthesis or square bracket at {@code index}, -1 if it is
-     * not closed, or {@link #NONE} if there is no such opening bracket.
-     */
-    private int groupClose(int index) {
-      return groupCloses[index];
-    }
-
-    /** Like {@link #groupClose(int)}, but also for curly brackets. */
-    private int nestingClose(int index) {
-      return nestingCloses[index];
-    }
-  }
-
-  /**
-   * The top-level conditional delimiters of a range, ignoring those in string literals, FEEL
-   * backtick names and groups. Each {@code ?} is paired with the {@code :} that closes it, so a
-   * nested conditional in a branch never needs a rescan.
-   */
-  private static final class ConditionalDelimiters {
-    private final int[] questionMarks;
-    private final int[] colons;
-    private final int count;
-
-    private ConditionalDelimiters(String expression, ExpressionGroups groups, int start, int end) {
-      int[] questionMarks = new int[8];
-      int[] colons = new int[8];
-      int[] open = new int[8];
-      int count = 0;
-      int openCount = 0;
-      int depth = 0;
-      scan:
-      for (int i = start; i < end; i++) {
-        switch (groups.kind(i)) {
-          case ExpressionGroups.OPENING -> {
-            if (depth != 0) {
-              depth++;
-              continue;
-            }
-            // a top-level group holds no top-level delimiter, so it is skipped
-            int close = groups.nestingClose(i);
-            if (close < 0 || close >= end) {
-              // never closed, so no delimiter follows on the top level
-              break scan;
-            }
-            i = close;
-          }
-          case ExpressionGroups.CLOSING -> depth--;
-          case ExpressionGroups.CODE -> {
-            char c = expression.charAt(i);
-            if (depth == 0 && c == '?') {
-              if (count == questionMarks.length) {
-                questionMarks = Arrays.copyOf(questionMarks, count * 2);
-                colons = Arrays.copyOf(colons, count * 2);
-              }
-              if (openCount == open.length) {
-                open = Arrays.copyOf(open, openCount * 2);
-              }
-              questionMarks[count] = i;
-              colons[count] = -1;
-              open[openCount++] = count++;
-            } else if (depth == 0 && c == ':' && openCount > 0) {
-              colons[open[--openCount]] = i;
-            }
-          }
-          default -> {
-            // quoted
-          }
-        }
-      }
-      this.questionMarks = questionMarks;
-      this.colons = colons;
-      this.count = count;
-    }
-
-    /** Returns the first top-level {@code ?} in {@code [from, to)}, or -1. */
-    private int firstQuestionMark(int from, int to) {
-      int index = Arrays.binarySearch(questionMarks, 0, count, from);
-      if (index < 0) {
-        index = -index - 1;
-      }
-      return index < count && questionMarks[index] < to ? questionMarks[index] : -1;
-    }
-
-    /** Returns the {@code :} closing the given top-level {@code ?}, or -1. */
-    private int matchingColon(int questionMark) {
-      return colons[Arrays.binarySearch(questionMarks, 0, count, questionMark)];
     }
   }
 }

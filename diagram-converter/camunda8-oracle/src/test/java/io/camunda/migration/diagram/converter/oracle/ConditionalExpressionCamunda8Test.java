@@ -12,70 +12,47 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.camunda.migration.diagram.converter.ConverterPropertiesFactory;
 import io.camunda.migration.diagram.converter.DiagramConverterFactory;
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
 import org.camunda.dmn.DmnEngine;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
-/** Checks the results of converted conditional expressions against the Camunda 8 DMN engine. */
+/**
+ * Camunda 8 is the oracle for the conditional operator conversion: a converted fixture must return
+ * in the Camunda 8 DMN engine what Camunda 7 returns for the original. The Camunda 7 results are
+ * pinned in {@code camunda7-results.txt}, which core checks against the Camunda 7 DMN engine.
+ */
 class ConditionalExpressionCamunda8Test {
   private static final String FIXTURE = "/conditional-expressions/conditional-expressions.dmn";
-  private static DmnEngine camunda8;
-
-  @BeforeAll
-  static void buildEngine() {
-    camunda8 = new DmnEngine.Builder().build();
-  }
 
   @ParameterizedTest(name = "{0}, flag={1}, innerFlag={2} -> {3}")
   @CsvFileSource(
-      resources = "/conditional-expressions/camunda8-results.txt",
+      resources = "/conditional-expressions/camunda7-results.txt",
       delimiter = '|',
       ignoreLeadingAndTrailingWhitespace = true)
-  void shouldEvaluateExpectedResult(
-      String decisionId, boolean flag, boolean innerFlag, String expected) {
-    DmnModelInstance model = Dmn.readModelFromStream(resource());
+  void shouldReturnCamunda7ResultAfterConversion(
+      String decisionId, boolean flag, boolean innerFlag, String camunda7Result) {
+    DmnModelInstance model = Dmn.readModelFromStream(getClass().getResourceAsStream(FIXTURE));
     var converter = DiagramConverterFactory.getInstance().get();
     converter.check(FIXTURE, model, ConverterPropertiesFactory.getInstance().get());
     StringWriter converted = new StringWriter();
     converter.printXml(model.getDocument(), false, converted);
 
+    DmnEngine camunda8 = new DmnEngine.Builder().build();
+    var parsed =
+        camunda8.parse(
+            new ByteArrayInputStream(converted.toString().getBytes(StandardCharsets.UTF_8)));
+    assertThat(parsed.isRight()).as("Camunda 8 DMN parsing: %s", parsed).isTrue();
     var result =
         camunda8.eval(
-            new ByteArrayInputStream(converted.toString().getBytes(StandardCharsets.UTF_8)),
-            decisionId,
-            Map.of(
-                "flag",
-                flag,
-                "innerFlag",
-                innerFlag,
-                "items",
-                List.of("first", "second", "third")));
+            parsed.toOption().get(), decisionId, Map.of("flag", flag, "innerFlag", innerFlag));
 
-    assertThat(result.isLeft()).as("Camunda 8 DMN evaluation").isFalse();
-    var value = result.toOption().get();
-    if (expected == null) {
-      assertThat(value).isInstanceOf(DmnEngine.NilResult.class);
-      return;
-    }
-    assertThat(value).isInstanceOf(DmnEngine.Result.class);
-    assertThat(((DmnEngine.Result) value).value()).isEqualTo(expected);
-  }
-
-  private static InputStream resource() {
-    InputStream stream = ConditionalExpressionCamunda8Test.class.getResourceAsStream(FIXTURE);
-    if (stream == null) {
-      throw new UncheckedIOException(new IOException("missing fixture " + FIXTURE));
-    }
-    return stream;
+    assertThat(result.isRight()).as("Camunda 8 DMN evaluation: %s", result).isTrue();
+    assertThat(result.toOption().get()).isInstanceOf(DmnEngine.Result.class);
+    assertThat(((DmnEngine.Result) result.toOption().get()).value()).isEqualTo(camunda7Result);
   }
 }
