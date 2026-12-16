@@ -94,7 +94,7 @@ public class PrepareJobWorkerBeneathExternalWorkerRecipe extends Recipe {
 
             for (Statement stmt : currentStatements) {
               if (stmt instanceof J.MethodDeclaration methDecl
-                  && methDecl.getSimpleName().equals("execute")) {
+                  && ExternalTaskCallbacks.isCallback(methDecl)) {
                 String workerName =
                     Character.toLowerCase(classDeclaration.getSimpleName().charAt(0))
                         + classDeclaration.getSimpleName().substring(1);
