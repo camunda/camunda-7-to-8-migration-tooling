@@ -150,6 +150,20 @@ public class MessageFactory {
     return INSTANCE.staticMessage("script-connector-context-conflict");
   }
 
+  public static Message scriptConnectorInputConflict(String input) {
+    return INSTANCE.composeMessage(
+        "script-connector-input-conflict", ContextBuilder.builder().entry("input", input).build());
+  }
+
+  public static Message scriptConnectorModelerTemplate(String attributeName, String value) {
+    return INSTANCE.composeMessage(
+        "script-connector-modeler-template",
+        ContextBuilder.builder()
+            .entry("attributeName", attributeName)
+            .entry("value", value)
+            .build());
+  }
+
   public static Message scriptConnectorResourceUnknownLanguage(
       String resource, String scriptFormat) {
     return INSTANCE.composeMessage(

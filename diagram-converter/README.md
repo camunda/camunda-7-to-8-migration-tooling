@@ -107,7 +107,10 @@ By default, non-FEEL script tasks are converted to the community
 (`io.camunda.community:script-connector:1`). Install the connector in the target
 runtime and map the process variables the script needs into its `context` input.
 The converter adds an empty `context` only when no existing Zeebe or Camunda input
-mapping already targets `context`. The connector detects a resource's language from
+mapping already targets `context`. Existing inputs for `script.type`, `script.language`,
+`script.resource` or `script.embedded` are reused when they match the converted value;
+otherwise they are kept and reported as a task. The connector element template replaces any
+Camunda 7 `modelerTemplate`/`modelerTemplateVersion` on the task. The connector detects a resource's language from
 its file suffix (`.js`, `.groovy`, `.gvy`, `.gy`, `.gsh`, `.kt`, `.mustache`), so
 a resource whose suffix is missing or does not match `scriptFormat` is reported
 as a task. External script resources without a scheme or with `classpath://` are rewritten to

@@ -9,6 +9,7 @@ package io.camunda.migration.diagram.converter.visitor.impl.activity;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.NamespaceUri;
+import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
@@ -18,6 +19,7 @@ import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
 import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.element.InputOutputParameterVisitor;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +34,12 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   private static final String LEGACY_SCRIPT_JOB_TYPE = "script";
   private static final String CLASSPATH_RESOURCE_PREFIX = "classpath:";
   private static final String CONTEXT_INPUT = "context";
+  private static final String TEMPLATE_ID_HEADER = "elementTemplateId";
+  private static final String TEMPLATE_VERSION_HEADER = "elementTemplateVersion";
+  public static final String SCRIPT_TYPE_INPUT = "script.type";
+  public static final String SCRIPT_LANGUAGE_INPUT = "script.language";
+  public static final String SCRIPT_RESOURCE_INPUT = "script.resource";
+  public static final String SCRIPT_EMBEDDED_INPUT = "script.embedded";
 
   /**
    * File suffixes the script connector derives a resource's language from, mirroring its {@code
@@ -92,7 +100,7 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     if (!canBeInternalScript(context) && (hasScriptFormat || resourceScript)) {
       if (usesScriptConnector(context)) {
         int contextInputs = countContextInputs(context.getElement());
-        addScriptConnectorConversion(context, scriptFormat, resourceScript, contextInputs == 0);
+        addScriptConnectorConversion(context, contextInputs == 0);
         context.addMessage(
             contextInputs == 0
                 ? MessageFactory.scriptConnector()
@@ -100,9 +108,21 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
         if (contextInputs > 1) {
           context.addMessage(MessageFactory.scriptConnectorContextConflict());
         }
-        if (resourceScript) {
-          String resource = scriptResource(context.getElement());
-          String connectorResource = toConnectorResource(resource);
+        addConnectorInput(
+            context,
+            context.getElement(),
+            SCRIPT_TYPE_INPUT,
+            resourceScript ? "resource" : "embedded",
+            false);
+        String resource = scriptResource(context.getElement());
+        String connectorResource = toConnectorResource(resource);
+        if (resourceScript
+            && addConnectorInput(
+                context,
+                context.getElement(),
+                SCRIPT_RESOURCE_INPUT,
+                Objects.requireNonNullElse(connectorResource, resource),
+                true)) {
           context.addMessage(
               connectorResource == null
                   ? MessageFactory.scriptConnectorResourceManual(resource)
@@ -119,7 +139,10 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
             }
           }
         }
-        if (hasScriptFormat && !resourceScript) {
+        if (hasScriptFormat
+            && !resourceScript
+            && addConnectorInput(
+                context, context.getElement(), SCRIPT_LANGUAGE_INPUT, scriptFormat, true)) {
           context.addMessage(MessageFactory.scriptConnectorFormat(scriptFormat));
         }
       } else if (hasScriptFormat) {
@@ -179,41 +202,125 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     return scriptResource(scriptTask) != null;
   }
 
+  /** Returns whether the current element is a script task converted to the connector. */
+  public static boolean usesScriptConnectorTemplate(DomElementVisitorContext context) {
+    return "scriptTask".equals(context.getElement().getLocalName()) && usesScriptConnector(context);
+  }
+
   private void addScriptConnectorConversion(
-      DomElementVisitorContext context,
-      String scriptFormat,
-      boolean resourceScript,
-      boolean defaultContext) {
-    String resource = scriptResource(context.getElement());
-    String type = resourceScript ? "resource" : "embedded";
+      DomElementVisitorContext context, boolean defaultContext) {
+    boolean templateIdConflict =
+        ExistingZeebeTaskHeaders.hasConflictingHeader(
+            context.getElement(), TEMPLATE_ID_HEADER, SCRIPT_CONNECTOR_ID);
+    boolean templateVersionConflict =
+        ExistingZeebeTaskHeaders.hasConflictingHeader(
+            context.getElement(), TEMPLATE_VERSION_HEADER, SCRIPT_CONNECTOR_VERSION);
+    String elementLocalName = context.getElement().getLocalName();
+    if (templateIdConflict) {
+      context.addMessage(MessageFactory.taskHeaderConflict(elementLocalName, TEMPLATE_ID_HEADER));
+    }
+    if (templateVersionConflict) {
+      context.addMessage(
+          MessageFactory.taskHeaderConflict(elementLocalName, TEMPLATE_VERSION_HEADER));
+    }
     context.addConversion(
         ServiceTaskConvertible.class,
         convertible -> {
           convertible.getZeebeTaskDefinition().setType(SCRIPT_CONNECTOR_TYPE);
           convertible.setZeebeModelerTemplate(SCRIPT_CONNECTOR_ID);
           convertible.setZeebeModelerTemplateVersion(SCRIPT_CONNECTOR_VERSION);
-          convertible.addZeebeTaskHeader("elementTemplateId", SCRIPT_CONNECTOR_ID);
-          convertible.addZeebeTaskHeader("elementTemplateVersion", SCRIPT_CONNECTOR_VERSION);
+          if (!templateIdConflict) {
+            convertible.addZeebeTaskHeader(TEMPLATE_ID_HEADER, SCRIPT_CONNECTOR_ID);
+          }
+          if (!templateVersionConflict) {
+            convertible.addZeebeTaskHeader(TEMPLATE_VERSION_HEADER, SCRIPT_CONNECTOR_VERSION);
+          }
           if (defaultContext) {
             convertible.addZeebeIoMapping(MappingDirection.INPUT, "= {}", CONTEXT_INPUT);
           }
-          convertible.addZeebeIoMapping(
-              MappingDirection.INPUT,
-              InputOutputParameterVisitor.toFeelStringExpression(type),
-              "script.type");
-          if (!resourceScript) {
-            convertible.addZeebeIoMapping(
-                MappingDirection.INPUT,
-                InputOutputParameterVisitor.toFeelStringExpression(scriptFormat),
-                "script.language");
-          } else {
-            convertible.addZeebeIoMapping(
-                MappingDirection.INPUT,
-                InputOutputParameterVisitor.toFeelStringExpression(
-                    Objects.requireNonNullElse(toConnectorResource(resource), resource)),
-                "script.resource");
-          }
         });
+  }
+
+  /**
+   * Adds the connector input {@code target} with {@code value}, unless the script task already maps
+   * that target. An existing mapping with the same value is reused; a different one is kept and
+   * reported, so the converted task never contains duplicate targets.
+   *
+   * @param feel whether to write {@code value} as a FEEL string expression instead of a static
+   *     value (the template's dropdowns only recognize static values)
+   * @return {@code false} if an existing mapping conflicts with {@code value}
+   */
+  public static boolean addConnectorInput(
+      DomElementVisitorContext context,
+      DomElement scriptTask,
+      String target,
+      String value,
+      boolean feel) {
+    String feelValue = InputOutputParameterVisitor.toFeelStringExpression(value);
+    List<String> existing = existingInputSources(scriptTask, target);
+    if (existing.stream().anyMatch(source -> !value.equals(source) && !feelValue.equals(source))) {
+      context.addMessage(MessageFactory.scriptConnectorInputConflict(target));
+      return false;
+    }
+    if (existing.isEmpty()) {
+      String source = feel ? feelValue : value;
+      context.addConversion(
+          AbstractDataMapperConvertible.class,
+          convertible -> convertible.addZeebeIoMapping(MappingDirection.INPUT, source, target));
+    }
+    return true;
+  }
+
+  /**
+   * Returns the sources of the input mappings that will target {@code target}: pre-existing Zeebe
+   * inputs as written, and converted Camunda input parameters as {@code null}, since their
+   * converted source is only known after conversion and is treated as conflicting.
+   */
+  private static List<String> existingInputSources(DomElement scriptTask, String target) {
+    List<String> sources = new ArrayList<>();
+    for (DomElement extensionElements :
+        scriptTask.getChildElementsByNameNs(NamespaceUri.BPMN, "extensionElements")) {
+      for (DomElement ioMapping :
+          extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, "ioMapping")) {
+        for (DomElement input : ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, "input")) {
+          if (target.equals(input.getAttribute("target"))) {
+            sources.add(input.getAttribute("source"));
+          }
+        }
+      }
+      for (DomElement inputOutput :
+          extensionElements.getChildElementsByNameNs(NamespaceUri.CAMUNDA, "inputOutput")) {
+        for (DomElement parameter :
+            inputOutput.getChildElementsByNameNs(
+                NamespaceUri.CAMUNDA, InputOutputParameterVisitor.INPUT_PARAMETER)) {
+          if (target.equals(parameter.getAttribute("name")) && isConvertedCamundaInput(parameter)) {
+            sources.add(null);
+          }
+        }
+      }
+    }
+    return sources;
+  }
+
+  /**
+   * Returns whether a Camunda input parameter is converted to a Zeebe input: plain values and
+   * expressions, and embedded FEEL scripts (see {@link
+   * io.camunda.migration.diagram.converter.visitor.impl.element.ScriptVisitor}); other scripts,
+   * lists and maps are not converted.
+   */
+  private static boolean isConvertedCamundaInput(DomElement parameter) {
+    List<DomElement> children = parameter.getChildElements();
+    if (children.isEmpty()) {
+      return true;
+    }
+    if (children.size() != 1) {
+      return false;
+    }
+    DomElement child = children.get(0);
+    return NamespaceUri.CAMUNDA.equals(child.getNamespaceURI())
+        && "script".equals(child.getLocalName())
+        && "feel".equalsIgnoreCase(child.getAttribute("scriptFormat"))
+        && !child.hasAttribute("resource");
   }
 
   /**
@@ -245,40 +352,11 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
 
   /**
    * Counts the input mappings that will target the connector's {@code context}: pre-existing Zeebe
-   * inputs and Camunda input parameters that are converted to Zeebe inputs (plain values or
-   * expressions; scripts, lists and maps are not converted).
+   * inputs and Camunda input parameters that are converted to Zeebe inputs (see {@link
+   * #isConvertedCamundaInput}).
    */
   private static int countContextInputs(DomElement scriptTask) {
-    int count = 0;
-    for (DomElement extensionElements :
-        scriptTask.getChildElementsByNameNs(NamespaceUri.BPMN, "extensionElements")) {
-      for (DomElement ioMapping :
-          extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, "ioMapping")) {
-        count +=
-            countMatching(
-                ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, "input"), "target");
-      }
-      for (DomElement inputOutput :
-          extensionElements.getChildElementsByNameNs(NamespaceUri.CAMUNDA, "inputOutput")) {
-        count +=
-            countMatching(
-                inputOutput
-                    .getChildElementsByNameNs(
-                        NamespaceUri.CAMUNDA, InputOutputParameterVisitor.INPUT_PARAMETER)
-                    .stream()
-                    .filter(parameter -> parameter.getChildElements().isEmpty())
-                    .toList(),
-                "name");
-      }
-    }
-    return count;
-  }
-
-  private static int countMatching(List<DomElement> elements, String attribute) {
-    return (int)
-        elements.stream()
-            .filter(element -> CONTEXT_INPUT.equals(element.getAttribute(attribute)))
-            .count();
+    return existingInputSources(scriptTask, CONTEXT_INPUT).size();
   }
 
   /**

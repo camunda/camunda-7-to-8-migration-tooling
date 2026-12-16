@@ -9,14 +9,13 @@ package io.camunda.migration.diagram.converter.visitor.impl;
 
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
-import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection;
 import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractBpmnElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
-import io.camunda.migration.diagram.converter.visitor.impl.element.InputOutputParameterVisitor;
+import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ScriptVisitor extends AbstractBpmnElementVisitor {
 
@@ -39,14 +38,10 @@ public class ScriptVisitor extends AbstractBpmnElementVisitor {
       context.addMessage(MessageFactory.internalScript());
     } else if (context.getElement().getParentElement().getLocalName().equals("scriptTask")
         && ScriptTaskVisitor.usesScriptConnector(context)) {
-      if (!ScriptTaskVisitor.isResourceScript(context.getElement().getParentElement())) {
-        context.addConversion(
-            AbstractDataMapperConvertible.class,
-            convertible ->
-                convertible.addZeebeIoMapping(
-                    MappingDirection.INPUT,
-                    InputOutputParameterVisitor.toFeelStringExpression(script),
-                    "script.embedded"));
+      DomElement scriptTask = context.getElement().getParentElement();
+      if (!ScriptTaskVisitor.isResourceScript(scriptTask)
+          && ScriptTaskVisitor.addConnectorInput(
+              context, scriptTask, ScriptTaskVisitor.SCRIPT_EMBEDDED_INPUT, script, true)) {
         context.addMessage(MessageFactory.scriptConnectorEmbedded());
       }
     } else if (ExistingZeebeTaskHeaders.hasConflictingHeader(
