@@ -39,11 +39,13 @@ import {
 } from "lucide-react";
 import DropZone from "./DropZone";
 import FileItem from "./FileItem";
+import AnalysisErrors from "./AnalysisErrors";
 import FileResultsTable from "./FileResultsTable";
 import {
   FINDINGS_TABLE_HEADER,
   SEVERITY_ORDER,
   buildFindingsRows,
+  getAnalysisErrors,
   getHighestSeverity,
   getSeverityStyleKey,
   summarizeFindings,
@@ -264,6 +266,7 @@ function App() {
       index,
       result,
       findingRows,
+      analysisErrorCount: getAnalysisErrors(result.checkResponseJson).length,
       highestSeverity: getHighestSeverity(findingRows),
     };
   });
@@ -290,6 +293,9 @@ function App() {
     ? fileFindingEntries.flatMap((entry) => entry.findingRows)
     : [];
   const batchSummary = summarizeFindings(batchFindings);
+  const filesWithAnalysisErrors = allDone
+    ? fileFindingEntries.filter((entry) => entry.analysisErrorCount > 0).length
+    : 0;
   const totalFindings = batchSummary.total;
   const currentPreviewResult =
     previewFileIndex === null ? null : fileResults[previewFileIndex];
@@ -1625,6 +1631,14 @@ function App() {
                           </div>
                         )}
                       </dl>
+                      {filesWithAnalysisErrors > 0 && (
+                        <p className="findingSummaryAnalysisErrors">
+                          {filesWithAnalysisErrors === 1
+                            ? "1 file could not be fully analyzed."
+                            : `${filesWithAnalysisErrors} files could not be fully analyzed.`}{" "}
+                          Open the file preview to see the analysis errors.
+                        </p>
+                      )}
                     </div>
                     {totalFindings > 0 && (
                       <Button
@@ -1641,7 +1655,14 @@ function App() {
               <FileResultsTable
                 resetKey={files}
                 rows={displayedFileEntries.map(
-                  ({ file, index, result: r, findingRows, highestSeverity }) => {
+                  ({
+                    file,
+                    index,
+                    result: r,
+                    findingRows,
+                    highestSeverity,
+                    analysisErrorCount,
+                  }) => {
                     const modelType = getPreviewType(
                       file.name,
                       r.originalModelXml
@@ -1654,6 +1675,7 @@ function App() {
                       isChecked: r.checkResponseJson != null,
                       isConverted: r.convertedFileBlob != null,
                       findingCount: findingRows.length,
+                      analysisErrorCount,
                       highestSeverity,
                       previewAction: () => previewFileAt(index),
                       previewTitle: isForm
@@ -1871,6 +1893,9 @@ function App() {
             description="Analysis did not return findings for this file."
           />
         )}
+      <AnalysisErrors
+        errors={getAnalysisErrors(currentPreviewResult?.checkResponseJson)}
+      />
 
       {previewLoading ? (
         <p className="preview-loading" role="status">
