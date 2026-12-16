@@ -11,11 +11,12 @@
 		"generate:mapping-indexes": "node scripts/generate-mapping-indexes.mjs",
 		"check:mapping-indexes": "node scripts/generate-mapping-indexes.mjs --check",
 		"test:mapping-indexes": "node --test scripts/generate-mapping-indexes.test.mjs",
-		"lint": "eslint . --max-warnings 0",
+		"lint": "npm run check:license && eslint . --max-warnings 0",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"check:type-escapes": "node scripts/check-type-escapes.mjs",
 		"preview": "vite preview",
-		"format:spec": "prettier --write src/openapi/camunda8/c8_8.js"
+		"format:spec": "prettier --write src/openapi/camunda8/c8_8.js",
+		"check:license": "node ../../scripts/check-license-headers.mjs"
 	},
 	"dependencies": {
 		"react": "^19.0.0",

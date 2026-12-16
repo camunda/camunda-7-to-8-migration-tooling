@@ -2,7 +2,7 @@
   "name": "camunda-7-to-8-data-migrator-cockpit-plugin",
   "version": "0.0.1",
   "scripts": {
-    "build": "npm run typecheck && npm run check:type-escapes && cross-env NODE_ENV=production rollup -c",
+    "build": "npm run check:license && npm run typecheck && npm run check:type-escapes && cross-env NODE_ENV=production rollup -c",
     "build:dev": "cross-env NODE_ENV=development rollup -c",
     "build:watch": "cross-env NODE_ENV=development rollup -c -w",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -11,7 +11,8 @@
     "watch": "npm run build:watch",
     "livereload": "node livereload-server.js",
     "dev": "cross-env NODE_ENV=development rollup -c -w & npm run livereload",
-    "dev:full": "cross-env NODE_ENV=development npm-run-all --parallel build:watch livereload"
+    "dev:full": "cross-env NODE_ENV=development npm-run-all --parallel build:watch livereload",
+    "check:license": "node ../../../../scripts/check-license-headers.mjs"
   },
   "type": "module",
   "dependencies": {
