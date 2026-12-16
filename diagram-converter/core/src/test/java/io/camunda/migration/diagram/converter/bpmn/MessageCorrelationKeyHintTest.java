@@ -28,17 +28,41 @@ import org.junit.jupiter.params.provider.MethodSource;
 class MessageCorrelationKeyHintTest {
 
   private static final String MESSAGE_ID = "ReleaseMessage";
+  private static final String OTHER_MESSAGE_ID = "OtherMessage";
   private static final String BPMN_NAMESPACE = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("messageUsages")
   void onlyAddsCorrelationKeyHintForCorrelatingReceivers(
       String scenario, String processElements, boolean expectedHint) {
-    DiagramCheckResult result = check(processElements);
+    assertCorrelationKeyHint(check(processElements), MESSAGE_ID, expectedHint);
+  }
 
-    assertThat(result.getResult(MESSAGE_ID)).isNotNull();
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("receiversOfOtherMessage")
+  void onlyAddsCorrelationKeyHintToMessageReferencedByReceiver(
+      String scenario, String otherMessageReceiver) {
+    DiagramCheckResult result = check(event("startEvent", "Start") + otherMessageReceiver);
+
+    assertCorrelationKeyHint(result, MESSAGE_ID, false);
+    assertCorrelationKeyHint(result, OTHER_MESSAGE_ID, true);
+  }
+
+  private static Stream<Arguments> receiversOfOtherMessage() {
+    return Stream.of(
+        Arguments.of(
+            "intermediate catch event",
+            event("intermediateCatchEvent", "Catch", "", OTHER_MESSAGE_ID)),
+        Arguments.of(
+            "receive task",
+            "<bpmn:receiveTask id=\"Receive\" messageRef=\"%s\"/>".formatted(OTHER_MESSAGE_ID)));
+  }
+
+  private static void assertCorrelationKeyHint(
+      DiagramCheckResult result, String messageId, boolean expectedHint) {
+    assertThat(result.getResult(messageId)).isNotNull();
     var correlationKeyHints =
-        result.getResult(MESSAGE_ID).getMessages().stream()
+        result.getResult(messageId).getMessages().stream()
             .filter(message -> "correlation-key-hint".equals(message.getId()))
             .toList();
     if (expectedHint) {
@@ -129,9 +153,10 @@ class MessageCorrelationKeyHintTest {
             %s
           </bpmn:process>
           <bpmn:message id="%s" name="ReleaseOrder"/>
+          <bpmn:message id="%s" name="OtherOrder"/>
         </bpmn:definitions>
         """
-            .formatted(BPMN_NAMESPACE, processElements, MESSAGE_ID);
+            .formatted(BPMN_NAMESPACE, processElements, MESSAGE_ID, OTHER_MESSAGE_ID);
     BpmnModelInstance modelInstance =
         Bpmn.readModelFromStream(new ByteArrayInputStream(bpmn.getBytes(StandardCharsets.UTF_8)));
     DefaultConverterProperties defaultProperties = new DefaultConverterProperties();

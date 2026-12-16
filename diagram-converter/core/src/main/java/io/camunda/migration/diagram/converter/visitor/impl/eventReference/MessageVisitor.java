@@ -15,11 +15,17 @@ import io.camunda.migration.diagram.converter.convertible.MessageConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractEventReferenceVisitor;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class MessageVisitor extends AbstractEventReferenceVisitor {
   private static final String XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
+  private static final Map<DomDocument, Set<String>> CORRELATING_RECEIVER_MESSAGE_IDS =
+      new WeakHashMap<>();
 
   @Override
   public String localName() {
@@ -40,21 +46,32 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
 
   private boolean isReferencedByCorrelatingReceiver(DomElement message) {
     String messageId = message.getAttribute("id");
-    if (messageId == null) {
-      return false;
-    }
+    return messageId != null
+        && correlatingReceiverMessageIds(message.getDocument()).contains(messageId);
+  }
 
-    DomDocument document = message.getDocument();
+  /**
+   * Collects the message IDs referenced by correlating receivers once per diagram, so checking N
+   * messages against N receivers stays linear.
+   */
+  private static synchronized Set<String> correlatingReceiverMessageIds(DomDocument document) {
+    return CORRELATING_RECEIVER_MESSAGE_IDS.computeIfAbsent(
+        document, MessageVisitor::collectCorrelatingReceiverMessageIds);
+  }
+
+  private static Set<String> collectCorrelatingReceiverMessageIds(DomDocument document) {
     String targetNamespace = document.getRootElement().getAttribute("targetNamespace");
-    boolean referencedByEventReceiver =
-        document.getElementsByNameNs(BPMN, "messageEventDefinition").stream()
-            .filter(definition -> referencesMessage(definition, messageId, targetNamespace))
-            .map(DomElement::getParentElement)
-            .anyMatch(event -> event != null && isCorrelatingEvent(event));
-    boolean referencedByReceiveTask =
-        document.getElementsByNameNs(BPMN, "receiveTask").stream()
-            .anyMatch(task -> referencesMessage(task, messageId, targetNamespace));
-    return referencedByEventReceiver || referencedByReceiveTask;
+    Set<String> messageIds = new HashSet<>();
+    document.getElementsByNameNs(BPMN, "messageEventDefinition").stream()
+        .filter(definition -> {
+          DomElement event = definition.getParentElement();
+          return event != null && isCorrelatingEvent(event);
+        })
+        .forEach(definition -> addReferencedMessageId(definition, targetNamespace, messageIds));
+    document
+        .getElementsByNameNs(BPMN, "receiveTask")
+        .forEach(task -> addReferencedMessageId(task, targetNamespace, messageIds));
+    return Set.copyOf(messageIds);
   }
 
   /**
@@ -62,25 +79,25 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
    * in. Unprefixed or unresolvable prefixes fall back to the local part, as the Camunda 7 engine
    * resolves message references by local name.
    */
-  private boolean referencesMessage(
-      DomElement reference, String messageId, String targetNamespace) {
+  private static void addReferencedMessageId(
+      DomElement reference, String targetNamespace, Set<String> messageIds) {
     String messageRef = reference.getAttribute("messageRef");
     if (messageRef == null) {
-      return false;
+      return;
     }
     messageRef = messageRef.trim();
     int separator = messageRef.indexOf(':');
     if (separator < 0) {
-      return messageId.equals(messageRef);
-    }
-    if (!messageId.equals(messageRef.substring(separator + 1))) {
-      return false;
+      messageIds.add(messageRef);
+      return;
     }
     String namespace = resolveNamespace(reference, messageRef.substring(0, separator));
-    return namespace == null || namespace.equals(targetNamespace);
+    if (namespace == null || namespace.equals(targetNamespace)) {
+      messageIds.add(messageRef.substring(separator + 1));
+    }
   }
 
-  private String resolveNamespace(DomElement element, String prefix) {
+  private static String resolveNamespace(DomElement element, String prefix) {
     for (DomElement scope = element; scope != null; scope = scope.getParentElement()) {
       String namespace = scope.getAttribute(XMLNS_NAMESPACE, prefix);
       if (namespace != null) {
@@ -90,7 +107,7 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
     return null;
   }
 
-  private boolean isCorrelatingEvent(DomElement event) {
+  private static boolean isCorrelatingEvent(DomElement event) {
     if (!BPMN.equals(event.getNamespaceURI())) {
       return false;
     }
@@ -101,7 +118,7 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
     };
   }
 
-  private boolean isEventSubProcess(DomElement scope) {
+  private static boolean isEventSubProcess(DomElement scope) {
     return scope != null
         && BPMN.equals(scope.getNamespaceURI())
         && "subProcess".equals(scope.getLocalName())
