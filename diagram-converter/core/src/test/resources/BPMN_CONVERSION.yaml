@@ -2134,3 +2134,44 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+      - name: Existing Zeebe task header takes precedence over a converted header with the same key
+        givenBpmn: |
+          <bpmn:serviceTask id="ConflictingHeaderTask" camunda:class="com.example.NewDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.OldDelegate"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ConflictingHeaderTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.OldDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="newDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.example.NewDelegate' has been transformed to job type 'newDelegate'.</conversion:message>
+          <conversion:message severity="WARNING">Task header 'class' is already defined with value 'com.example.OldDelegate'. The converted value 'com.example.NewDelegate' was not applied because Camunda 8 requires unique task header keys. Please review which value is correct.</conversion:message>
+      - name: Existing Zeebe task header with the same key and value is not duplicated
+        givenBpmn: |
+          <bpmn:serviceTask id="IdenticalHeaderTask" camunda:class="com.example.SameDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.SameDelegate"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="IdenticalHeaderTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.SameDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="sameDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.example.SameDelegate' has been transformed to job type 'sameDelegate'.</conversion:message>

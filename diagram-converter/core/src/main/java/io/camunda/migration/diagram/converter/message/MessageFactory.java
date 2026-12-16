@@ -282,6 +282,16 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message taskHeaderConflict(String key, String keptValue, String droppedValue) {
+    return INSTANCE.composeMessage(
+        "task-header-conflict",
+        ContextBuilder.builder()
+            .entry("key", key)
+            .entry("keptValue", keptValue)
+            .entry("droppedValue", droppedValue)
+            .build());
+  }
+
   public static Message elementVariable(String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(
         "element-variable",

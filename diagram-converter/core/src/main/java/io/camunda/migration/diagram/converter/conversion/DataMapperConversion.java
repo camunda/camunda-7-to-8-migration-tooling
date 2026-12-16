@@ -13,8 +13,13 @@ import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConv
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeIoMapping;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeTaskHeader;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMapperConvertible> {
@@ -36,9 +41,7 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
     }
     if (convertible.getZeebeTaskHeaders() != null && !convertible.getZeebeTaskHeaders().isEmpty()) {
       DomElement taskHeaders = getOrCreateZeebeContainer(extensionElements, "taskHeaders");
-      convertible
-          .getZeebeTaskHeaders()
-          .forEach(zeebeTaskHeader -> addTaskHeader(taskHeaders, zeebeTaskHeader));
+      addTaskHeaders(taskHeaders, convertible.getZeebeTaskHeaders());
     }
   }
 
@@ -58,20 +61,68 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
     return container;
   }
 
-  private void addTaskHeader(DomElement taskHeaders, ZeebeTaskHeader zeebeTaskHeader) {
-    boolean alreadyPresent =
-        taskHeaders.getChildElementsByNameNs(NamespaceUri.ZEEBE, "header").stream()
-            .anyMatch(header ->
-                Objects.equals(zeebeTaskHeader.getKey(), header.getAttribute("key"))
-                    && Objects.equals(zeebeTaskHeader.getValue(), header.getAttribute("value")));
-    if (alreadyPresent) {
-      return;
-    }
-    DomElement taskHeader = taskHeaders.getDocument().createElement(NamespaceUri.ZEEBE, "header");
-    taskHeader.setAttribute("key", zeebeTaskHeader.getKey());
-    taskHeader.setAttribute("value", zeebeTaskHeader.getValue());
-    taskHeaders.appendChild(taskHeader);
+  private void addTaskHeaders(DomElement taskHeaders, Set<ZeebeTaskHeader> zeebeTaskHeaders) {
+    mergeTaskHeaders(
+        existingTaskHeaders(taskHeaders),
+        zeebeTaskHeaders,
+        zeebeTaskHeader -> {
+          DomElement taskHeader =
+              taskHeaders.getDocument().createElement(NamespaceUri.ZEEBE, "header");
+          taskHeader.setAttribute("key", zeebeTaskHeader.getKey());
+          taskHeader.setAttribute("value", zeebeTaskHeader.getValue());
+          taskHeaders.appendChild(taskHeader);
+        });
   }
+
+  /**
+   * Returns the converted task headers that cannot be applied because a header with the same key
+   * but a different value is already present. Zeebe rejects duplicate header keys, so the value
+   * that is already present takes precedence and the converted value is dropped.
+   */
+  public static List<TaskHeaderConflict> findTaskHeaderConflicts(
+      DomElement element, AbstractDataMapperConvertible convertible) {
+    if (convertible.getZeebeTaskHeaders() == null || convertible.getZeebeTaskHeaders().isEmpty()) {
+      return List.of();
+    }
+    Map<String, String> present = new LinkedHashMap<>();
+    element.getChildElementsByNameNs(element.getNamespaceURI(), "extensionElements").stream()
+        .findFirst()
+        .flatMap(extensionElements ->
+            extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, "taskHeaders").stream()
+                .findFirst())
+        .ifPresent(taskHeaders -> present.putAll(existingTaskHeaders(taskHeaders)));
+    return mergeTaskHeaders(present, convertible.getZeebeTaskHeaders(), header -> {});
+  }
+
+  private static Map<String, String> existingTaskHeaders(DomElement taskHeaders) {
+    Map<String, String> present = new LinkedHashMap<>();
+    taskHeaders
+        .getChildElementsByNameNs(NamespaceUri.ZEEBE, "header")
+        .forEach(header ->
+            present.putIfAbsent(header.getAttribute("key"), header.getAttribute("value")));
+    return present;
+  }
+
+  private static List<TaskHeaderConflict> mergeTaskHeaders(
+      Map<String, String> present,
+      Set<ZeebeTaskHeader> zeebeTaskHeaders,
+      Consumer<ZeebeTaskHeader> onAdd) {
+    List<TaskHeaderConflict> conflicts = new ArrayList<>();
+    for (ZeebeTaskHeader zeebeTaskHeader : zeebeTaskHeaders) {
+      String key = zeebeTaskHeader.getKey();
+      if (present.containsKey(key)) {
+        if (!Objects.equals(present.get(key), zeebeTaskHeader.getValue())) {
+          conflicts.add(new TaskHeaderConflict(key, present.get(key), zeebeTaskHeader.getValue()));
+        }
+        continue;
+      }
+      present.put(key, zeebeTaskHeader.getValue());
+      onAdd.accept(zeebeTaskHeader);
+    }
+    return conflicts;
+  }
+
+  public record TaskHeaderConflict(String key, String keptValue, String droppedValue) {}
 
   private void addIoMapping(DomElement ioMapping, ZeebeIoMapping zeebeIoMapping) {
     String localName = zeebeIoMapping.getDirection().name().toLowerCase();

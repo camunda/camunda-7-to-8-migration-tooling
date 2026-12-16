@@ -22,8 +22,11 @@ import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.M
 import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.MustacheResultContext.MustacheElementResultContext.MustacheSeverityContext.MustacheMessageContext;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext.DefaultDomElementVisitorContext;
 import io.camunda.migration.diagram.converter.conversion.Conversion;
+import io.camunda.migration.diagram.converter.conversion.DataMapperConversion;
+import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
 import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
 import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.visitor.AbstractDecisionElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractFilteringVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractProcessElementVisitor;
@@ -114,6 +117,7 @@ public class DiagramConverter {
     result.setConverterVersion(getClass().getPackage().getImplementationVersion());
     DiagramCheckContext context = new DiagramCheckContext();
     traverse(rootElement, result, context, properties);
+    addTaskHeaderConflictMessages(result, context, properties);
     LOG.info("Done check");
     LOG.info("Start remove of old elements");
     context
@@ -154,6 +158,28 @@ public class DiagramConverter {
     removeUnusedCamundaNamespaceDeclarations(rootElement.getDocument());
     LOG.info("Done with conversion");
     return result;
+  }
+
+  /**
+   * Reports converted task headers that conflict with headers already present on the element. This
+   * runs before the conversion so that the messages are part of the result and the converted model.
+   */
+  private void addTaskHeaderConflictMessages(
+      DiagramCheckResult result, DiagramCheckContext context, ConverterProperties properties) {
+    context
+        .getConvertibles()
+        .forEach((element, convertible) -> {
+          if (convertible instanceof AbstractDataMapperConvertible dataMapperConvertible) {
+            DefaultDomElementVisitorContext elementContext =
+                new DefaultDomElementVisitorContext(
+                    element, context, result, notificationService, properties);
+            DataMapperConversion.findTaskHeaderConflicts(element, dataMapperConvertible)
+                .forEach(conflict ->
+                    elementContext.addMessage(
+                        MessageFactory.taskHeaderConflict(
+                            conflict.key(), conflict.keptValue(), conflict.droppedValue())));
+          }
+        });
   }
 
   private void removeEmptyDocumentationElements(DomElement element) {
