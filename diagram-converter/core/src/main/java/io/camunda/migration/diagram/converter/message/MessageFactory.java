@@ -789,6 +789,17 @@ public class MessageFactory {
         link);
   }
 
+  public static Message expressionNotConvertible(
+      String context, String juelExpression, String feelExpression, String link) {
+    return INSTANCE.composeMessageWithCustomLink(
+        "expression-not-convertible",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build(),
+        link);
+  }
+
   public static Message expressionMapped(
       String context, String juelExpression, String feelExpression) {
     return INSTANCE.composeMessage(

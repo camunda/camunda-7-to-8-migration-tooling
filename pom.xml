@@ -35,7 +35,7 @@
     <version.elasticsearch>8.19.6</version.elasticsearch>
     <version.spring-boot>4.2.0</version.spring-boot>
     <version.spring-framework>7.1.0</version.spring-framework>
-    <version.jackson-bom>2.23.0</version.jackson-bom>
+    <version.jackson-bom>2.23.1</version.jackson-bom>
     <version.jackson-3-bom>3.3.0</version.jackson-3-bom>
     <version.log4j-bom>2.26.1</version.log4j-bom>
     <logback.version>1.6.8</logback.version>
@@ -49,8 +49,8 @@
     <version.errorprone>2.53.0</version.errorprone>
     <version.node>v24.15.0</version.node>
     <version.npm>10.8.2</version.npm>
-    <version.httpcore5>5.5</version.httpcore5>
-    <version.httpclient5>5.6.5</version.httpclient5>
+    <version.httpcore5>5.5.1</version.httpcore5>
+    <version.httpclient5>5.7</version.httpclient5>
     <version.json-smart>2.6.1</version.json-smart>
     <!-- CVE-2026-113730: MyBatis embeds OGNL; 3.5.20 embeds the fixed OGNL 3.4.18. -->
     <version.mybatis>3.5.20</version.mybatis>
@@ -59,7 +59,7 @@
     <plugin.version.central-publishing>0.12.0</plugin.version.central-publishing>
     <plugin.version.frontend-maven>2.0.2</plugin.version.frontend-maven>
     <plugin.version.surefire>3.6.1</plugin.version.surefire>
-    <plugin.version.failsafe>3.6.1</plugin.version.failsafe>
+    <plugin.version.failsafe>3.7.0</plugin.version.failsafe>
     <plugin.version.resources>3.5.0</plugin.version.resources>
     <plugin.version.dependency>3.11.0</plugin.version.dependency>
     <plugin.version.enforcer>3.7.0</plugin.version.enforcer>

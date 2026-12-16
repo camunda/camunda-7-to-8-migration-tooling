@@ -23,6 +23,8 @@
           <camunda:inputParameter name="methodResult">${order.getPriority()}</camunda:inputParameter>
           <camunda:inputParameter name="variableSize">${execution.getVariable("a").size()}</camunda:inputParameter>
           <camunda:inputParameter name="processId">${execution.getProcessInstanceId()}</camunda:inputParameter>
+          <camunda:inputParameter name="unsupportedKey">${customer["x`y"]}</camunda:inputParameter>
+          <camunda:inputParameter name="quotedKey">${customer["O'Brien"]}</camunda:inputParameter>
           <camunda:outputParameter name="priority">${resultSet.getCount()}</camunda:outputParameter>
         </camunda:inputOutput>
       </bpmn:extensionElements>

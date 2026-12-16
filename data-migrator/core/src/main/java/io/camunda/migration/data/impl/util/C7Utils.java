@@ -9,8 +9,11 @@ package io.camunda.migration.data.impl.util;
 
 import io.camunda.migration.data.impl.model.FlowNode;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.camunda.bpm.engine.impl.persistence.entity.ActivityInstanceImpl;
 import org.camunda.bpm.engine.impl.persistence.entity.TransitionInstanceImpl;
 import org.camunda.bpm.engine.runtime.ActivityInstance;
@@ -37,7 +40,7 @@ public class C7Utils {
    * Collects only active activity and transition instances directly in the given process or subprocess scope.
    */
   public static Map<String, FlowNode> getActiveActivityIdsInScope(ActivityInstance activityInstance) {
-    Map<String, FlowNode> activeActivities = new HashMap<>();
+    Map<String, FlowNode> activeActivities = new LinkedHashMap<>();
     Arrays.asList(activityInstance.getChildActivityInstances()).forEach(actInst -> {
       if (!SUB_PROCESS_ACTIVITY_TYPE.equals(actInst.getActivityType())) {
         boolean joiningParallelGateway = PARALLEL_GATEWAY_ACTIVITY_TYPE.equals(actInst.getActivityType());
@@ -58,6 +61,69 @@ public class C7Utils {
       }
     });
     return activeActivities;
+  }
+
+  /**
+   * Finds the first activatable descendant in the same order used to emit modification activations.
+   */
+  public static String findFirstActivatableActivityInstanceId(
+      ActivityInstance activityInstance,
+      Map<String, FlowNode> activityInstanceMap,
+      Predicate<FlowNode> isActivatable) {
+    Set<String> descendantIds = new HashSet<>();
+    collectDescendantActivityInstanceIds(activityInstance, descendantIds);
+
+    return activityInstanceMap.entrySet().stream()
+        .filter(entry -> descendantIds.contains(entry.getKey()))
+        .filter(entry -> isActivatable.test(entry.getValue()))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  /**
+   * Finds an activatable descendant activity or transition instance matching the given predicate.
+   */
+  public static String findActivatableDescendantActivityInstanceId(
+      ActivityInstance activityInstance,
+      Map<String, FlowNode> activityInstanceMap,
+      Predicate<FlowNode> matches) {
+    Set<String> descendantIds = new HashSet<>();
+    collectDescendantActivityInstanceIds(activityInstance, descendantIds);
+
+    return activityInstanceMap.entrySet().stream()
+        .filter(entry -> descendantIds.contains(entry.getKey()))
+        .filter(entry -> matches.test(entry.getValue()))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  /**
+   * Finds an activatable activity or transition instance that is not a descendant of the given activity instance,
+   * independent of the order in which the activity instance tree lists sibling instances.
+   */
+  public static String findActivatableActivityInstanceIdOutside(
+      ActivityInstance activityInstance,
+      Map<String, FlowNode> activityInstanceMap,
+      Predicate<FlowNode> isActivatable) {
+    Set<String> descendantIds = new HashSet<>();
+    collectDescendantActivityInstanceIds(activityInstance, descendantIds);
+
+    return activityInstanceMap.entrySet().stream()
+        .filter(entry -> !descendantIds.contains(entry.getKey()))
+        .filter(entry -> isActivatable.test(entry.getValue()))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  protected static void collectDescendantActivityInstanceIds(ActivityInstance activityInstance, Set<String> ids) {
+    Arrays.asList(activityInstance.getChildTransitionInstances()).forEach(transition -> ids.add(transition.getId()));
+    Arrays.asList(activityInstance.getChildActivityInstances()).forEach(child -> {
+      ids.add(child.getId());
+      collectDescendantActivityInstanceIds(child, ids);
+    });
   }
 
 }

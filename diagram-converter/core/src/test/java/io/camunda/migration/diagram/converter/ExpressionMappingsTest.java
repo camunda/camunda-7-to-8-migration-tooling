@@ -93,6 +93,24 @@ public class ExpressionMappingsTest {
   }
 
   @Test
+  void shouldRequireManualTranslationForExpressionsWithUnsupportedSyntax() {
+    String process = PROCESS.replace("${owner}", "${a} - ${b}");
+    BpmnModelInstance model =
+        Bpmn.readModelFromStream(
+            new ByteArrayInputStream(process.getBytes(StandardCharsets.UTF_8)));
+    DiagramCheckResult result = CONVERTER.check("process.bpmn", model, properties(Map.of()));
+
+    assertThat(ExpressionMappings.collect(List.of(result)))
+        .filteredOn(mapping -> mapping.camunda7Expression().equals("${a} - ${b}"))
+        .singleElement()
+        .satisfies(mapping -> {
+          assertThat(mapping.camunda8Expression()).isNull();
+          assertThat(mapping.status())
+              .isEqualTo(ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED);
+        });
+  }
+
+  @Test
   void shouldReplaceMappedExpressionsOnConversion() {
     BpmnModelInstance model = model();
     DiagramCheckResult result =
