@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ScriptTaskVisitor extends AbstractActivityVisitor {
@@ -100,11 +101,12 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     if (!canBeInternalScript(context) && (hasScriptFormat || resourceScript)) {
       if (usesScriptConnector(context)) {
         int contextInputs = countContextInputs(context.getElement());
-        addScriptConnectorConversion(context, contextInputs == 0);
+        boolean mappedContext = contextInputs > 0 || hasContextFieldInputs(context.getElement());
+        addScriptConnectorConversion(context, !mappedContext);
         context.addMessage(
-            contextInputs == 0
-                ? MessageFactory.scriptConnector()
-                : MessageFactory.scriptConnectorMappedContext());
+            mappedContext
+                ? MessageFactory.scriptConnectorMappedContext()
+                : MessageFactory.scriptConnector());
         if (contextInputs > 1) {
           context.addMessage(MessageFactory.scriptConnectorContextConflict());
         }
@@ -244,7 +246,9 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   /**
    * Adds the connector input {@code target} with {@code value}, unless the script task already maps
    * that target. An existing mapping with the same value is reused; a different one is kept and
-   * reported, so the converted task never contains duplicate targets.
+   * reported, so the converted task never contains duplicate targets. For a static input, only the
+   * static form of {@code value} is reused, since the template's dropdowns do not recognize an
+   * equivalent FEEL expression.
    *
    * @param feel whether to write {@code value} as a FEEL string expression instead of a static
    *     value (the template's dropdowns only recognize static values)
@@ -257,8 +261,9 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
       String value,
       boolean feel) {
     String feelValue = InputOutputParameterVisitor.toFeelStringExpression(value);
-    List<String> existing = existingInputSources(scriptTask, target);
-    if (existing.stream().anyMatch(source -> !value.equals(source) && !feelValue.equals(source))) {
+    List<String> existing = existingInputSources(scriptTask, target::equals);
+    if (existing.stream()
+        .anyMatch(source -> !value.equals(source) && !(feel && feelValue.equals(source)))) {
       context.addMessage(MessageFactory.scriptConnectorInputConflict(target));
       return false;
     }
@@ -272,18 +277,20 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   }
 
   /**
-   * Returns the sources of the input mappings that will target {@code target}: pre-existing Zeebe
-   * inputs as written, and converted Camunda input parameters as {@code null}, since their
+   * Returns the sources of the input mappings whose target matches {@code target}: pre-existing
+   * Zeebe inputs as written, and converted Camunda input parameters as {@code null}, since their
    * converted source is only known after conversion and is treated as conflicting.
    */
-  private static List<String> existingInputSources(DomElement scriptTask, String target) {
+  private static List<String> existingInputSources(
+      DomElement scriptTask, Predicate<String> target) {
     List<String> sources = new ArrayList<>();
     for (DomElement extensionElements :
         scriptTask.getChildElementsByNameNs(NamespaceUri.BPMN, "extensionElements")) {
       for (DomElement ioMapping :
           extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, "ioMapping")) {
         for (DomElement input : ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, "input")) {
-          if (target.equals(input.getAttribute("target"))) {
+          String inputTarget = input.getAttribute("target");
+          if (inputTarget != null && target.test(inputTarget)) {
             sources.add(input.getAttribute("source"));
           }
         }
@@ -293,7 +300,8 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
         for (DomElement parameter :
             inputOutput.getChildElementsByNameNs(
                 NamespaceUri.CAMUNDA, InputOutputParameterVisitor.INPUT_PARAMETER)) {
-          if (target.equals(parameter.getAttribute("name")) && isConvertedCamundaInput(parameter)) {
+          String name = parameter.getAttribute("name");
+          if (name != null && target.test(name) && isConvertedCamundaInput(parameter)) {
             sources.add(null);
           }
         }
@@ -356,7 +364,16 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
    * #isConvertedCamundaInput}).
    */
   private static int countContextInputs(DomElement scriptTask) {
-    return existingInputSources(scriptTask, CONTEXT_INPUT).size();
+    return existingInputSources(scriptTask, CONTEXT_INPUT::equals).size();
+  }
+
+  /**
+   * Returns whether an input mapping targets a field of the connector's {@code context} (such as
+   * {@code context.order}), which builds the context without a mapping for {@code context} itself.
+   */
+  private static boolean hasContextFieldInputs(DomElement scriptTask) {
+    return !existingInputSources(scriptTask, target -> target.startsWith(CONTEXT_INPUT + "."))
+        .isEmpty();
   }
 
   /**
