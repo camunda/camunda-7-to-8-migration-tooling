@@ -140,7 +140,7 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
     return !escaped;
   }
 
-  private String toFeelStringLiteral(String value) {
+  public static String toFeelStringLiteral(String value) {
     String escaped =
         value
             .replace("\\", "\\\\")

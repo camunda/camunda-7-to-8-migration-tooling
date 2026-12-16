@@ -142,6 +142,21 @@ public class MessageFactory {
     return INSTANCE.staticMessage("script-connector");
   }
 
+  public static Message scriptConnectorMappedContext() {
+    return INSTANCE.staticMessage("script-connector-mapped-context");
+  }
+
+  public static Message scriptConnectorInputConflict(String input) {
+    return INSTANCE.composeMessage(
+        "script-connector-input-conflict", ContextBuilder.builder().entry("input", input).build());
+  }
+
+  public static Message scriptConnectorInputShadowed(String input, String ancestor) {
+    return INSTANCE.composeMessage(
+        "script-connector-input-shadowed",
+        ContextBuilder.builder().entry("input", input).entry("ancestor", ancestor).build());
+  }
+
   public static Message scriptConnectorResource(String resource, String connectorResource) {
     return INSTANCE.composeMessage(
         "script-connector-resource",

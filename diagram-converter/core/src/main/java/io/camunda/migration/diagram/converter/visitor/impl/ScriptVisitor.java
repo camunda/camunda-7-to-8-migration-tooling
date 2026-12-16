@@ -7,8 +7,6 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl;
 
-import static io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection.INPUT;
-
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
 import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
@@ -39,9 +37,7 @@ public class ScriptVisitor extends AbstractBpmnElementVisitor {
       context.addMessage(MessageFactory.internalScript());
     } else if (context.getElement().getParentElement().getLocalName().equals("scriptTask")
         && ScriptTaskVisitor.usesScriptConnector(context)) {
-      context.addConversion(
-          AbstractDataMapperConvertible.class,
-          convertible -> convertible.addZeebeIoMapping(INPUT, script, "script.embedded"));
+      ScriptTaskVisitor.addConnectorInput(context, "script.embedded", script);
     } else if (ExistingZeebeTaskHeaders.hasConflictingHeader(
         context.getElement(), context.getProperties().getScriptHeader(), script)) {
       context.addMessage(
