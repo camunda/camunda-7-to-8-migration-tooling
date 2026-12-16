@@ -33,10 +33,12 @@ import io.camunda.migration.data.impl.util.ExceptionUtils;
 import io.camunda.migration.data.impl.util.PrintUtils;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.camunda.bpm.engine.runtime.ActivityInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -239,8 +241,11 @@ public class RuntimeMigrator {
           var activityInstanceTree = c7Client.getActivityInstance(c7Id);
 
           RuntimeMigratorLogs.collectingActiveDescendantActivities(activityInstanceTree.getActivityId());
-          Map<String, FlowNode> activityInstanceMap = C7Utils.getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
+          Map<String, FlowNode> activityInstanceMap = C7Utils.getActiveActivityIdsById(
+              activityInstanceTree, new LinkedHashMap<>());
           RuntimeMigratorLogs.foundActiveActivitiesToActivate(activityInstanceMap.size());
+          Map<String, Map<String, Map<String, Object>>> scopedVariablesByActivityInstanceId =
+              getSubprocessScopeVariablesByActivityInstanceId(activityInstanceTree, activityInstanceMap);
 
           long processInstanceKey = job.getProcessInstanceKey();
           List<FlowNodeActivation> flowNodeActivations = activityInstanceMap.entrySet().stream()
@@ -258,7 +263,8 @@ public class RuntimeMigrator {
 
                 Map<String, Object> localVariables = variableService.getLocalVariables(activityInstanceId, flowNode.subProcessInstanceId());
                 String activityId = flowNode.activityId();
-                return new FlowNodeActivation(activityId, localVariables);
+                return new FlowNodeActivation(activityId, localVariables,
+                    scopedVariablesByActivityInstanceId.getOrDefault(activityInstanceId, Map.of()));
               })
               .collect(Collectors.toList());
 
@@ -271,6 +277,33 @@ public class RuntimeMigrator {
       });
 
     } while (!migratorJobs.isEmpty());
+  }
+
+  protected Map<String, Map<String, Map<String, Object>>> getSubprocessScopeVariablesByActivityInstanceId(
+      ActivityInstance activityInstanceTree, Map<String, FlowNode> activityInstanceMap) {
+    Map<String, Map<String, Map<String, Object>>> variablesByActivityInstanceId = new HashMap<>();
+    collectSubprocessScopeVariables(activityInstanceTree, activityInstanceMap, variablesByActivityInstanceId);
+    return variablesByActivityInstanceId;
+  }
+
+  protected void collectSubprocessScopeVariables(
+      ActivityInstance activityInstance,
+      Map<String, FlowNode> activityInstanceMap,
+      Map<String, Map<String, Map<String, Object>>> variablesByActivityInstanceId) {
+    for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
+      if (C7Utils.SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
+        String activationId = C7Utils.findFirstActivatableActivityInstanceId(
+            child, activityInstanceMap, flowNode -> !runtimeValidator.isNotActivatedInC8(flowNode));
+        if (activationId != null) {
+          Map<String, Object> variables = variableService.getLocalVariables(child.getId(), null);
+          if (!variables.isEmpty()) {
+            variablesByActivityInstanceId.computeIfAbsent(activationId, key -> new HashMap<>())
+                .put(child.getActivityId(), variables);
+          }
+        }
+      }
+      collectSubprocessScopeVariables(child, activityInstanceMap, variablesByActivityInstanceId);
+    }
   }
 
   public void setMode(MigratorMode mode) {
