@@ -1238,6 +1238,89 @@ categories:
           <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'language' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
           <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
           <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resource' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+      - name: Report script resources with unsupported or mismatched suffixes
+        givenBpmn: |
+          <bpmn:scriptTask id="noSuffix" name="No suffix" scriptFormat="groovy" camunda:resource="scripts/calculate"/>
+          <bpmn:scriptTask id="upperSuffix" name="Uppercase suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.GROOVY"/>
+          <bpmn:scriptTask id="pythonSuffix" name="Python suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.py"/>
+          <bpmn:scriptTask id="mismatch" name="Mismatched suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.js"/>
+          <bpmn:scriptTask id="alias" name="Aliased format" scriptFormat="ecmascript" camunda:resource="scripts/calculate.js"/>
+          <bpmn:scriptTask id="missingFormat" name="Missing format" camunda:resource="scripts/calculate.js"/>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="noSuffix" isForCompensation="false" name="No suffix" scriptFormat="groovy" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="upperSuffix" isForCompensation="false" name="Uppercase suffix" scriptFormat="groovy" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.GROOVY"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="pythonSuffix" isForCompensation="false" name="Python suffix" scriptFormat="groovy" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.py"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="mismatch" isForCompensation="false" name="Mismatched suffix" scriptFormat="groovy" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="alias" isForCompensation="false" name="Aliased format" scriptFormat="ecmascript" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+                <zeebe:header key="language" value="ecmascript"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="missingFormat" isForCompensation="false" name="Missing format" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+              </zeebe:taskHeaders>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/calculate' has a suffix the script connector cannot map to a language (supported: '.js', '.groovy', '.gvy', '.gy', '.gsh', '.kt', '.mustache'). Rename the resource with a supported suffix or embed the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/calculate.GROOVY' has a suffix the script connector cannot map to a language (supported: '.js', '.groovy', '.gvy', '.gy', '.gsh', '.kt', '.mustache'). Rename the resource with a supported suffix or embed the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/calculate.py' has a suffix the script connector cannot map to a language (supported: '.js', '.groovy', '.gvy', '.gy', '.gsh', '.kt', '.mustache'). Rename the resource with a supported suffix or embed the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/calculate.js' declares script format 'groovy', but the script connector derives language 'javascript' from its file suffix. Rename the resource with a suffix matching the script format or embed the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'ecmascript' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/calculate.js' has no scriptFormat. Set a scriptFormat that matches its file suffix or embed the script.</conversion:message>
       - name: Convert JUEL with result variable and conflicting task headers
         properties:
           scriptJobType: script

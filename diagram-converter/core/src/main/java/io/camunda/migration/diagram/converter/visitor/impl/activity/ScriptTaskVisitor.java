@@ -18,6 +18,8 @@ import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
 import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
+import java.util.Locale;
+import java.util.Map;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ScriptTaskVisitor extends AbstractActivityVisitor {
@@ -26,6 +28,23 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   private static final String SCRIPT_CONNECTOR_TYPE =
       SCRIPT_CONNECTOR_ID + ":" + SCRIPT_CONNECTOR_VERSION;
   private static final String LEGACY_SCRIPT_JOB_TYPE = "script";
+
+  private static final Map<String, String> RESOURCE_LANGUAGES =
+      Map.of(
+          "js", "javascript",
+          "groovy", "groovy",
+          "gvy", "groovy",
+          "gy", "groovy",
+          "gsh", "groovy",
+          "mustache", "mustache",
+          "kt", "kotlin");
+
+  private static final Map<String, String> SCRIPT_FORMAT_ALIASES =
+      Map.of(
+          "js", "javascript",
+          "ecmascript", "javascript",
+          "kt", "kotlin",
+          "kts", "kotlin");
 
   public static boolean canBeInternalScript(DomElementVisitorContext context) {
     DomElement element = context.getElement();
@@ -57,6 +76,7 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   @Override
   protected void postCreationVisitor(DomElementVisitorContext context) {
     String scriptFormat = context.getElement().getAttribute(NamespaceUri.BPMN, "scriptFormat");
+    checkScriptResource(context, scriptFormat);
     if (scriptFormat == null || scriptFormat.isBlank() || canBeInternalScript(context)) {
       return;
     }
@@ -159,6 +179,38 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
       return resource.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*") ? null : "classpath:" + resource;
     }
     return schemeAndPath[0].equals("classpath") ? "classpath:" + schemeAndPath[1] : null;
+  }
+
+  private void checkScriptResource(DomElementVisitorContext context, String scriptFormat) {
+    String resource = context.getElement().getAttribute(NamespaceUri.CAMUNDA, "resource");
+    if (resource == null || resource.isBlank()) {
+      return;
+    }
+
+    if (scriptFormat == null || scriptFormat.isBlank()) {
+      context.addMessage(MessageFactory.scriptResourceMissingFormat(resource));
+    }
+
+    String resourceLanguage = resourceLanguage(resource);
+    if (resourceLanguage == null) {
+      context.addMessage(MessageFactory.scriptResourceUnsupportedSuffix(resource));
+    } else if (scriptFormat != null
+        && !scriptFormat.isBlank()
+        && !resourceLanguage.equals(normalizeScriptFormat(scriptFormat))) {
+      context.addMessage(
+          MessageFactory.scriptResourceLanguageMismatch(
+              resource, scriptFormat, resourceLanguage));
+    }
+  }
+
+  private static String resourceLanguage(String resource) {
+    String suffix = resource.substring(resource.lastIndexOf('.') + 1);
+    return RESOURCE_LANGUAGES.get(suffix);
+  }
+
+  private static String normalizeScriptFormat(String scriptFormat) {
+    String format = scriptFormat.trim().toLowerCase(Locale.ROOT);
+    return SCRIPT_FORMAT_ALIASES.getOrDefault(format, format);
   }
 
   @Override
