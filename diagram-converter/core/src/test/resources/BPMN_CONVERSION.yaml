@@ -2417,6 +2417,53 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">Input parameter 'converted': Please review transformed expression: '${convertedIn}' -&gt; '=convertedIn'.</conversion:message>
           <conversion:message severity="REVIEW">Output parameter 'convertedOut': Please review transformed expression: '${result}' -&gt; '=result'.</conversion:message>
+      - name: Repeated self-referencing converted inputs are all kept in order
+        givenBpmn: |
+          <bpmn:serviceTask id="RepeatedInputTask">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="RepeatedInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+      - name: An identical existing Zeebe mapping absorbs only one converted occurrence
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingRepeatedInputTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingRepeatedInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
       - name: Converted task headers are merged into existing Zeebe task headers
         givenBpmn: |
           <bpmn:serviceTask id="ExistingHeadersTask" camunda:class="com.camunda.consulting.MyDelegate">

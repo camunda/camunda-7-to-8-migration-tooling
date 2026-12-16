@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.camunda.bpm.model.xml.instance.DomElement;
@@ -35,9 +36,10 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
 
     if (convertible.getZeebeIoMappings() != null && !convertible.getZeebeIoMappings().isEmpty()) {
       DomElement ioMapping = getOrCreateZeebeContainer(extensionElements, "ioMapping");
+      List<DomElement> preExisting = new ArrayList<>(ioMapping.getChildElements());
       convertible
           .getZeebeIoMappings()
-          .forEach(zeebeIoMapping -> addIoMapping(ioMapping, zeebeIoMapping));
+          .forEach(zeebeIoMapping -> addIoMapping(ioMapping, zeebeIoMapping, preExisting));
     }
     if (convertible.getZeebeTaskHeaders() != null && !convertible.getZeebeTaskHeaders().isEmpty()) {
       DomElement taskHeaders = getOrCreateZeebeContainer(extensionElements, "taskHeaders");
@@ -126,18 +128,29 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
 
   public record TaskHeaderConflict(String key, String keptValue, String droppedValue) {}
 
-  private void addIoMapping(DomElement ioMapping, ZeebeIoMapping zeebeIoMapping) {
+  /**
+   * Zeebe evaluates mappings in order and a mapping can read the result of a previous one, so
+   * repeated converted mappings are all kept. A converted mapping is only skipped if it is
+   * identical to a mapping that was present before the conversion; each of those absorbs one
+   * converted mapping.
+   */
+  private void addIoMapping(
+      DomElement ioMapping, ZeebeIoMapping zeebeIoMapping, List<DomElement> preExisting) {
     String localName = zeebeIoMapping.getDirection().name().toLowerCase();
-    List<DomElement> sameDirection =
-        ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, localName);
-    boolean alreadyPresent =
-        sameDirection.stream()
-            .anyMatch(mapping ->
-                Objects.equals(zeebeIoMapping.getSource(), mapping.getAttribute("source"))
-                    && Objects.equals(zeebeIoMapping.getTarget(), mapping.getAttribute("target")));
-    if (alreadyPresent) {
+    Optional<DomElement> identicalPreExisting =
+        preExisting.stream()
+            .filter(mapping ->
+                NamespaceUri.ZEEBE.equals(mapping.getNamespaceURI())
+                    && localName.equals(mapping.getLocalName())
+                    && Objects.equals(zeebeIoMapping.getSource(), mapping.getAttribute("source"))
+                    && Objects.equals(zeebeIoMapping.getTarget(), mapping.getAttribute("target")))
+            .findFirst();
+    if (identicalPreExisting.isPresent()) {
+      preExisting.remove(identicalPreExisting.get());
       return;
     }
+    List<DomElement> sameDirection =
+        ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, localName);
     DomElement mapping = ioMapping.getDocument().createElement(NamespaceUri.ZEEBE, localName);
     mapping.setAttribute("source", zeebeIoMapping.getSource());
     mapping.setAttribute("target", zeebeIoMapping.getTarget());
