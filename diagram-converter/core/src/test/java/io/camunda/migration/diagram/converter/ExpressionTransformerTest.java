@@ -72,16 +72,12 @@ public class ExpressionTransformerTest {
   void shouldConvertGroupedConditionalSubscriptsWithoutQuadraticAllocation() {
     int depth = 20_000;
     String source =
-        "items["
-            + "a ? (".repeat(depth - 1)
-            + "a ? 0"
-            + " : 1)".repeat(depth - 1)
-            + " : 1]";
+        "items[" + "a ? (".repeat(depth - 1) + "a ? 0" + " : 1)".repeat(depth - 1) + " : 1]";
     String expected =
         "items["
             + "if a then (".repeat(depth - 1)
-            + "if a then 1 else 2"
-            + ") else 2".repeat(depth - 1)
+            + "if a then 1"
+            + " else 2)".repeat(depth - 1)
             + " else 2]";
 
     assertTimeoutPreemptively(
