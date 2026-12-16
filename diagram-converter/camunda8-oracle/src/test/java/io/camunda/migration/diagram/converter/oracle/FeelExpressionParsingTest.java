@@ -64,6 +64,13 @@ class FeelExpressionParsingTest {
           "outputValues");
   private static final Set<String> DMN_UNARY_TEST_CONTAINERS =
       Set.of("inputEntry", "inputValues", "outputValues");
+  // maintenance/0.2 emits unconvertible JUEL method invocations as "=..." together with a TASK
+  // finding instead of keeping "${...}" like main, so these are known not to be valid FEEL.
+  private static final Set<String> UNCONVERTIBLE_METHOD_INVOCATIONS =
+      Set.of(
+          "=objectVar.getAddress().getStreet() != \"main street\"",
+          "=myObject.getAddress().getStreet()",
+          "=myInput.getAdresses().getAll()");
   private static final FeelEngineApi FEEL_ENGINE = FeelEngineBuilder.forJava().build();
 
   @Test
@@ -250,7 +257,7 @@ class FeelExpressionParsingTest {
       String location,
       org.camunda.feel.api.ParseResult parseResult,
       List<String> invalidExpressions) {
-    if (parseResult.isFailure()) {
+    if (parseResult.isFailure() && !UNCONVERTIBLE_METHOD_INVOCATIONS.contains(expression.trim())) {
       invalidExpressions.add(location + ": " + expression.trim());
     }
   }
