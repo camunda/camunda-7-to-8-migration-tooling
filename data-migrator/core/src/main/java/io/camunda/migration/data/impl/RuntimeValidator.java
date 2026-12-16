@@ -27,6 +27,7 @@ import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_C8_
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_EXECUTION_LISTENER_OF_TYPE_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_NONE_START_EVENT_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.CALL_ACTIVITY_LEGACY_ID_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 
 import io.camunda.migration.data.impl.logging.RuntimeValidatorLogs;
 import static io.camunda.zeebe.model.bpmn.Bpmn.readModelFromStream;
@@ -52,6 +53,7 @@ import io.camunda.zeebe.model.bpmn.instance.LinkEventDefinition;
 import io.camunda.zeebe.model.bpmn.instance.ParallelGateway;
 import io.camunda.zeebe.model.bpmn.instance.SequenceFlow;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
+import io.camunda.zeebe.model.bpmn.instance.SubProcess;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -297,6 +299,8 @@ public class RuntimeValidator {
 
       if (c8BpmnModelInstance != null) {
         var bpmnModelInstance = c8BpmnModelInstance;
+        collect(errors, () -> validateSubprocessScopeVariables(
+            activityInstanceTree, processInstanceId, bpmnModelInstance));
         collect(errors, () -> validateActiveJoiningParallelGatewaysInSubprocesses(
             activityInstanceTree, processInstanceId, bpmnModelInstance, activatedFlowNodeIds));
         collect(errors, () -> validateActiveJoiningParallelGateways(activityInstanceTree, PROCESS_SCOPE,
@@ -317,6 +321,22 @@ public class RuntimeValidator {
       }
     }, c7ProcessInstanceId);
     return errors;
+  }
+
+  protected void validateSubprocessScopeVariables(
+      ActivityInstance activityInstance,
+      String processInstanceId,
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance c8BpmnModelInstance) {
+    for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
+      if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
+        BpmnModelElementInstance c8Element = c8BpmnModelInstance.getModelElementById(child.getActivityId());
+        if (!(c8Element instanceof SubProcess) && !c7Client.getLocalVariables(child.getId()).isEmpty()) {
+          throw new IllegalStateException(
+              String.format(SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, child.getActivityId(), processInstanceId));
+        }
+      }
+      validateSubprocessScopeVariables(child, processInstanceId, c8BpmnModelInstance);
+    }
   }
 
   /**

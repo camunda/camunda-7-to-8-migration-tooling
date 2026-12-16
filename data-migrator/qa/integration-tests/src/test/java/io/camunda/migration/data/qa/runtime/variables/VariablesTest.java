@@ -8,6 +8,8 @@
 package io.camunda.migration.data.qa.runtime.variables;
 
 import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VARIABLE_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.BYTE_ARRAY_UNSUPPORTED_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.FILE_TYPE_UNSUPPORTED_ERROR;
 import static io.camunda.migration.data.impl.logging.VariableServiceLogs.JAVA_SERIALIZED_UNSUPPORTED_ERROR;
@@ -21,6 +23,7 @@ import static org.camunda.bpm.engine.variable.Variables.SerializationDataFormats
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.camunda.client.api.command.ClientException;
 import io.camunda.migration.data.RuntimeMigrator;
 import io.camunda.migration.data.qa.AbstractMigratorTest;
 import io.camunda.migration.data.qa.extension.RuntimeMigrationExtension;
@@ -30,8 +33,10 @@ import io.camunda.process.test.api.CamundaSpringProcessTest;
 
 import io.github.netmikey.logunit.api.LogCapturer;
 import java.text.SimpleDateFormat;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import org.awaitility.Awaitility;
 import org.camunda.bpm.engine.task.Task;
 import org.camunda.bpm.engine.variable.VariableMap;
 import org.camunda.bpm.engine.variable.Variables;
@@ -410,32 +415,98 @@ public class VariablesTest extends AbstractMigratorTest {
     // given
     deploySubprocessModels();
     runtimeService.startProcessInstanceByKey(SUB_PROCESS);
-    var subProcessExecution = runtimeService.createExecutionQuery().activityId("sub_1").singleResult();
-    runtimeService.setVariableLocal(subProcessExecution.getId(), "subprocessVariable", "subprocess value");
+    Task currentTask = taskService.createTaskQuery().singleResult();
+    runtimeService.setVariableLocal(currentTask.getExecutionId(), "subprocessVariable", "subprocess value");
 
     // when
     runtimeMigration.getMigrator().start();
 
     // then
-    var c8ProcessInstance = camundaClient.newProcessInstanceSearchRequest()
-        .filter(filter -> filter.processDefinitionId(SUB_PROCESS))
-        .execute()
-        .items()
-        .getFirst();
-    var c8SubProcessElementInstance = camundaClient.newElementInstanceSearchRequest()
-        .filter(filter -> filter.processInstanceKey(c8ProcessInstance.getProcessInstanceKey()).elementId("sub_1"))
-        .execute()
-        .items()
-        .getFirst();
-    var subprocessVariable = getVariableByScope(c8ProcessInstance.getProcessInstanceKey(),
-        c8SubProcessElementInstance.getElementInstanceKey(), "subprocessVariable");
-    assertThat(subprocessVariable).isPresent();
-    assertThat(subprocessVariable.orElseThrow().getValue()).isEqualTo("\"subprocess value\"");
-    CamundaAssert.assertThat(byProcessId(SUB_PROCESS))
-        .hasActiveElements(byId("userTask_1"));
+    var c8Client = runtimeMigration.getCamundaClient();
+    Awaitility.await().ignoreException(ClientException.class).atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+      var c8ProcessInstances = c8Client.newProcessInstanceSearchRequest()
+          .filter(filter -> filter.processDefinitionId(SUB_PROCESS))
+          .execute()
+          .items();
+      assertThat(c8ProcessInstances).hasSize(1);
+      var c8ProcessInstance = c8ProcessInstances.getFirst();
+
+      var c8SubProcessElementInstances = c8Client.newElementInstanceSearchRequest()
+          .filter(filter -> filter.processInstanceKey(c8ProcessInstance.getProcessInstanceKey()).elementId("sub_1"))
+          .execute()
+          .items();
+      assertThat(c8SubProcessElementInstances).hasSize(1);
+      var c8SubProcessElementInstance = c8SubProcessElementInstances.getFirst();
+
+      var subprocessVariable = runtimeMigration.getVariableByScope(c8ProcessInstance.getProcessInstanceKey(),
+          c8SubProcessElementInstance.getElementInstanceKey(), "subprocessVariable");
+      assertThat(subprocessVariable).isPresent();
+      assertThat(subprocessVariable.orElseThrow().getValue()).isEqualTo("\"subprocess value\"");
+      CamundaAssert.assertThat(byProcessId(SUB_PROCESS)).hasActiveElements(byId("userTask_1"));
+    });
+  }
+
+  @Test
+  public void shouldSkipSubprocessVariableWhenC8ScopeIdIsMissing() {
+    // given
+    deploySubprocessModels("renamed_sub_1");
+    var processInstance = runtimeService.startProcessInstanceByKey(SUB_PROCESS);
+    setSubprocessLocalVariable();
+
+    // when
+    runtimeMigration.getMigrator().start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(),
+        formatMessage(SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, "sub_1", processInstance.getId())));
+    runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  @Test
+  public void shouldSkipSubprocessVariableWhenC8ScopeIdIsNotSubprocess() {
+    // given
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start_1")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("start_2")
+        .userTask("userTask_1")
+        .endEvent("end_2")
+        .subProcessDone()
+        .endEvent("end_1")
+        .done();
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start_1")
+        .zeebeEndExecutionListener("migrator")
+        .userTask("sub_1")
+        .zeebeUserTask()
+        .userTask("userTask_1")
+        .zeebeUserTask()
+        .endEvent("end_1")
+        .done();
+    deployer.deployModelInstance(SUB_PROCESS, c7Model, c8Model);
+    var processInstance = runtimeService.startProcessInstanceByKey(SUB_PROCESS);
+    setSubprocessLocalVariable();
+
+    // when
+    runtimeMigration.getMigrator().start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(),
+        formatMessage(SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, "sub_1", processInstance.getId())));
+    runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
+  protected void setSubprocessLocalVariable() {
+    Task currentTask = taskService.createTaskQuery().singleResult();
+    runtimeService.setVariableLocal(currentTask.getExecutionId(), "subprocessVariable", "subprocess value");
   }
 
   protected void deploySubprocessModels() {
+    deploySubprocessModels("sub_1");
+  }
+
+  protected void deploySubprocessModels(String c8SubprocessId) {
     String process = SUB_PROCESS;
     // C7
     var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
@@ -453,7 +524,7 @@ public class VariablesTest extends AbstractMigratorTest {
     var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
         .startEvent("start_1")
         .zeebeEndExecutionListener("migrator")
-        .subProcess("sub_1")
+        .subProcess(c8SubprocessId)
         .embeddedSubProcess()
         .startEvent("start_2")
         .userTask("userTask_1")
