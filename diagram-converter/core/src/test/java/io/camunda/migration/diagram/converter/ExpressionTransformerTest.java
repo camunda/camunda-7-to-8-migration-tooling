@@ -8,9 +8,11 @@
 package io.camunda.migration.diagram.converter;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
 import io.camunda.migration.diagram.converter.expression.ExpressionTransformer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -34,6 +36,27 @@ public class ExpressionTransformerTest {
         .isEqualTo("=" + expected);
     assertThat(ExpressionTransformer.transformToFeelDmn("Test", "${" + source + "}").result())
         .isEqualTo(expected);
+  }
+
+  @Test
+  void shouldConvertLongConditionalChainsInLinearTime() {
+    int depth = 20_000;
+    String trueBranchChain = "items[" + "a ? ".repeat(depth) + "1" + " : 2".repeat(depth) + "]";
+    String elseBranchChain = "a ? 1 : ".repeat(depth) + "2";
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(10),
+        () -> {
+          assertThat(
+                  ExpressionTransformer.transformToFeelDmn("Test", "${" + trueBranchChain + "}")
+                      .result())
+              .isEqualTo(
+                  "items[" + "if a then ".repeat(depth) + "2" + " else 3".repeat(depth) + "]");
+          assertThat(
+                  ExpressionTransformer.transformToFeel("Test", "${" + elseBranchChain + "}")
+                      .result())
+              .isEqualTo("=" + "if a then 1 else ".repeat(depth) + "2");
+        });
   }
 
   private static ExpressionTestBuilder expressionToFeel(String expression) {

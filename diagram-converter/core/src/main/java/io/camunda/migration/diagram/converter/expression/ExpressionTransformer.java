@@ -9,8 +9,10 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.function.ToIntBiFunction;
@@ -482,38 +484,69 @@ public class ExpressionTransformer {
    * ?} and {@code :} inside string literals and FEEL backtick names.
    */
   private String transformConditionalOperator(String expression) {
-    return transformConditionalOperator(expression, false);
+    StringBuilder result = new StringBuilder(expression.length() + 16);
+    transformConditionalOperator(expression, 0, expression.length(), false, result);
+    return result.toString();
   }
 
   /**
-   * @param indexContext whether the expression is a complete subscript, so that integer literal
-   *     branches must be shifted from JUEL's zero-based to FEEL's one-based indexing
+   * Transforms the conditionals of {@code expression[start, end)}, a complete expression or group
+   * content, into {@code result}. The delimiters are paired in one scan and the chain is expanded
+   * iteratively, so nested conditionals are neither rescanned nor converted recursively.
+   *
+   * @param indexContext whether the range is a complete subscript, so that integer literal branches
+   *     must be shifted from JUEL's zero-based to FEEL's one-based indexing
    */
-  private String transformConditionalOperator(String expression, boolean indexContext) {
-    int questionMark = findTopLevel(expression, 0, '?');
-    if (questionMark < 0) {
-      return transformConditionalOperatorInGroups(expression, indexContext);
-    }
-    int colon = findMatchingColon(expression, questionMark + 1);
-    if (colon < 0) {
-      return expression;
-    }
-    return "if "
-        + transformConditionalOperator(expression.substring(0, questionMark).trim(), false)
-        + " then "
-        + transformBranch(expression.substring(questionMark + 1, colon).trim(), indexContext)
-        + " else "
-        + transformBranch(expression.substring(colon + 1).trim(), indexContext);
-  }
-
-  private String transformBranch(String branch, boolean indexContext) {
-    if (indexContext) {
-      String constantIndex = constantFeelIndex(branch);
-      if (constantIndex != null) {
-        return constantIndex;
+  private void transformConditionalOperator(
+      String expression, int start, int end, boolean indexContext, StringBuilder result) {
+    ConditionalDelimiters delimiters = new ConditionalDelimiters(expression, start, end);
+    Deque<Object> pending = new ArrayDeque<>();
+    pending.push(new ConditionalRange(start, end, indexContext, false));
+    while (!pending.isEmpty()) {
+      Object item = pending.pop();
+      if (item instanceof ConditionalText text) {
+        result.append(text.text());
+        continue;
       }
+      ConditionalRange range = (ConditionalRange) item;
+      int rangeStart = range.start();
+      int rangeEnd = range.end();
+      if (range.operand()) {
+        // trimmed like String#trim
+        while (rangeStart < rangeEnd && expression.charAt(rangeStart) <= ' ') {
+          rangeStart++;
+        }
+        while (rangeEnd > rangeStart && expression.charAt(rangeEnd - 1) <= ' ') {
+          rangeEnd--;
+        }
+      }
+      int questionMark = delimiters.firstQuestionMark(rangeStart, rangeEnd);
+      if (questionMark < 0) {
+        String constantIndex =
+            range.operand() && range.indexContext()
+                ? constantFeelIndex(expression.substring(rangeStart, rangeEnd))
+                : null;
+        if (constantIndex != null) {
+          result.append(constantIndex);
+        } else {
+          transformConditionalOperatorInGroups(
+              expression, rangeStart, rangeEnd, range.indexContext(), result);
+        }
+        continue;
+      }
+      int colon = delimiters.matchingColon(questionMark);
+      if (colon < 0) {
+        result.append(expression, rangeStart, rangeEnd);
+        continue;
+      }
+      result.append("if ");
+      // the condition is never an index, the branches are when the conditional is one
+      pending.push(new ConditionalRange(colon + 1, rangeEnd, range.indexContext(), true));
+      pending.push(new ConditionalText(" else "));
+      pending.push(new ConditionalRange(questionMark + 1, colon, range.indexContext(), true));
+      pending.push(new ConditionalText(" then "));
+      pending.push(new ConditionalRange(rangeStart, questionMark, false, true));
     }
-    return transformConditionalOperator(branch, indexContext);
   }
 
   /**
@@ -691,20 +724,29 @@ public class ExpressionTransformer {
     }
   }
 
-  private String transformConditionalOperatorInGroups(String expression, boolean indexContext) {
-    StringBuilder result = new StringBuilder();
+  private void transformConditionalOperatorInGroups(
+      String expression, int start, int end, boolean indexContext, StringBuilder result) {
+    int resultStart = result.length();
+    int firstCode = start;
+    while (firstCode < end && Character.isWhitespace(expression.charAt(firstCode))) {
+      firstCode++;
+    }
+    int lastCode = end - 1;
+    while (lastCode > firstCode && Character.isWhitespace(expression.charAt(lastCode))) {
+      lastCode--;
+    }
     int depth = 0;
     int groupStart = -1;
     char groupOpening = 0;
     char quote = 0;
-    for (int i = 0; i < expression.length(); i++) {
+    for (int i = start; i < end; i++) {
       char c = expression.charAt(i);
       if (quote != 0) {
         if (depth == 0) {
           result.append(c);
         }
         if (c == '\\') {
-          if (depth == 0 && i + 1 < expression.length()) {
+          if (depth == 0 && i + 1 < end) {
             result.append(expression.charAt(i + 1));
           }
           i++;
@@ -728,12 +770,8 @@ public class ExpressionTransformer {
         if (depth == 0) {
           // a subscript is an index context; a group spanning a whole subscript stays one
           boolean groupIndexContext =
-              groupOpening == '['
-                  || (indexContext
-                      && expression.substring(0, groupStart - 1).isBlank()
-                      && expression.substring(i + 1).isBlank());
-          result.append(
-              transformConditionalOperator(expression.substring(groupStart, i), groupIndexContext));
+              groupOpening == '[' || (indexContext && groupStart - 1 == firstCode && i == lastCode);
+          transformConditionalOperator(expression, groupStart, i, groupIndexContext, result);
         }
       }
       if (depth == 0) {
@@ -742,62 +780,79 @@ public class ExpressionTransformer {
     }
     if (depth > 0) {
       // unbalanced parentheses, leave the expression as is
-      return expression;
+      result.setLength(resultStart);
+      result.append(expression, start, end);
     }
-    return result.toString();
   }
 
-  private int findMatchingColon(String expression, int from) {
-    int nested = 0;
-    int depth = 0;
-    char quote = 0;
-    for (int i = from; i < expression.length(); i++) {
-      char c = expression.charAt(i);
-      if (quote != 0) {
-        if (c == '\\') {
-          i++;
-        } else if (c == quote) {
-          quote = 0;
-        }
-      } else if (c == '"' || c == '\'' || c == '`') {
-        quote = c;
-      } else if (c == '(' || c == '[' || c == '{') {
-        depth++;
-      } else if (c == ')' || c == ']' || c == '}') {
-        depth--;
-      } else if (depth == 0 && c == '?') {
-        nested++;
-      } else if (depth == 0 && c == ':') {
-        if (nested == 0) {
-          return i;
-        }
-        nested--;
-      }
-    }
-    return -1;
-  }
+  private record ConditionalRange(int start, int end, boolean indexContext, boolean operand) {}
 
-  private int findTopLevel(String expression, int from, char target) {
-    int depth = 0;
-    char quote = 0;
-    for (int i = from; i < expression.length(); i++) {
-      char c = expression.charAt(i);
-      if (quote != 0) {
-        if (c == '\\') {
-          i++;
-        } else if (c == quote) {
-          quote = 0;
+  private record ConditionalText(String text) {}
+
+  /**
+   * The top-level conditional delimiters of a range, ignoring those in string literals, FEEL
+   * backtick names and groups. Each {@code ?} is paired with the {@code :} that closes it, so a
+   * nested conditional in a branch never needs a rescan.
+   */
+  private static final class ConditionalDelimiters {
+    private final int[] questionMarks;
+    private final int[] colons;
+    private final int count;
+
+    private ConditionalDelimiters(String expression, int start, int end) {
+      int[] questionMarks = new int[8];
+      int[] colons = new int[8];
+      int[] open = new int[8];
+      int count = 0;
+      int openCount = 0;
+      int depth = 0;
+      char quote = 0;
+      for (int i = start; i < end; i++) {
+        char c = expression.charAt(i);
+        if (quote != 0) {
+          if (c == '\\') {
+            i++;
+          } else if (c == quote) {
+            quote = 0;
+          }
+        } else if (c == '"' || c == '\'' || c == '`') {
+          quote = c;
+        } else if (c == '(' || c == '[' || c == '{') {
+          depth++;
+        } else if (c == ')' || c == ']' || c == '}') {
+          depth--;
+        } else if (depth == 0 && c == '?') {
+          if (count == questionMarks.length) {
+            questionMarks = Arrays.copyOf(questionMarks, count * 2);
+            colons = Arrays.copyOf(colons, count * 2);
+          }
+          if (openCount == open.length) {
+            open = Arrays.copyOf(open, openCount * 2);
+          }
+          questionMarks[count] = i;
+          colons[count] = -1;
+          open[openCount++] = count++;
+        } else if (depth == 0 && c == ':' && openCount > 0) {
+          colons[open[--openCount]] = i;
         }
-      } else if (c == '"' || c == '\'' || c == '`') {
-        quote = c;
-      } else if (c == '(' || c == '[' || c == '{') {
-        depth++;
-      } else if (c == ')' || c == ']' || c == '}') {
-        depth--;
-      } else if (c == target && depth == 0) {
-        return i;
       }
+      this.questionMarks = questionMarks;
+      this.colons = colons;
+      this.count = count;
     }
-    return -1;
+
+    /** Returns the first top-level {@code ?} in {@code [from, to)}, or -1. */
+    private int firstQuestionMark(int from, int to) {
+      int index = Arrays.binarySearch(questionMarks, 0, count, from);
+      if (index < 0) {
+        index = -index - 1;
+      }
+      return index < count && questionMarks[index] < to ? questionMarks[index] : -1;
+    }
+
+    /** Returns the {@code :} closing the given top-level {@code ?}, or -1. */
+    private int matchingColon(int questionMark) {
+      return colons[Arrays.binarySearch(questionMarks, 0, count, questionMark)];
+    }
   }
 }
