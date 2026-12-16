@@ -176,6 +176,10 @@ public class MessageFactory {
         ContextBuilder.builder().entry("resource", resource).build());
   }
 
+  public static Message scriptTaskMissingFormat() {
+    return INSTANCE.staticMessage("script-task-missing-format");
+  }
+
   public static Message scriptResourceUnsupportedSuffix(String resource) {
     return INSTANCE.composeMessage(
         "script-resource-unsupported-suffix",

@@ -43,6 +43,8 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
       Map.of(
           "js", "javascript",
           "ecmascript", "javascript",
+          "graal.js", "javascript",
+          "nashorn", "javascript",
           "kt", "kotlin",
           "kts", "kotlin");
 
@@ -76,8 +78,16 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   @Override
   protected void postCreationVisitor(DomElementVisitorContext context) {
     String scriptFormat = context.getElement().getAttribute(NamespaceUri.BPMN, "scriptFormat");
-    checkScriptResource(context, scriptFormat);
-    if (scriptFormat == null || scriptFormat.isBlank() || canBeInternalScript(context)) {
+    boolean internalScript = canBeInternalScript(context);
+    if (!internalScript) {
+      checkScriptResource(context, scriptFormat);
+      String resource = context.getElement().getAttribute(NamespaceUri.CAMUNDA, "resource");
+      if ((scriptFormat == null || scriptFormat.isBlank())
+          && (resource == null || resource.isBlank())) {
+        context.addMessage(MessageFactory.scriptTaskMissingFormat());
+      }
+    }
+    if (scriptFormat == null || scriptFormat.isBlank() || internalScript) {
       return;
     }
     if (usesScriptConnector(context)) {

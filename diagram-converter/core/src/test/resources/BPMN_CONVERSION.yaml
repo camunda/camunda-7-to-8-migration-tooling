@@ -1245,6 +1245,8 @@ categories:
           <bpmn:scriptTask id="pythonSuffix" name="Python suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.py"/>
           <bpmn:scriptTask id="mismatch" name="Mismatched suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.js"/>
           <bpmn:scriptTask id="alias" name="Aliased format" scriptFormat="ecmascript" camunda:resource="scripts/calculate.js"/>
+          <bpmn:scriptTask id="graalAlias" name="Graal.js format" scriptFormat="graal.js" camunda:resource="scripts/calculate.js"/>
+          <bpmn:scriptTask id="nashornAlias" name="Nashorn format" scriptFormat="nashorn" camunda:resource="scripts/calculate.js"/>
           <bpmn:scriptTask id="missingFormat" name="Missing format" camunda:resource="scripts/calculate.js"/>
         expectedBpmn: |
           <bpmn:scriptTask completionQuantity="1" id="noSuffix" isForCompensation="false" name="No suffix" scriptFormat="groovy" startQuantity="1">
@@ -1292,6 +1294,24 @@ categories:
               <zeebe:taskDefinition type="script"/>
             </extensionElements>
           </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="graalAlias" isForCompensation="false" name="Graal.js format" scriptFormat="graal.js" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+                <zeebe:header key="language" value="graal.js"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="nashornAlias" isForCompensation="false" name="Nashorn format" scriptFormat="nashorn" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+                <zeebe:header key="language" value="nashorn"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
           <bpmn:scriptTask completionQuantity="1" id="missingFormat" isForCompensation="false" name="Missing format" startQuantity="1">
             <extensionElements>
               <zeebe:taskHeaders>
@@ -1319,8 +1339,62 @@ categories:
           <conversion:message severity="REVIEW">Script format 'ecmascript' was set to header 'language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'graal.js' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
-          <conversion:message severity="TASK">Script resource 'scripts/calculate.js' has no scriptFormat. Set a scriptFormat that matches its file suffix or embed the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script format 'nashorn' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/calculate.js' has no scriptFormat. Set a scriptFormat that matches its file suffix.</conversion:message>
+      - name: Require scriptFormat on embedded script tasks
+        givenBpmn: |
+          <bpmn:scriptTask id="missingFormat" name="Missing format">
+            <bpmn:script>print("hi")</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="missingFormat" isForCompensation="false" name="Missing format" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="script" value="print(&quot;hi&quot;)"/>
+              </zeebe:taskHeaders>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="TASK">Script task has no scriptFormat. Set a scriptFormat to define the script language and job type before migrating it.</conversion:message>
+          <conversion:message severity="REVIEW">Script was set to header 'script'. Please review.</conversion:message>
+      - name: Do not diagnose script connector resources on internal FEEL script tasks
+        properties:
+          platformVersion: "8.10"
+        givenBpmn: |
+          <bpmn:scriptTask id="feelUnsupported" name="FEEL resource with unsupported suffix" scriptFormat="feel" camunda:resource="scripts/calculate.feel">
+            <bpmn:script>a + b</bpmn:script>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask id="feelMismatch" name="FEEL resource with mismatched suffix" scriptFormat="feel" camunda:resource="scripts/calculate.js">
+            <bpmn:script>a + b</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="feelUnsupported" isForCompensation="false" name="FEEL resource with unsupported suffix" scriptFormat="feel" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.feel"/>
+              </zeebe:taskHeaders>
+              <zeebe:script expression="=a + b"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+          <bpmn:scriptTask completionQuantity="1" id="feelMismatch" isForCompensation="false" name="FEEL resource with mismatched suffix" scriptFormat="feel" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resource" value="scripts/calculate.js"/>
+              </zeebe:taskHeaders>
+              <zeebe:script expression="=a + b"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="INFO">Script is transformed to Zeebe script.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+          <conversion:message severity="INFO">Script is transformed to Zeebe script.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
       - name: Convert JUEL with result variable and conflicting task headers
         properties:
           scriptJobType: script
