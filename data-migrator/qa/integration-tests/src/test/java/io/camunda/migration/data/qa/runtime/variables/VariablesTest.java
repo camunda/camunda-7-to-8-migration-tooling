@@ -444,8 +444,8 @@ public class VariablesTest extends AbstractMigratorTest {
           c8SubProcessElementInstance.getElementInstanceKey(), "subprocessVariable");
       assertThat(subprocessVariable).isPresent();
       assertThat(subprocessVariable.orElseThrow().getValue()).isEqualTo("\"subprocess value\"");
-      CamundaAssert.assertThat(byProcessId(SUB_PROCESS)).hasActiveElements(byId("userTask_1"));
     });
+    CamundaAssert.assertThat(byProcessId(SUB_PROCESS)).hasActiveElements(byId("userTask_1"));
   }
 
   @Test
