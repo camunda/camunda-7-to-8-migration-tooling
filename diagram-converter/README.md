@@ -114,6 +114,8 @@ needs into its `context` input, which the converter initializes to an empty map.
 External script resources without a scheme or with `classpath://` are rewritten to the
 connector's `classpath:` form; the connector derives their language from the file suffix.
 `deployment://` resources, expressions and other schemes are reported for manual migration.
+A `camunda:resultVariable` is always written to the connector's `resultVariable` header;
+a custom `zeebe-header.result-variable` applies only to other job workers.
 FEEL scripts remain in-engine for Camunda 8.2 and later; older targets, and a custom
 `zeebe-job-type.script`, keep the legacy script worker conversion.
 
