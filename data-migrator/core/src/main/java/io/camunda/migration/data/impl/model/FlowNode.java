@@ -10,16 +10,23 @@ package io.camunda.migration.data.impl.model;
 import java.util.Objects;
 
 /**
- * Represents a flow node in the migration process with its activity ID and optional subprocess instance ID.
+ * Represents a flow node in the migration process with its activity ID, optional subprocess instance ID, and whether
+ * it is a joining parallel gateway that waits for the remaining incoming branches.
  */
 public class FlowNode {
 
   protected String activityId;
   protected String subProcessInstanceId;
+  protected boolean joiningParallelGateway;
 
   public FlowNode(String activityId, String subProcessInstanceId) {
+    this(activityId, subProcessInstanceId, false);
+  }
+
+  public FlowNode(String activityId, String subProcessInstanceId, boolean joiningParallelGateway) {
     this.activityId = activityId;
     this.subProcessInstanceId = subProcessInstanceId;
+    this.joiningParallelGateway = joiningParallelGateway;
   }
 
   public String activityId() {
@@ -30,6 +37,10 @@ public class FlowNode {
     return subProcessInstanceId;
   }
 
+  public boolean isJoiningParallelGateway() {
+    return joiningParallelGateway;
+  }
+
   @Override
   public boolean equals(Object obj) {
     if (obj == this)
@@ -37,17 +48,19 @@ public class FlowNode {
     if (obj == null || obj.getClass() != this.getClass())
       return false;
     var that = (FlowNode) obj;
-    return Objects.equals(this.activityId, that.activityId) && Objects.equals(this.subProcessInstanceId, that.subProcessInstanceId);
+    return Objects.equals(this.activityId, that.activityId) && Objects.equals(this.subProcessInstanceId, that.subProcessInstanceId)
+        && this.joiningParallelGateway == that.joiningParallelGateway;
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(activityId, subProcessInstanceId);
+    return Objects.hash(activityId, subProcessInstanceId, joiningParallelGateway);
   }
 
   @Override
   public String toString() {
-    return "FlowNode[" + "activityId=" + activityId + ", " + "subProcessInstanceId=" + subProcessInstanceId + ']';
+    return "FlowNode[" + "activityId=" + activityId + ", " + "subProcessInstanceId=" + subProcessInstanceId + ", "
+        + "joiningParallelGateway=" + joiningParallelGateway + ']';
   }
 
 }
