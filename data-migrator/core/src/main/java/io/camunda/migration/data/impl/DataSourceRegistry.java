@@ -132,6 +132,14 @@ public class DataSourceRegistry {
   }
 
   /**
+   * Creates a {@link BatchedTransaction} on the migrator transaction manager that commits after
+   * {@code batchSize} units of work.
+   */
+  public BatchedTransaction createMigratorBatchedTransaction(int batchSize) {
+    return new BatchedTransaction(migratorTransactionManager, batchSize);
+  }
+
+  /**
    * Returns true if a C8 datasource is configured.
    */
   public boolean hasC8DataSource() {

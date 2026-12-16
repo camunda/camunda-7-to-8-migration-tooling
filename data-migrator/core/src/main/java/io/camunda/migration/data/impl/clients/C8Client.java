@@ -10,6 +10,7 @@ package io.camunda.migration.data.impl.clients;
 import static io.camunda.migration.data.constants.MigratorConstants.C8_DEFAULT_TENANT;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_ACTIVATE_JOBS;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_GROUP_MEMBERSHIP;
+import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CANCEL_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_TENANT_GROUP_MEMBERSHIP;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_TENANT_USER_MEMBERSHIP;
@@ -200,6 +201,14 @@ public class C8Client {
   }
 
   /**
+   * Cancels the process instance with the given key.
+   */
+  public void cancelProcessInstance(long processInstanceKey) {
+    var cancelProcessInstance = camundaClient.newCancelInstanceCommand(processInstanceKey);
+    callApi(cancelProcessInstance::execute, FAILED_TO_CANCEL_PROCESS_INSTANCE + processInstanceKey);
+  }
+
+  /**
    * Searches for process definitions with the given process definition ID.
    */
   public SearchResponse<ProcessDefinition> searchProcessDefinitions(String processDefinitionId, String tenantId) {
@@ -258,11 +267,12 @@ public class C8Client {
     flowNodeActivations.forEach(flowNodeActivation -> {
       String activityId = flowNodeActivation.activityId();
       Map<String, Object> variables = flowNodeActivation.variables();
+      var activation = modifyProcessInstance.activateElement(activityId);
       if (variables != null && !variables.isEmpty()) {
-        modifyProcessInstance.activateElement(activityId).withVariables(variables, activityId);
-      } else {
-        modifyProcessInstance.activateElement(activityId);
+        activation.withVariables(variables, activityId);
       }
+      flowNodeActivation.scopedVariables()
+          .forEach((scopeId, scopedVariables) -> activation.withVariables(scopedVariables, scopeId));
     });
 
     callApi(() -> ((ModifyProcessInstanceCommandStep3) modifyProcessInstance).execute(), FAILED_TO_MODIFY_PROCESS_INSTANCE + processInstanceKey);
