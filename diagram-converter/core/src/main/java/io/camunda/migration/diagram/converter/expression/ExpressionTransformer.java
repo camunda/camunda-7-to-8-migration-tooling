@@ -9,7 +9,6 @@ package io.camunda.migration.diagram.converter.expression;
 
 import static io.camunda.migration.diagram.converter.visitor.AbstractDelegateImplementationVisitor.*;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -48,7 +47,6 @@ public class ExpressionTransformer {
   private static final Pattern NOT_EMPTY_OPERATOR =
       Pattern.compile("(?:(?<![\\w$.])not\\s+|!\\s*)empty ");
   private static final Pattern EMPTY_OPERATOR = Pattern.compile("(?<![\\w$.])empty ");
-  private static final Pattern INTEGER_LITERAL = Pattern.compile("\\d+");
   private static final Pattern NOT_GROUP_OPERATOR = Pattern.compile("!\\s*(?=\\()");
   private static final Pattern NOT_SYMBOL_OPERATOR = Pattern.compile("!(?![\\(=])");
   private static final Pattern NOT_WORD_OPERATOR = Pattern.compile("(?<![\\w$.])not (?![\\(=])");
@@ -510,10 +508,6 @@ public class ExpressionTransformer {
 
   private String transformBranch(String branch, boolean indexContext) {
     if (indexContext) {
-      String integerLiteral = unwrapParenthesizedInteger(branch);
-      if (integerLiteral != null) {
-        return new BigInteger(integerLiteral).add(BigInteger.ONE).toString();
-      }
       String constantIndex = constantFeelIndex(branch);
       if (constantIndex != null) {
         return constantIndex;
@@ -522,33 +516,12 @@ public class ExpressionTransformer {
     return transformConditionalOperator(branch, indexContext);
   }
 
-  private static String unwrapParenthesizedInteger(String expression) {
-    String unwrapped = expression;
-    while (unwrapped.startsWith("(")
-        && unwrapped.endsWith(")")
-        && enclosesWholeExpression(unwrapped)) {
-      unwrapped = unwrapped.substring(1, unwrapped.length() - 1).trim();
-    }
-    return INTEGER_LITERAL.matcher(unwrapped).matches() ? unwrapped : null;
-  }
-
-  private static boolean enclosesWholeExpression(String expression) {
-    int depth = 0;
-    for (int i = 0; i < expression.length(); i++) {
-      if (expression.charAt(i) == '(') {
-        depth++;
-      } else if (expression.charAt(i) == ')' && --depth == 0) {
-        return i == expression.length() - 1;
-      }
-    }
-    return false;
-  }
-
   /**
    * Evaluates a branch made only of numeric literals and arithmetic with JUEL semantics and returns
    * the equivalent FEEL index, or {@code null} if the branch is not such a constant. A negative
    * JUEL index is out of range and yields null, so it maps to the FEEL index 0, which also yields
-   * null.
+   * null. A branch that is not valid JUEL, such as an integer literal beyond the long range, is not
+   * a constant.
    */
   private static String constantFeelIndex(String expression) {
     NumericExpressionParser parser = new NumericExpressionParser(expression);
@@ -556,23 +529,19 @@ public class ExpressionTransformer {
     if (value == null) {
       return null;
     }
-    if (parser.overflow || value instanceof Double d && (d.isNaN() || d.isInfinite())) {
-      // not representable as a constant index, so shift the expression itself
-      return "(" + expression + ") + 1";
-    }
-    // JUEL coerces a numeric list index with Number#intValue
+    // JUEL coerces a numeric list index with Number#intValue, which wraps longs and saturates
+    // doubles
     int index = value.intValue();
     return index < 0 ? "0" : String.valueOf((long) index + 1);
   }
 
   /**
-   * Parses numeric literal arithmetic, evaluating it like JUEL (long, or double for decimals and
-   * /).
+   * Parses numeric literal arithmetic, evaluating it like JUEL (long with silent overflow, or
+   * double for decimals and /).
    */
   private static final class NumericExpressionParser {
     private final String expression;
     private int index;
-    private boolean overflow;
 
     private NumericExpressionParser(String expression) {
       this.expression = expression;
@@ -627,16 +596,11 @@ public class ExpressionTransformer {
       }
       long l = left.longValue();
       long r = right.longValue();
-      try {
-        return switch (operator) {
-          case '+' -> Math.addExact(l, r);
-          case '-' -> Math.subtractExact(l, r);
-          default -> Math.multiplyExact(l, r);
-        };
-      } catch (ArithmeticException e) {
-        overflow = true;
-        return 0L;
-      }
+      return switch (operator) {
+        case '+' -> l + r;
+        case '-' -> l - r;
+        default -> l * r;
+      };
     }
 
     private Number parseUnary() {
@@ -693,8 +657,8 @@ public class ExpressionTransformer {
       try {
         return Long.parseLong(literal);
       } catch (NumberFormatException e) {
-        overflow = true;
-        return 0L;
+        // JUEL rejects integer literals beyond the long range
+        return null;
       }
     }
 

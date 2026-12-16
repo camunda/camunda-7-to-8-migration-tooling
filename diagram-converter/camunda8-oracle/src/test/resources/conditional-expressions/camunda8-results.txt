@@ -10,3 +10,7 @@ negative-index|false|false|first
 negated-group|true|true|no
 negated-group|true|false|yes
 negated-group|false|true|yes
+wrapped-index|true|false|third
+wrapped-index|false|false|first
+overflowed-index|true|false|second
+overflowed-index|false|false|first

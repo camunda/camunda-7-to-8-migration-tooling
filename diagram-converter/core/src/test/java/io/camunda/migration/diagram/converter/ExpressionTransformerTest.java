@@ -215,7 +215,15 @@ public class ExpressionTransformerTest {
             expressionToFeel("${items[flag ? 3 / 2 : -1 + 0.5]}")
                 .isMappedTo("=items[if flag then 2 else 1]"),
             expressionToFeel("${items[flag ? 9223372036854775807 + 1 : 0]}")
-                .isMappedTo("=items[if flag then (9223372036854775807 + 1) + 1 else 1]"),
+                .isMappedTo("=items[if flag then 1 else 1]"),
+            expressionToFeel("${items[flag ? 9223372036854775807 + 2 : 0]}")
+                .isMappedTo("=items[if flag then 2 else 1]"),
+            expressionToFeel("${items[flag ? 4294967298 : (4294967296)]}")
+                .isMappedTo("=items[if flag then 3 else 1]"),
+            expressionToFeel("${items[flag ? 2147483648 : 4294967296.5]}")
+                .isMappedTo("=items[if flag then 0 else 2147483648]"),
+            expressionToFeel("${items[flag ? 0.0 / 0 : 1e400]}")
+                .isMappedTo("=items[if flag then 1 else 2147483648]"),
             expressionToFeel("${!(flag ? (true) : false)}")
                 .isMappedTo("=not(if flag then (true) else false)"),
             expressionToFeel("${!((a) and b)}").isMappedTo("=not((a) and b)"),
@@ -233,7 +241,7 @@ public class ExpressionTransformerTest {
             expressionToFeel("${items[ (flag ? 0 : 1) ]}")
                 .isMappedTo("=items[ (if flag then 1 else 2) ]"),
             expressionToFeel("${items[flag ? 99999999999999999999 : 1]}")
-                .isMappedTo("=items[if flag then 100000000000000000000 else 2]"),
+                .isMappedTo("=items[if flag then 99999999999999999999 else 2]"),
             expressionToFeel("${items[(flag ? 0 : 1) + 1]}")
                 .isMappedTo("=items[(if flag then 0 else 1) + 1]"),
             expressionToFeel("${map[flag ? 'a' : 'b']}")
@@ -331,7 +339,15 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("${items[flag ? 3 / 2 : -1 + 0.5]}")
                 .isMappedTo("items[if flag then 2 else 1]"),
             expressionToFeelDmn("${items[flag ? 9223372036854775807 + 1 : 0]}")
-                .isMappedTo("items[if flag then (9223372036854775807 + 1) + 1 else 1]"),
+                .isMappedTo("items[if flag then 1 else 1]"),
+            expressionToFeelDmn("${items[flag ? 9223372036854775807 + 2 : 0]}")
+                .isMappedTo("items[if flag then 2 else 1]"),
+            expressionToFeelDmn("${items[flag ? 4294967298 : (4294967296)]}")
+                .isMappedTo("items[if flag then 3 else 1]"),
+            expressionToFeelDmn("${items[flag ? 2147483648 : 4294967296.5]}")
+                .isMappedTo("items[if flag then 0 else 2147483648]"),
+            expressionToFeelDmn("${items[flag ? 0.0 / 0 : 1e400]}")
+                .isMappedTo("items[if flag then 1 else 2147483648]"),
             expressionToFeelDmn("${!(flag ? (true) : false)}")
                 .isMappedTo("not(if flag then (true) else false)"),
             expressionToFeelDmn("${!((a) and b)}").isMappedTo("not((a) and b)"),
