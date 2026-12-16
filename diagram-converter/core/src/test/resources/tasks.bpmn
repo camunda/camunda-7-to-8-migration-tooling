@@ -8,7 +8,7 @@
     <bpmn:receiveTask id="ReceiveTask" name="Receive" />
     <bpmn:sendTask id="SendTask" name="Send" />
     <bpmn:businessRuleTask id="BusinessRuleTask" name="Business Rule" />
-    <bpmn:scriptTask id="ScriptTask" name="Script" />
+    <bpmn:scriptTask id="ScriptTask" name="Script" scriptFormat="feel" />
     <bpmn:manualTask id="ManualTask" name="Manual" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
