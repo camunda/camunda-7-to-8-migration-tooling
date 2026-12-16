@@ -14,17 +14,18 @@ import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConv
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeIoMapping;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeTaskHeader;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMapperConvertible> {
+  private static final Pattern PLAIN_NAME = Pattern.compile("[A-Za-z_$][\\w$]*");
 
   @Override
   protected Class<AbstractDataMapperConvertible> type() {
@@ -37,12 +38,15 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
 
     if (convertible.getZeebeIoMappings() != null && !convertible.getZeebeIoMappings().isEmpty()) {
       DomElement ioMapping = getOrCreateZeebeContainer(extensionElements, "ioMapping");
-      List<DomElement> preExisting = new ArrayList<>(ioMapping.getChildElements());
-      Map<MappingDirection, DomElement> lastPlaced = new EnumMap<>(MappingDirection.class);
-      convertible
-          .getZeebeIoMappings()
-          .forEach(
-              zeebeIoMapping -> addIoMapping(ioMapping, zeebeIoMapping, preExisting, lastPlaced));
+      for (MappingDirection direction : MappingDirection.values()) {
+        List<ZeebeIoMapping> converted =
+            convertible.getZeebeIoMappings().stream()
+                .filter(zeebeIoMapping -> zeebeIoMapping.getDirection() == direction)
+                .toList();
+        if (!converted.isEmpty()) {
+          addIoMappings(ioMapping, direction, converted);
+        }
+      }
     }
     if (convertible.getZeebeTaskHeaders() != null && !convertible.getZeebeTaskHeaders().isEmpty()) {
       DomElement taskHeaders = getOrCreateZeebeContainer(extensionElements, "taskHeaders");
@@ -132,47 +136,92 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
   public record TaskHeaderConflict(String key, String keptValue, String droppedValue) {}
 
   /**
-   * Zeebe evaluates mappings in order and a mapping can read the result of a previous one, so
-   * repeated converted mappings are all kept and their relative order is preserved. A converted
-   * mapping is only skipped if it is identical to a mapping that was present before the conversion
-   * and that comes after the last mapping reused or inserted for the same direction; each of those
-   * absorbs one converted mapping. Otherwise, the converted mapping is inserted after all mappings
-   * of its direction.
+   * Zeebe evaluates the mappings of a direction in order and a mapping can read the result of a
+   * previous one, so the converted mappings are added after the existing ones of their direction,
+   * keeping their relative order. To avoid duplicating mappings on a model that already carries
+   * them, the longest block of existing mappings at the end of the direction that is identical to
+   * the beginning of the converted mappings is reused, but only if evaluating that block twice
+   * yields the same result as evaluating it once. This keeps the outcome identical to evaluating
+   * all existing mappings followed by all converted mappings.
    */
-  private void addIoMapping(
-      DomElement ioMapping,
-      ZeebeIoMapping zeebeIoMapping,
-      List<DomElement> preExisting,
-      Map<MappingDirection, DomElement> lastPlaced) {
-    MappingDirection direction = zeebeIoMapping.getDirection();
+  private void addIoMappings(
+      DomElement ioMapping, MappingDirection direction, List<ZeebeIoMapping> converted) {
     String localName = direction.name().toLowerCase();
-    List<DomElement> sameDirection =
-        ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, localName);
-    int lastPlacedIndex = sameDirection.indexOf(lastPlaced.get(direction));
-    Optional<DomElement> reusable =
-        sameDirection.stream()
-            .skip(lastPlacedIndex + 1L)
-            .filter(preExisting::contains)
-            .filter(mapping ->
-                Objects.equals(zeebeIoMapping.getSource(), mapping.getAttribute("source"))
-                    && Objects.equals(zeebeIoMapping.getTarget(), mapping.getAttribute("target")))
-            .findFirst();
-    if (reusable.isPresent()) {
-      preExisting.remove(reusable.get());
-      lastPlaced.put(direction, reusable.get());
-      return;
+    List<DomElement> existing = ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, localName);
+    int reused = reusableOverlap(existing, converted);
+    DomElement previous = existing.isEmpty() ? null : existing.get(existing.size() - 1);
+    for (ZeebeIoMapping zeebeIoMapping : converted.subList(reused, converted.size())) {
+      DomElement mapping = ioMapping.getDocument().createElement(NamespaceUri.ZEEBE, localName);
+      mapping.setAttribute("source", zeebeIoMapping.getSource());
+      mapping.setAttribute("target", zeebeIoMapping.getTarget());
+      if (direction == MappingDirection.INPUT) {
+        // the Zeebe schema requires all inputs to precede the outputs
+        ioMapping.insertChildElementAfter(mapping, previous);
+      } else {
+        ioMapping.appendChild(mapping);
+      }
+      previous = mapping;
     }
-    DomElement mapping = ioMapping.getDocument().createElement(NamespaceUri.ZEEBE, localName);
-    mapping.setAttribute("source", zeebeIoMapping.getSource());
-    mapping.setAttribute("target", zeebeIoMapping.getTarget());
-    if (direction == MappingDirection.INPUT) {
-      // the Zeebe schema requires all inputs to precede the outputs
-      DomElement lastInput =
-          sameDirection.isEmpty() ? null : sameDirection.get(sameDirection.size() - 1);
-      ioMapping.insertChildElementAfter(mapping, lastInput);
-    } else {
-      ioMapping.appendChild(mapping);
+  }
+
+  private static int reusableOverlap(List<DomElement> existing, List<ZeebeIoMapping> converted) {
+    for (int size = Math.min(existing.size(), converted.size()); size > 0; size--) {
+      List<DomElement> suffix = existing.subList(existing.size() - size, existing.size());
+      List<ZeebeIoMapping> prefix = converted.subList(0, size);
+      if (isIdentical(suffix, prefix) && isIdempotent(prefix)) {
+        return size;
+      }
     }
-    lastPlaced.put(direction, mapping);
+    return 0;
+  }
+
+  private static boolean isIdentical(List<DomElement> existing, List<ZeebeIoMapping> converted) {
+    for (int i = 0; i < existing.size(); i++) {
+      if (!Objects.equals(converted.get(i).getSource(), existing.get(i).getAttribute("source"))
+          || !Objects.equals(
+              converted.get(i).getTarget(), existing.get(i).getAttribute("target"))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * A block of mappings can be evaluated twice without changing the result if no mapping reads a
+   * variable of the block that has not already been written by a previous mapping of the block.
+   * References are detected conservatively: a target that is not a plain name is assumed to be read
+   * by every mapping.
+   */
+  private static boolean isIdempotent(List<ZeebeIoMapping> block) {
+    Set<String> targets = new HashSet<>();
+    block.forEach(mapping -> targets.add(rootName(mapping.getTarget())));
+    Set<String> written = new HashSet<>();
+    for (ZeebeIoMapping mapping : block) {
+      for (String target : targets) {
+        if (!written.contains(target) && reads(mapping.getSource(), target)) {
+          return false;
+        }
+      }
+      written.add(rootName(mapping.getTarget()));
+    }
+    return true;
+  }
+
+  private static String rootName(String target) {
+    if (target == null) {
+      return "";
+    }
+    int dot = target.indexOf('.');
+    return dot < 0 ? target : target.substring(0, dot);
+  }
+
+  private static boolean reads(String source, String name) {
+    if (!PLAIN_NAME.matcher(name).matches()) {
+      return true;
+    }
+    return source != null
+        && Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "(?![\\w$])")
+            .matcher(source)
+            .find();
   }
 }

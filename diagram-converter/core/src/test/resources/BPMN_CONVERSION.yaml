@@ -1515,8 +1515,8 @@ categories:
           <bpmn:serviceTask completionQuantity="1" id="TaskWithInMappingsServiceTask" implementation="##WebService" isForCompensation="false" name="Task with in mappings" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:ioMapping>
-                <zeebe:input source="${myObject.getAddress().getStreet()}" target="taskForMethodExpected"/>
                 <zeebe:input source="=justAnotherVariable" target="reviewExpected"/>
+                <zeebe:input source="${myObject.getAddress().getStreet()}" target="taskForMethodExpected"/>
                 <zeebe:input source="${execution.getProcessEngineServices()}" target="taskForExecutionExpected"/>
               </zeebe:ioMapping>
             </bpmn:extensionElements>
@@ -1524,8 +1524,8 @@ categories:
           <bpmn:serviceTask completionQuantity="1" id="TaskWithOutMappingsServiceTask" implementation="##WebService" isForCompensation="false" name="Task with out mappings" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:ioMapping>
-                <zeebe:output source="${anotherObject.getCustomerName()}" target="taskForMethodExpected"/>
                 <zeebe:output source="=aNewVariable" target="reviewExpected"/>
+                <zeebe:output source="${anotherObject.getCustomerName()}" target="taskForMethodExpected"/>
                 <zeebe:output source="${execution.getProcessInstanceId()}" target="taskForExecutionExpected"/>
               </zeebe:ioMapping>
             </bpmn:extensionElements>
@@ -2439,7 +2439,7 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
           <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
-      - name: An identical existing Zeebe mapping absorbs only one converted occurrence
+      - name: An identical self-referencing existing Zeebe mapping is not reused
         givenBpmn: |
           <bpmn:serviceTask id="ExistingRepeatedInputTask">
             <bpmn:extensionElements>
@@ -2456,6 +2456,7 @@ categories:
           <bpmn:serviceTask completionQuantity="1" id="ExistingRepeatedInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
                 <zeebe:input source="=attempt + 1" target="attempt"/>
                 <zeebe:input source="=attempt + 1" target="attempt"/>
               </zeebe:ioMapping>
@@ -2542,6 +2543,62 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">Input parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
           <conversion:message severity="REVIEW">Input parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: An existing Zeebe input overwritten by a later existing input is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="InterveningInputWriteTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=2" target="a"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="a">${1}</camunda:inputParameter>
+                <camunda:inputParameter name="b">${a}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="InterveningInputWriteTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=2" target="a"/>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: An existing Zeebe output overwritten by a later existing output is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="InterveningOutputWriteTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=2" target="a"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:outputParameter name="a">${1}</camunda:outputParameter>
+                <camunda:outputParameter name="b">${a}</camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="InterveningOutputWriteTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=2" target="a"/>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Output parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Output parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
       - name: Converted task headers are merged into existing Zeebe task headers
         givenBpmn: |
           <bpmn:serviceTask id="ExistingHeadersTask" camunda:class="com.camunda.consulting.MyDelegate">
