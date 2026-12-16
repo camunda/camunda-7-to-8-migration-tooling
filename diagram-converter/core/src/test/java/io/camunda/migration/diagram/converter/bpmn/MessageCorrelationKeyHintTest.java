@@ -32,7 +32,7 @@ class MessageCorrelationKeyHintTest {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("messageUsages")
-  void onlyAddsCorrelationKeyHintForMessageCatchEvents(
+  void onlyAddsCorrelationKeyHintForCorrelatingReceivers(
       String scenario, String processElements, boolean expectedHint) {
     DiagramCheckResult result = check(processElements);
 
@@ -64,9 +64,24 @@ class MessageCorrelationKeyHintTest {
             "message used by both start and catch events",
             event("startEvent", "Start") + event("intermediateCatchEvent", "Catch"),
             true),
+        Arguments.of(
+            "receive task only",
+            "<bpmn:receiveTask id=\"Receive\" messageRef=\"%s\"/>".formatted(MESSAGE_ID),
+            true),
+        Arguments.of("interrupting event subprocess start event", eventSubProcess(""), true),
+        Arguments.of(
+            "non-interrupting event subprocess start event",
+            eventSubProcess("isInterrupting=\"false\""),
+            true),
         Arguments.of("intermediate throw event", event("intermediateThrowEvent", "Throw"), false),
         Arguments.of("end event", event("endEvent", "End"), false),
         Arguments.of("unused message", "<bpmn:startEvent id=\"Start\"/>", false));
+  }
+
+  private static String eventSubProcess(String startEventAttributes) {
+    return "<bpmn:subProcess id=\"EventSubProcess\" triggeredByEvent=\"true\">"
+        + event("startEvent", "EventSubProcessStart", startEventAttributes)
+        + "</bpmn:subProcess>";
   }
 
   private static String event(String elementName, String id) {

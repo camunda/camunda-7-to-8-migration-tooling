@@ -15,6 +15,7 @@ import io.camunda.migration.diagram.converter.convertible.MessageConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractEventReferenceVisitor;
+import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class MessageVisitor extends AbstractEventReferenceVisitor {
@@ -30,31 +31,45 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
 
   @Override
   protected void postCreationVisitor(DomElementVisitorContext context) {
-    if (isReferencedByCatchEvent(context.getElement())) {
+    if (isReferencedByCorrelatingReceiver(context.getElement())) {
       context.addMessage(MessageFactory.correlationKeyHint());
     }
   }
 
-  private boolean isReferencedByCatchEvent(DomElement message) {
+  private boolean isReferencedByCorrelatingReceiver(DomElement message) {
     String messageId = message.getAttribute("id");
     if (messageId == null) {
       return false;
     }
 
-    return message.getDocument().getElementsByNameNs(BPMN, "messageEventDefinition").stream()
-        .filter(definition -> messageId.equals(definition.getAttribute("messageRef")))
-        .anyMatch(definition -> {
-          DomElement event = definition.getParentElement();
-          return event != null && isCatchEvent(event);
-        });
+    DomDocument document = message.getDocument();
+    boolean referencedByEventReceiver =
+        document.getElementsByNameNs(BPMN, "messageEventDefinition").stream()
+            .filter(definition -> messageId.equals(definition.getAttribute("messageRef")))
+            .map(DomElement::getParentElement)
+            .anyMatch(event -> event != null && isCorrelatingEvent(event));
+    boolean referencedByReceiveTask =
+        document.getElementsByNameNs(BPMN, "receiveTask").stream()
+            .anyMatch(task -> messageId.equals(task.getAttribute("messageRef")));
+    return referencedByEventReceiver || referencedByReceiveTask;
   }
 
-  private boolean isCatchEvent(DomElement event) {
-    return BPMN.equals(event.getNamespaceURI())
-        && switch (event.getLocalName()) {
-          case "intermediateCatchEvent", "boundaryEvent" -> true;
-          default -> false;
-        };
+  private boolean isCorrelatingEvent(DomElement event) {
+    if (!BPMN.equals(event.getNamespaceURI())) {
+      return false;
+    }
+    return switch (event.getLocalName()) {
+      case "intermediateCatchEvent", "boundaryEvent" -> true;
+      case "startEvent" -> isEventSubProcess(event.getParentElement());
+      default -> false;
+    };
+  }
+
+  private boolean isEventSubProcess(DomElement scope) {
+    return scope != null
+        && BPMN.equals(scope.getNamespaceURI())
+        && "subProcess".equals(scope.getLocalName())
+        && Boolean.parseBoolean(scope.getAttribute(BPMN, "triggeredByEvent"));
   }
 
   @Override
