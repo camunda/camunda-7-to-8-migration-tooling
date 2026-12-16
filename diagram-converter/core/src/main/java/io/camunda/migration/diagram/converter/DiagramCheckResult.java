@@ -29,6 +29,7 @@ public class DiagramCheckResult {
   private List<VisitorErrorGroup> errors = new ArrayList<>();
   private final List<ExpressionUsage> expressions = new ArrayList<>();
   private final Set<ExpressionUsage> expressionUsages = new HashSet<>();
+  private final Map<ExpressionUsageKey, List<Integer>> expressionIndexesByKey = new HashMap<>();
   private String filename;
   private String converterVersion;
 
@@ -85,16 +86,24 @@ public class DiagramCheckResult {
 
   void addExpression(ExpressionUsage usage) {
     if (expressionUsages.add(usage)) {
+      expressionIndexesByKey
+          .computeIfAbsent(
+              new ExpressionUsageKey(usage.elementId(), usage.transformation().juelExpression()),
+              ignored -> new ArrayList<>())
+          .add(expressions.size());
       expressions.add(usage);
     }
   }
 
   void markExpressionManualTranslation(String elementId, String expression) {
-    for (int i = 0; i < expressions.size(); i++) {
+    List<Integer> indexes =
+        expressionIndexesByKey.get(new ExpressionUsageKey(elementId, expression));
+    if (indexes == null) {
+      return;
+    }
+    for (int i : indexes) {
       ExpressionUsage usage = expressions.get(i);
-      if (Objects.equals(elementId, usage.elementId())
-          && Objects.equals(expression, usage.transformation().juelExpression())
-          && usage.camunda8Expression() != null) {
+      if (usage.camunda8Expression() != null) {
         expressionUsages.remove(usage);
         ExpressionUsage manualUsage = new ExpressionUsage(elementId, usage.transformation(), null);
         expressions.set(i, manualUsage);
@@ -103,6 +112,8 @@ public class DiagramCheckResult {
       }
     }
   }
+
+  private record ExpressionUsageKey(String elementId, String expression) {}
 
   void addVisitorError(VisitorException visitorException) {
     String bpmnElement = visitorException.getBpmnElement();
