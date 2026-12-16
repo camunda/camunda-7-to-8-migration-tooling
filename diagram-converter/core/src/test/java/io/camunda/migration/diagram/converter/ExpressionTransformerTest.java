@@ -59,6 +59,45 @@ public class ExpressionTransformerTest {
         });
   }
 
+  @TestFactory
+  Stream<DynamicTest> shouldConvertDeeplyNestedGroupsInLinearTime() {
+    int depth = 50_000;
+    String open = "(".repeat(depth);
+    String close = ")".repeat(depth);
+    return Stream.of(
+            new String[] {"groups", open + "a" + close, open + "a" + close},
+            new String[] {
+              "conditional in groups",
+              open + "a ? b : c" + close,
+              open + "if a then b else c" + close
+            },
+            new String[] {
+              "negated groups", "!(".repeat(depth) + "a" + close, "not(".repeat(depth) + "a" + close
+            },
+            new String[] {"negations", "!".repeat(depth) + "a", "not(".repeat(depth) + "a" + close},
+            new String[] {
+              "grouped constant index",
+              "items[a ? " + open + "1" + close + " : 0]",
+              "items[if a then 2 else 1]"
+            },
+            new String[] {
+              "signed constant index",
+              "items[a ? " + "-".repeat(depth) + "1 : 0]",
+              "items[if a then 2 else 1]"
+            })
+        .map(testCase ->
+            DynamicTest.dynamicTest(
+                testCase[0],
+                () ->
+                    assertTimeoutPreemptively(
+                        Duration.ofSeconds(10),
+                        () -> assertThat(transformToFeelDmn(testCase[1])).isEqualTo(testCase[2]))));
+  }
+
+  private static String transformToFeelDmn(String expression) {
+    return ExpressionTransformer.transformToFeelDmn("Test", "${" + expression + "}").result();
+  }
+
   private static ExpressionTestBuilder expressionToFeel(String expression) {
     return new ExpressionTestBuilder(expression, TransformationType.feel);
   }
