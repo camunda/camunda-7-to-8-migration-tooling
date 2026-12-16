@@ -68,6 +68,26 @@ public class ExpressionTransformerTest {
         });
   }
 
+  @Test
+  void shouldConvertGroupedConditionalSubscriptsWithoutQuadraticAllocation() {
+    int depth = 20_000;
+    String source =
+        "items["
+            + "a ? (".repeat(depth - 1)
+            + "a ? 0"
+            + " : 1)".repeat(depth - 1)
+            + " : 1]";
+    String expected =
+        "items["
+            + "if a then (".repeat(depth - 1)
+            + "if a then 1 else 2"
+            + ") else 2".repeat(depth - 1)
+            + " else 2]";
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(10), () -> assertThat(transformToFeelDmn(source)).isEqualTo(expected));
+  }
+
   @TestFactory
   Stream<DynamicTest> shouldConvertDeeplyNestedGroupsInLinearTime() {
     int depth = 50_000;

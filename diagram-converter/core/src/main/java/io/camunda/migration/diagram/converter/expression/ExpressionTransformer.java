@@ -1063,7 +1063,9 @@ public class ExpressionTransformer {
     int questionMark = delimiters.firstQuestionMark(rangeStart, rangeEnd);
     if (questionMark < 0) {
       String constantIndex =
-          range.operand() && range.indexContext()
+          range.operand()
+                  && range.indexContext()
+                  && !groups.hasConditionalMarker(rangeStart, rangeEnd)
               ? constantFeelIndex(expression.substring(rangeStart, rangeEnd))
               : null;
       if (constantIndex != null) {
@@ -1362,6 +1364,7 @@ public class ExpressionTransformer {
     private static final byte CLOSING = 3;
 
     private final byte[] kinds;
+    private final int[] conditionalMarkers;
     // per opening parenthesis or square bracket, its closing one or -1; otherwise NONE
     private final int[] groupCloses;
     // per opening bracket including curly brackets, its closing one or -1; otherwise NONE
@@ -1372,6 +1375,8 @@ public class ExpressionTransformer {
       kinds = new byte[length];
       groupCloses = new int[length];
       nestingCloses = new int[length];
+      int[] conditionalMarkers = new int[8];
+      int conditionalMarkerCount = 0;
       Arrays.fill(groupCloses, NONE);
       Arrays.fill(nestingCloses, NONE);
       int[] openGroups = new int[8];
@@ -1416,12 +1421,26 @@ public class ExpressionTransformer {
           if (c != '}' && openGroupCount > 0) {
             groupCloses[openGroups[--openGroupCount]] = i;
           }
+        } else if (c == '?') {
+          if (conditionalMarkerCount == conditionalMarkers.length) {
+            conditionalMarkers = Arrays.copyOf(conditionalMarkers, conditionalMarkerCount * 2);
+          }
+          conditionalMarkers[conditionalMarkerCount++] = i;
         }
       }
+      this.conditionalMarkers = Arrays.copyOf(conditionalMarkers, conditionalMarkerCount);
     }
 
     private byte kind(int index) {
       return kinds[index];
+    }
+
+    private boolean hasConditionalMarker(int start, int end) {
+      int index = Arrays.binarySearch(conditionalMarkers, start);
+      if (index < 0) {
+        index = -index - 1;
+      }
+      return index < conditionalMarkers.length && conditionalMarkers[index] < end;
     }
 
     /**
