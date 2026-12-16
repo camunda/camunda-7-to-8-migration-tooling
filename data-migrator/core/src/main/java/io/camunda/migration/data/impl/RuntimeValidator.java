@@ -42,7 +42,9 @@ import io.camunda.zeebe.model.bpmn.instance.BoundaryEvent;
 import io.camunda.zeebe.model.bpmn.instance.BpmnModelElementInstance;
 import io.camunda.zeebe.model.bpmn.instance.CompensateEventDefinition;
 import io.camunda.zeebe.model.bpmn.instance.EventDefinition;
+import io.camunda.zeebe.model.bpmn.instance.ExclusiveGateway;
 import io.camunda.zeebe.model.bpmn.instance.Gateway;
+import io.camunda.zeebe.model.bpmn.instance.InclusiveGateway;
 import io.camunda.zeebe.model.bpmn.instance.IntermediateCatchEvent;
 import io.camunda.zeebe.model.bpmn.instance.IntermediateThrowEvent;
 import io.camunda.zeebe.model.bpmn.instance.LinkEventDefinition;
@@ -263,9 +265,8 @@ public class RuntimeValidator {
       validateActiveJoiningParallelGatewaysInSubprocesses(
           activityInstanceTree, processInstanceId, c8BpmnModelInstance, activatedFlowNodeIds);
 
-      var processScope = getBpmnScope(c8BpmnModelInstance, c8DefinitionId);
       validateActiveJoiningParallelGateways(activityInstanceTree, PROCESS_SCOPE, processInstanceId,
-          c8BpmnModelInstance, processScope, activatedFlowNodeIds);
+          c8BpmnModelInstance, c8DefinitionId, activatedFlowNodeIds);
 
       for (FlowNode flowNode : activityInstanceMap.values()) {
         if (isNotActivatedInC8(flowNode)) {
@@ -290,13 +291,16 @@ public class RuntimeValidator {
    * reach but cannot complete: it must be reachable from an active flow node within the same scope along a path that the
    * token cannot leave, and at least one of its incoming sequence flows must be unreachable from every active flow node
    * in that scope, because C8 completes the join once every incoming sequence flow has been taken.
+   * <p>
+   * The C8 scope is only resolved when the scope contains an omitted gateway, so scopes without one, e.g., a subprocess
+   * whose ID differs in C8, are not validated against the C8 model here.
    */
   protected void validateActiveJoiningParallelGateways(
       ActivityInstance scopeInstance,
       String scope,
       String processInstanceId,
       io.camunda.zeebe.model.bpmn.BpmnModelInstance bpmnModelInstance,
-      BpmnModelElementInstance scopeElement,
+      String scopeId,
       Set<String> activatedFlowNodeIds) {
     Set<String> omittedGatewayIds = getActiveActivityIdsInScope(scopeInstance).values()
         .stream()
@@ -307,6 +311,7 @@ public class RuntimeValidator {
       return;
     }
 
+    BpmnModelElementInstance scopeElement = getBpmnScope(bpmnModelInstance, scopeId);
     Set<io.camunda.zeebe.model.bpmn.instance.FlowNode> activeFlowNodes =
         getActiveFlowNodesInScope(bpmnModelInstance, scopeElement, activatedFlowNodeIds);
     Set<String> activeFlowNodeIds = activeFlowNodes.stream()
@@ -417,6 +422,14 @@ public class RuntimeValidator {
 
     for (int index = 0; index < pending.size(); index++) {
       var current = pending.get(index);
+      for (IntermediateThrowEvent linkThrowEvent : getLinkThrowEvents(current, scopeElement)) {
+        if (activeFlowNodeIds.contains(linkThrowEvent.getId())) {
+          return true;
+        }
+        if (visited.add(linkThrowEvent.getId())) {
+          pending.add(linkThrowEvent);
+        }
+      }
       for (SequenceFlow sequenceFlow : current.getIncoming()) {
         if (sequenceFlow.getScope() != scopeElement) {
           continue;
@@ -440,15 +453,49 @@ public class RuntimeValidator {
   }
 
   /**
+   * Returns the link throw events in the scope that pass their token to the given link catch event, i.e., whose link
+   * has the same name. Returns an empty list if the flow node is not a link catch event.
+   */
+  protected List<IntermediateThrowEvent> getLinkThrowEvents(
+      io.camunda.zeebe.model.bpmn.instance.FlowNode flowNode,
+      BpmnModelElementInstance scopeElement) {
+    if (!(flowNode instanceof IntermediateCatchEvent catchEvent)) {
+      return List.of();
+    }
+    String linkName = getLinkName(catchEvent.getEventDefinitions());
+    if (linkName == null) {
+      return List.of();
+    }
+    return scopeElement.getModelInstance()
+        .getModelElementsByType(IntermediateThrowEvent.class)
+        .stream()
+        .filter(throwEvent -> throwEvent.getScope() == scopeElement
+            && linkName.equals(getLinkName(throwEvent.getEventDefinitions())))
+        .toList();
+  }
+
+  protected String getLinkName(Collection<EventDefinition> eventDefinitions) {
+    return eventDefinitions.stream()
+        .filter(LinkEventDefinition.class::isInstance)
+        .map(eventDefinition -> ((LinkEventDefinition) eventDefinition).getName())
+        .filter(StringUtils::isNotEmpty)
+        .findFirst()
+        .orElse(null);
+  }
+
+  /**
    * Returns whether the token always takes the sequence flow when it leaves the source: the flow is unconditional,
-   * is not a default flow, and does not leave a gateway that chooses between its outgoing flows.
+   * is not a default flow, and does not leave a gateway that chooses between its outgoing flows. A merging exclusive or
+   * inclusive gateway with a single outgoing sequence flow does not choose, so the token always takes that flow.
    */
   protected boolean isAlwaysTaken(SequenceFlow sequenceFlow, io.camunda.zeebe.model.bpmn.instance.FlowNode source) {
     if (sequenceFlow.getConditionExpression() != null) {
       return false;
     }
     if (source instanceof Gateway) {
-      return source instanceof ParallelGateway;
+      return source instanceof ParallelGateway
+          || ((source instanceof ExclusiveGateway || source instanceof InclusiveGateway)
+              && source.getOutgoing().size() == 1);
     }
     return !(source instanceof io.camunda.zeebe.model.bpmn.instance.Activity activity)
         || activity.getDefault() != sequenceFlow;
@@ -488,7 +535,7 @@ public class RuntimeValidator {
             activatedFlowNodeIds);
         validateActiveJoiningParallelGateways(child,
             String.format(EMBEDDED_SUBPROCESS_SCOPE, child.getActivityId()), processInstanceId,
-            bpmnModelInstance, getBpmnScope(bpmnModelInstance, child.getActivityId()), activatedFlowNodeIds);
+            bpmnModelInstance, child.getActivityId(), activatedFlowNodeIds);
       }
     }
   }
