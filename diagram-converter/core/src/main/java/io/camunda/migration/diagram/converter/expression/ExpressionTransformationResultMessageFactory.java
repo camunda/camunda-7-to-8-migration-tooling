@@ -36,6 +36,13 @@ public class ExpressionTransformationResultMessageFactory {
           transformationResult.result(),
           link);
     }
+    if (Boolean.TRUE.equals(transformationResult.hasUnsupportedSyntax())) {
+      return MessageFactory.expressionNotConvertible(
+          transformationResult.context(),
+          transformationResult.juelExpression(),
+          transformationResult.result(),
+          link);
+    }
     // no transformation has happened (because the expression is not an expression)
     if (Objects.equals(transformationResult.result(), transformationResult.juelExpression())) {
       return MessageFactory.noExpressionTransformation();

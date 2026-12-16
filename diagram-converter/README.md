@@ -9,6 +9,10 @@ A tool for analyzing and converting Camunda 7 models (BPMN & DMN) to Camunda 8 f
 For Camunda 8.10 targets, the converter also maps C7 call-activity business-key
 propagation to `zeebe:calledElement businessId`, static execution-listener fields
 to listener task headers, and dynamic DMN decision version-tag expressions to FEEL.
+It also converts JUEL-wrapped static Spin JSON literals such as `${S('...')}` and simple
+`.prop("key").stringValue()` accessors to FEEL; unsupported Spin calls, Spin literals or bare
+`.prop("key")` accessors embedded in text, and JSON keys or strings without an exact FEEL
+literal form remain review tasks.
 
 ## Online Availability
 
@@ -161,7 +165,25 @@ them to a local Camunda 8 Run environment, see the
 
 ### How to Extend Diagram Conversion
 
-You can extend diagram conversion by leveraging the SPI. See the [extension example project](extension-example/) for a reference implementation.
+Use a custom extension when your BPMN models contain organization-specific
+conventions that the default converter cannot map, for example:
+
+- Convert a custom Camunda 7 attribute into the Camunda 8 job type, task
+  headers, or extension elements your workers expect.
+- Preserve source-model details in the converted BPMN for reviewers or
+  downstream tools. The example preserves exclusive-gateway conditions as a
+  Zeebe property.
+- Report domain-specific constructs that need review or manual migration, or
+  add context to the converter's findings.
+
+Extensions use the core Java SPI: a visitor inspects BPMN elements and
+attributes, then can schedule a conversion or add a finding. Conversion logic
+applies XML changes during the conversion phase. This is a code-level extension
+for applications embedding the converter, not a setting in the hosted web
+application. See the [core module documentation](core/README.md) for embedding
+and custom bootstrapping, and the [extension example project](extension-example/)
+for working examples, including mapping a service-task topic to a task header
+and job type.
 
 ## Contributing
 

@@ -27,6 +27,9 @@ import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_C8_
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_EXECUTION_LISTENER_OF_TYPE_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_NONE_START_EVENT_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.CALL_ACTIVITY_LEGACY_ID_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 
 import io.camunda.migration.data.impl.logging.RuntimeValidatorLogs;
 import static io.camunda.zeebe.model.bpmn.Bpmn.readModelFromStream;
@@ -36,6 +39,7 @@ import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.impl.clients.C7Client;
 import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.migration.data.impl.model.FlowNode;
+import io.camunda.migration.data.impl.util.C7Utils;
 import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.zeebe.model.bpmn.impl.instance.ProcessImpl;
 import io.camunda.zeebe.model.bpmn.impl.instance.zeebe.ZeebeExecutionListenersImpl;
@@ -52,12 +56,14 @@ import io.camunda.zeebe.model.bpmn.instance.LinkEventDefinition;
 import io.camunda.zeebe.model.bpmn.instance.ParallelGateway;
 import io.camunda.zeebe.model.bpmn.instance.SequenceFlow;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
+import io.camunda.zeebe.model.bpmn.instance.SubProcess;
+import org.camunda.bpm.model.xml.instance.ModelElementInstance;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -287,7 +293,8 @@ public class RuntimeValidator {
       }
 
       RuntimeValidatorLogs.collectingActiveDescendantActivitiesValidation(processInstanceId);
-      Map<String, FlowNode> activityInstanceMap = getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
+      Map<String, FlowNode> activityInstanceMap =
+          getActiveActivityIdsById(activityInstanceTree, new LinkedHashMap<>());
       RuntimeValidatorLogs.foundActiveActivitiesToValidate(activityInstanceMap.size());
       Set<String> activatedFlowNodeIds = activityInstanceMap.values()
           .stream()
@@ -297,6 +304,8 @@ public class RuntimeValidator {
 
       if (c8BpmnModelInstance != null) {
         var bpmnModelInstance = c8BpmnModelInstance;
+        collect(errors, () -> validateSubprocessScopeVariables(
+            activityInstanceTree, processInstanceId, bpmnModelInstance, activityInstanceMap));
         collect(errors, () -> validateActiveJoiningParallelGatewaysInSubprocesses(
             activityInstanceTree, processInstanceId, bpmnModelInstance, activatedFlowNodeIds));
         collect(errors, () -> validateActiveJoiningParallelGateways(activityInstanceTree, PROCESS_SCOPE,
@@ -317,6 +326,70 @@ public class RuntimeValidator {
       }
     }, c7ProcessInstanceId);
     return errors;
+  }
+
+  protected void validateSubprocessScopeVariables(
+      ActivityInstance activityInstance,
+      String processInstanceId,
+      io.camunda.zeebe.model.bpmn.BpmnModelInstance c8BpmnModelInstance,
+      Map<String, FlowNode> activityInstanceMap) {
+    for (ActivityInstance child : activityInstance.getChildActivityInstances()) {
+      if (SUB_PROCESS_ACTIVITY_TYPE.equals(child.getActivityType())) {
+        BpmnModelElementInstance c8Element = c8BpmnModelInstance.getModelElementById(child.getActivityId());
+        if (!c7Client.getLocalVariables(child.getId()).isEmpty()) {
+          if (!(c8Element instanceof SubProcess)) {
+            throw new IllegalStateException(String.format(
+                SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, child.getActivityId(), processInstanceId));
+          }
+
+          String activationId = C7Utils.findActivatableDescendantActivityInstanceId(
+              child,
+              activityInstanceMap,
+              flowNode -> !isNotActivatedInC8(flowNode)
+                  && !isStrictDescendantOf(
+                      c8BpmnModelInstance.getModelElementById(
+                          flowNode.activityId().replace(MULTI_INSTANCE_BODY_SUFFIX, "")),
+                      c8Element));
+          if (activationId != null) {
+            throw new IllegalStateException(String.format(
+                SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
+                child.getActivityId(),
+                activityInstanceMap.get(activationId).activityId(),
+                processInstanceId));
+          }
+
+          // Reject regardless of activation order: C7 does not guarantee the order of sibling activity instances.
+          String outsideActivation = C7Utils.findActivatableActivityInstanceIdOutside(
+              child,
+              activityInstanceMap,
+              flowNode -> !isNotActivatedInC8(flowNode)
+                  && isStrictDescendantOf(c8BpmnModelInstance.getModelElementById(
+                      flowNode.activityId().replace(MULTI_INSTANCE_BODY_SUFFIX, "")), c8Element));
+          if (outsideActivation != null) {
+            throw new IllegalStateException(String.format(
+                SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR,
+                child.getActivityId(),
+                activityInstanceMap.get(outsideActivation).activityId(),
+                processInstanceId));
+          }
+        }
+      }
+      validateSubprocessScopeVariables(child, processInstanceId, c8BpmnModelInstance, activityInstanceMap);
+    }
+  }
+
+  protected boolean isStrictDescendantOf(ModelElementInstance element, ModelElementInstance possibleAncestor) {
+    if (element == null || possibleAncestor == null) {
+      return false;
+    }
+    ModelElementInstance parent = element.getParentElement();
+    while (parent != null) {
+      if (possibleAncestor.equals(parent)) {
+        return true;
+      }
+      parent = parent.getParentElement();
+    }
+    return false;
   }
 
   /**

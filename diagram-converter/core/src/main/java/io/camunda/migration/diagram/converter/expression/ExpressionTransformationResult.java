@@ -10,6 +10,7 @@ package io.camunda.migration.diagram.converter.expression;
 /**
  * Result of transforming a Camunda 7 expression.
  *
+ * @param hasUnsupportedSyntax whether the source expression could not be safely transformed
  * @param mapped whether the result was taken from a user-provided expression mapping instead of the
  *     automatic transformation
  */
@@ -19,6 +20,7 @@ public record ExpressionTransformationResult(
     String result,
     Boolean hasMethodInvocation,
     Boolean hasExecutionOnly,
+    Boolean hasUnsupportedSyntax,
     boolean mapped) {
 
   public ExpressionTransformationResult(
@@ -27,12 +29,34 @@ public record ExpressionTransformationResult(
       String result,
       Boolean hasMethodInvocation,
       Boolean hasExecutionOnly) {
-    this(context, juelExpression, result, hasMethodInvocation, hasExecutionOnly, false);
+    this(context, juelExpression, result, hasMethodInvocation, hasExecutionOnly, false, false);
+  }
+
+  public ExpressionTransformationResult(
+      String context,
+      String juelExpression,
+      String result,
+      Boolean hasMethodInvocation,
+      Boolean hasExecutionOnly,
+      Boolean hasUnsupportedSyntax) {
+    this(
+        context,
+        juelExpression,
+        result,
+        hasMethodInvocation,
+        hasExecutionOnly,
+        hasUnsupportedSyntax,
+        false);
+  }
+
+  /** The result is the unchanged JUEL expression and must be migrated manually. */
+  public boolean requiresManualReview() {
+    return Boolean.TRUE.equals(hasMethodInvocation)
+        || Boolean.TRUE.equals(hasExecutionOnly)
+        || Boolean.TRUE.equals(hasUnsupportedSyntax);
   }
 
   public boolean isExpressionValue() {
-    return (result != null && result.startsWith("="))
-        || Boolean.TRUE.equals(hasMethodInvocation)
-        || Boolean.TRUE.equals(hasExecutionOnly);
+    return (result != null && result.startsWith("=")) || requiresManualReview();
   }
 }
