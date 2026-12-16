@@ -86,8 +86,9 @@ public class MigrateExternalWorkerRecipe extends Recipe {
               J.Block delegateBody = null;
               for (Statement stmt : currentStatements) {
                 if (stmt instanceof J.MethodDeclaration methDecl
-                    && methDecl.getSimpleName().equals("execute")) {
+                    && ExternalTaskCallbacks.isCallback(methDecl)) {
                   delegateBody = methDecl.getBody();
+                  break;
                 }
               }
 
@@ -145,6 +146,8 @@ public class MigrateExternalWorkerRecipe extends Recipe {
 
     @Override
     protected Predicate<Cursor> visitorSkipCondition() {
+      // Skip the callback and any execute overload: replacements reference the job worker's
+      // "job" parameter, which only exists in the job worker method.
       return cursor -> {
         J.MethodDeclaration m = cursor.firstEnclosing(J.MethodDeclaration.class);
         return m != null && "execute".equals(m.getSimpleName());
@@ -520,6 +523,7 @@ public class MigrateExternalWorkerRecipe extends Recipe {
               return super.visitMethodInvocation(invocation, ctx);
             }
 
+            // Also skips execute overloads, which must not be rewritten to job worker code.
             private boolean isInsideExternalWorkerMethod() {
               J.MethodDeclaration enclosingMethod =
                   getCursor().firstEnclosing(J.MethodDeclaration.class);
