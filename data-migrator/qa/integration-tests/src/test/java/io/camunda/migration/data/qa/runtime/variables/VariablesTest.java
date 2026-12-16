@@ -601,6 +601,56 @@ public class VariablesTest extends AbstractMigratorTest {
     runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
   }
 
+  @Test
+  public void shouldSkipSubprocessVariableWhenDescendantActivationIsOutsideC8Scope() {
+    // given
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("subStart")
+        .parallelGateway("fork")
+        .userTask("inside")
+        .endEvent("insideEnd")
+        .moveToNode("fork")
+        .userTask("moved")
+        .endEvent("movedEnd")
+        .subProcessDone()
+        .endEvent("end")
+        .done();
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .subProcess("sub_1")
+        .embeddedSubProcess()
+        .startEvent("subStart")
+        .userTask("inside")
+        .zeebeUserTask()
+        .endEvent("insideEnd")
+        .subProcessDone()
+        .userTask("moved")
+        .zeebeUserTask()
+        .endEvent("end")
+        .done();
+    deployer.deployModelInstance(SUB_PROCESS, c7Model, c8Model);
+    var processInstance = runtimeService.startProcessInstanceByKey(SUB_PROCESS);
+    assertThat(taskService.createTaskQuery().list())
+        .extracting(Task::getTaskDefinitionKey)
+        .containsExactlyInAnyOrder("inside", "moved");
+    var subprocessExecution = runtimeService.createExecutionQuery().activityId("sub_1").singleResult();
+    assertThat(subprocessExecution).isNotNull();
+    runtimeService.setVariableLocal(subprocessExecution.getId(), "subprocessVariable", "subprocess value");
+
+    // when
+    runtimeMigration.getMigrator().start();
+
+    // then
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(),
+        formatMessage(SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
+            "sub_1", "moved", processInstance.getId())));
+    runtimeMigration.assertThatProcessInstanceCountIsEqualTo(0);
+  }
+
   protected void setSubprocessLocalVariable() {
     Task currentTask = taskService.createTaskQuery().taskDefinitionKey("userTask_1").singleResult();
     assertThat(currentTask).isNotNull();

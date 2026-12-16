@@ -82,6 +82,24 @@ public class C7Utils {
   }
 
   /**
+   * Finds an activatable descendant activity or transition instance matching the given predicate.
+   */
+  public static String findActivatableDescendantActivityInstanceId(
+      ActivityInstance activityInstance,
+      Map<String, FlowNode> activityInstanceMap,
+      Predicate<FlowNode> matches) {
+    Set<String> descendantIds = new HashSet<>();
+    collectDescendantActivityInstanceIds(activityInstance, descendantIds);
+
+    return activityInstanceMap.entrySet().stream()
+        .filter(entry -> descendantIds.contains(entry.getKey()))
+        .filter(entry -> matches.test(entry.getValue()))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  /**
    * Finds an activatable activity or transition instance that is not a descendant of the given activity instance,
    * independent of the order in which the activity instance tree lists sibling instances.
    */

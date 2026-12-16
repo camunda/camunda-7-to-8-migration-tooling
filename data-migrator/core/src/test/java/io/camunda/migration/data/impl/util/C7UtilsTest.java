@@ -58,6 +58,48 @@ class C7UtilsTest {
   }
 
   @Test
+  void shouldFindAnyMatchingDescendantRegardlessOfActivationOrder() {
+    // given
+    ActivityInstance subprocess = activityInstance("subprocess",
+        new ActivityInstance[] {
+            activityInstance("inside", new ActivityInstance[0]),
+            activityInstance("outside", new ActivityInstance[0])});
+    Map<String, FlowNode> outsideFirst = new LinkedHashMap<>();
+    outsideFirst.put("inside", new FlowNode("inScope", null));
+    outsideFirst.put("outside", new FlowNode("outOfScope", null));
+    Map<String, FlowNode> outsideLast = new LinkedHashMap<>();
+    outsideLast.put("outside", new FlowNode("outOfScope", null));
+    outsideLast.put("inside", new FlowNode("inScope", null));
+
+    // when / then
+    assertThat(C7Utils.findActivatableDescendantActivityInstanceId(
+        subprocess, outsideFirst, flowNode -> flowNode.activityId().equals("outOfScope")))
+        .isEqualTo("outside");
+    assertThat(C7Utils.findActivatableDescendantActivityInstanceId(
+        subprocess, outsideLast, flowNode -> flowNode.activityId().equals("outOfScope")))
+        .isEqualTo("outside");
+  }
+
+  @Test
+  void shouldIgnoreNonmatchingDescendantsAndFindMatchingOne() {
+    // given
+    ActivityInstance subprocess = activityInstance("subprocess",
+        new ActivityInstance[] {
+            activityInstance("inside", new ActivityInstance[0]),
+            activityInstance("outside", new ActivityInstance[0])});
+    Map<String, FlowNode> activationOrder = new LinkedHashMap<>();
+    activationOrder.put("outside", new FlowNode("outOfScope", null));
+    activationOrder.put("inside", new FlowNode("inScope", null));
+
+    // when
+    String activationId = C7Utils.findActivatableDescendantActivityInstanceId(
+        subprocess, activationOrder, flowNode -> flowNode.activityId().equals("inScope"));
+
+    // then
+    assertThat(activationId).isEqualTo("inside");
+  }
+
+  @Test
   void shouldFindActivatableOutsideDescendantRegardlessOfActivationOrder() {
     // given
     ActivityInstance subprocess = activityInstance("subprocess",

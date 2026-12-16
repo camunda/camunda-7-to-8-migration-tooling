@@ -342,18 +342,20 @@ public class RuntimeValidator {
                 SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR, child.getActivityId(), processInstanceId));
           }
 
-          String activationId = C7Utils.findFirstActivatableActivityInstanceId(
-              child, activityInstanceMap, flowNode -> !isNotActivatedInC8(flowNode));
+          String activationId = C7Utils.findActivatableDescendantActivityInstanceId(
+              child,
+              activityInstanceMap,
+              flowNode -> !isNotActivatedInC8(flowNode)
+                  && !isStrictDescendantOf(
+                      c8BpmnModelInstance.getModelElementById(
+                          flowNode.activityId().replace(MULTI_INSTANCE_BODY_SUFFIX, "")),
+                      c8Element));
           if (activationId != null) {
-            FlowNode flowNode = activityInstanceMap.get(activationId);
-            BpmnModelElementInstance c8Activation = c8BpmnModelInstance.getModelElementById(flowNode.activityId());
-            if (!isStrictDescendantOf(c8Activation, c8Element)) {
-              throw new IllegalStateException(String.format(
-                  SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
-                  child.getActivityId(),
-                  flowNode.activityId(),
-                  processInstanceId));
-            }
+            throw new IllegalStateException(String.format(
+                SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR,
+                child.getActivityId(),
+                activityInstanceMap.get(activationId).activityId(),
+                processInstanceId));
           }
 
           // Reject regardless of activation order: C7 does not guarantee the order of sibling activity instances.
@@ -361,7 +363,8 @@ public class RuntimeValidator {
               child,
               activityInstanceMap,
               flowNode -> !isNotActivatedInC8(flowNode)
-                  && isStrictDescendantOf(c8BpmnModelInstance.getModelElementById(flowNode.activityId()), c8Element));
+                  && isStrictDescendantOf(c8BpmnModelInstance.getModelElementById(
+                      flowNode.activityId().replace(MULTI_INSTANCE_BODY_SUFFIX, "")), c8Element));
           if (outsideActivation != null) {
             throw new IllegalStateException(String.format(
                 SUBPROCESS_LOCAL_VARIABLES_SCOPE_ENTRY_ERROR,
