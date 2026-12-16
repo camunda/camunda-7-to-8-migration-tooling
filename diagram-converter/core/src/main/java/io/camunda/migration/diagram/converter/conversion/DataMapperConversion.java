@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConv
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeIoMapping;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeTaskHeader;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,9 +38,11 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
     if (convertible.getZeebeIoMappings() != null && !convertible.getZeebeIoMappings().isEmpty()) {
       DomElement ioMapping = getOrCreateZeebeContainer(extensionElements, "ioMapping");
       List<DomElement> preExisting = new ArrayList<>(ioMapping.getChildElements());
+      Map<MappingDirection, DomElement> lastPlaced = new EnumMap<>(MappingDirection.class);
       convertible
           .getZeebeIoMappings()
-          .forEach(zeebeIoMapping -> addIoMapping(ioMapping, zeebeIoMapping, preExisting));
+          .forEach(
+              zeebeIoMapping -> addIoMapping(ioMapping, zeebeIoMapping, preExisting, lastPlaced));
     }
     if (convertible.getZeebeTaskHeaders() != null && !convertible.getZeebeTaskHeaders().isEmpty()) {
       DomElement taskHeaders = getOrCreateZeebeContainer(extensionElements, "taskHeaders");
@@ -130,31 +133,39 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
 
   /**
    * Zeebe evaluates mappings in order and a mapping can read the result of a previous one, so
-   * repeated converted mappings are all kept. A converted mapping is only skipped if it is
-   * identical to a mapping that was present before the conversion; each of those absorbs one
-   * converted mapping.
+   * repeated converted mappings are all kept and their relative order is preserved. A converted
+   * mapping is only skipped if it is identical to a mapping that was present before the conversion
+   * and that comes after the last mapping reused or inserted for the same direction; each of those
+   * absorbs one converted mapping. Otherwise, the converted mapping is inserted after all mappings
+   * of its direction.
    */
   private void addIoMapping(
-      DomElement ioMapping, ZeebeIoMapping zeebeIoMapping, List<DomElement> preExisting) {
-    String localName = zeebeIoMapping.getDirection().name().toLowerCase();
-    Optional<DomElement> identicalPreExisting =
-        preExisting.stream()
-            .filter(mapping ->
-                NamespaceUri.ZEEBE.equals(mapping.getNamespaceURI())
-                    && localName.equals(mapping.getLocalName())
-                    && Objects.equals(zeebeIoMapping.getSource(), mapping.getAttribute("source"))
-                    && Objects.equals(zeebeIoMapping.getTarget(), mapping.getAttribute("target")))
-            .findFirst();
-    if (identicalPreExisting.isPresent()) {
-      preExisting.remove(identicalPreExisting.get());
-      return;
-    }
+      DomElement ioMapping,
+      ZeebeIoMapping zeebeIoMapping,
+      List<DomElement> preExisting,
+      Map<MappingDirection, DomElement> lastPlaced) {
+    MappingDirection direction = zeebeIoMapping.getDirection();
+    String localName = direction.name().toLowerCase();
     List<DomElement> sameDirection =
         ioMapping.getChildElementsByNameNs(NamespaceUri.ZEEBE, localName);
+    int lastPlacedIndex = sameDirection.indexOf(lastPlaced.get(direction));
+    Optional<DomElement> reusable =
+        sameDirection.stream()
+            .skip(lastPlacedIndex + 1L)
+            .filter(preExisting::contains)
+            .filter(mapping ->
+                Objects.equals(zeebeIoMapping.getSource(), mapping.getAttribute("source"))
+                    && Objects.equals(zeebeIoMapping.getTarget(), mapping.getAttribute("target")))
+            .findFirst();
+    if (reusable.isPresent()) {
+      preExisting.remove(reusable.get());
+      lastPlaced.put(direction, reusable.get());
+      return;
+    }
     DomElement mapping = ioMapping.getDocument().createElement(NamespaceUri.ZEEBE, localName);
     mapping.setAttribute("source", zeebeIoMapping.getSource());
     mapping.setAttribute("target", zeebeIoMapping.getTarget());
-    if (zeebeIoMapping.getDirection() == MappingDirection.INPUT) {
+    if (direction == MappingDirection.INPUT) {
       // the Zeebe schema requires all inputs to precede the outputs
       DomElement lastInput =
           sameDirection.isEmpty() ? null : sameDirection.get(sameDirection.size() - 1);
@@ -162,5 +173,6 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
     } else {
       ioMapping.appendChild(mapping);
     }
+    lastPlaced.put(direction, mapping);
   }
 }
