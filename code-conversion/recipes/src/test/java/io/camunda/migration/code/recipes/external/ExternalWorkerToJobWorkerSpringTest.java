@@ -84,4 +84,66 @@ public class RetrievePaymentAdapter {
             )
         );
     }
+
+    @Test
+    void preservesExecuteOverloadDeclaredAfterCallback() {
+        rewriteRun(
+            java(
+                """
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.spring.annotation.ExternalTaskSubscription;
+import org.camunda.bpm.client.task.ExternalTask;
+import org.camunda.bpm.client.task.ExternalTaskHandler;
+import org.camunda.bpm.client.task.ExternalTaskService;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Configuration
+@ExternalTaskSubscription("retrievePaymentAdapter")
+public class RetrievePaymentAdapter implements ExternalTaskHandler {
+
+    @Override
+    public void execute(ExternalTask externalTask, ExternalTaskService externalTaskService) {
+        String paymentId = externalTask.getVariable("paymentId");
+        Map<String, Object> variableMap = new HashMap<>();
+        variableMap.put("paymentId", execute(paymentId));
+        externalTaskService.complete(externalTask, variableMap);
+    }
+
+    public String execute(String paymentId) {
+        return paymentId.trim();
+    }
+}
+""",
+"""
+package org.camunda.community.migration.example;
+
+import io.camunda.client.annotation.JobWorker;
+import io.camunda.client.api.response.ActivatedJob;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Component
+public class RetrievePaymentAdapter {
+
+    public String execute(String paymentId) {
+        return paymentId.trim();
+    }
+
+    @JobWorker(type = "retrievePaymentAdapter", autoComplete = true)
+    public Map<String, Object> executeJobMigrated(ActivatedJob job) throws Exception {
+        String paymentId = job.getVariable("paymentId");
+        Map<String, Object> variableMap = new HashMap<>();
+        variableMap.put("paymentId", execute(paymentId));
+        return variableMap;
+    }
+}"""
+            )
+        );
+    }
 }

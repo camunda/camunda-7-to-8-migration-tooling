@@ -95,4 +95,24 @@ public class RetrievePaymentAdapter implements ExternalTaskHandler {
 """));
   }
 
+  @Test
+  void unrelatedExecuteMethodDoesNotInjectJobWorker() {
+    rewriteRun(
+        java(
+"""
+package org.camunda.community.migration.example;
+
+import org.camunda.bpm.client.task.ExternalTask;
+
+public class PaymentHelper {
+
+    public String execute(String paymentId) {
+        return paymentId;
+    }
+
+    public void log(ExternalTask externalTask) {
+    }
+}
+"""));
+  }
 }
