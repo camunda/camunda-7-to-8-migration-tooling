@@ -258,11 +258,12 @@ public class C8Client {
     flowNodeActivations.forEach(flowNodeActivation -> {
       String activityId = flowNodeActivation.activityId();
       Map<String, Object> variables = flowNodeActivation.variables();
+      var activation = modifyProcessInstance.activateElement(activityId);
       if (variables != null && !variables.isEmpty()) {
-        modifyProcessInstance.activateElement(activityId).withVariables(variables, activityId);
-      } else {
-        modifyProcessInstance.activateElement(activityId);
+        activation.withVariables(variables, activityId);
       }
+      flowNodeActivation.scopedVariables()
+          .forEach((scopeId, scopedVariables) -> activation.withVariables(scopedVariables, scopeId));
     });
 
     callApi(() -> ((ModifyProcessInstanceCommandStep3) modifyProcessInstance).execute(), FAILED_TO_MODIFY_PROCESS_INSTANCE + processInstanceKey);

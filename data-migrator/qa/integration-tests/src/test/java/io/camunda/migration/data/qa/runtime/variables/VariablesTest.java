@@ -14,6 +14,7 @@ import static io.camunda.migration.data.impl.logging.VariableServiceLogs.JAVA_SE
 import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static io.camunda.process.test.api.assertions.ElementSelectors.byId;
 import static io.camunda.process.test.api.assertions.ProcessInstanceSelectors.byProcessId;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.camunda.bpm.engine.variable.Variables.SerializationDataFormats.JSON;
 import static org.camunda.bpm.engine.variable.Variables.SerializationDataFormats.XML;
 
@@ -402,6 +403,36 @@ public class VariablesTest extends AbstractMigratorTest {
     // then
     CamundaAssert.assertThat(byProcessId(SUB_PROCESS)).hasVariableNames("variable1", "variable2");
     CamundaAssert.assertThat(byProcessId(SUB_PROCESS)).hasLocalVariable(byId("userTask_1"), "localVariable", "local value");
+  }
+
+  @Test
+  public void shouldMigrateVariableSetOnEmbeddedSubprocess() {
+    // given
+    deploySubprocessModels();
+    runtimeService.startProcessInstanceByKey(SUB_PROCESS);
+    var subProcessExecution = runtimeService.createExecutionQuery().activityId("sub_1").singleResult();
+    runtimeService.setVariableLocal(subProcessExecution.getId(), "subprocessVariable", "subprocess value");
+
+    // when
+    runtimeMigration.getMigrator().start();
+
+    // then
+    var c8ProcessInstance = camundaClient.newProcessInstanceSearchRequest()
+        .filter(filter -> filter.processDefinitionId(SUB_PROCESS))
+        .execute()
+        .items()
+        .getFirst();
+    var c8SubProcessElementInstance = camundaClient.newElementInstanceSearchRequest()
+        .filter(filter -> filter.processInstanceKey(c8ProcessInstance.getProcessInstanceKey()).elementId("sub_1"))
+        .execute()
+        .items()
+        .getFirst();
+    var subprocessVariable = getVariableByScope(c8ProcessInstance.getProcessInstanceKey(),
+        c8SubProcessElementInstance.getElementInstanceKey(), "subprocessVariable");
+    assertThat(subprocessVariable).isPresent();
+    assertThat(subprocessVariable.orElseThrow().getValue()).isEqualTo("\"subprocess value\"");
+    CamundaAssert.assertThat(byProcessId(SUB_PROCESS))
+        .hasActiveElements(byId("userTask_1"));
   }
 
   protected void deploySubprocessModels() {
