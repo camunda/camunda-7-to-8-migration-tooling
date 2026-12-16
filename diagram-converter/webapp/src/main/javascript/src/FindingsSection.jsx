@@ -28,6 +28,7 @@ const SORTABLE_COLUMNS = new Set([
   "elementName",
   "severity",
   "message",
+  "plannedTargetVersion",
 ]);
 
 function normalizeSeverity(severity) {
@@ -362,6 +363,13 @@ export default function FindingsSection({
                         return (
                           <TableCell key={`${row.id}-${h.key}`}>
                             <SeverityCell severity={value} />
+                          </TableCell>
+                        );
+                      }
+                      if (h.key === "plannedTargetVersion") {
+                        return (
+                          <TableCell key={`${row.id}-${h.key}`}>
+                            {value || "-"}
                           </TableCell>
                         );
                       }

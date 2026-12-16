@@ -41,7 +41,7 @@ describe('buildFindingsRows', () => {
             elementName: 'Task One',
             elementType: 'bpmn:ServiceTask',
             messages: [
-              { severity: 'WARNING', message: 'first', link: 'https://example.com/1' },
+              { severity: 'WARNING', message: 'first', plannedTargetVersion: '8.11.0', link: 'https://example.com/1' },
               { severity: 'INFO', message: 'second', link: null },
             ],
           },
@@ -67,10 +67,59 @@ describe('buildFindingsRows', () => {
       elementName: 'Task One',
       elementType: 'bpmn:ServiceTask',
       severity: 'WARNING',
+      plannedTargetVersion: '8.11.0',
       link: 'https://example.com/1',
     });
     // ids are unique across items, elements and messages
     expect(new Set(rows.map((r) => r.id)).size).toBe(3);
+  });
+
+  it('omits unreferenced definitions but keeps referenced BPMN message findings', () => {
+    for (const elementType of ['error', 'escalation', 'message', 'signal']) {
+      expect(
+        buildFindingsRows([
+          {
+            results: [
+              {
+                elementId: 'unreferenced',
+                elementType,
+                messages: [{ severity: 'TASK', message: 'Reference-only finding.' }],
+              },
+            ],
+          },
+        ]),
+      ).toEqual([]);
+    }
+
+    const referencedDefinitions = ['error', 'escalation', 'message', 'signal'].map(
+      (elementType) => ({
+        elementId: `referenced-${elementType}`,
+        elementType,
+        referencedBy: ['Task_1'],
+        messages: [{ severity: 'TASK', message: 'Referenced definition finding.' }],
+      }),
+    );
+
+    const rows = buildFindingsRows([
+      {
+        results: [
+          ...referencedDefinitions,
+          {
+            elementId: 'task1',
+            elementType: 'bpmn:ServiceTask',
+            messages: [{ severity: 'WARNING', message: 'Review the task.' }],
+          },
+        ],
+      },
+    ]);
+
+    expect(rows.map((row) => row.elementId)).toEqual([
+      'referenced-error',
+      'referenced-escalation',
+      'referenced-message',
+      'referenced-signal',
+      'task1',
+    ]);
   });
 
   it('renders fallbacks for findings without element id, name or type', () => {
@@ -110,6 +159,7 @@ describe('FINDINGS_TABLE_HEADER', () => {
       'elementName',
       'severity',
       'message',
+      'plannedTargetVersion',
       'link',
     ]);
   });
@@ -121,6 +171,7 @@ describe('FINDINGS_TABLE_HEADER', () => {
       'Element name',
       'Severity',
       'Message',
+      'Planned target version',
       'Link',
     ]);
   });

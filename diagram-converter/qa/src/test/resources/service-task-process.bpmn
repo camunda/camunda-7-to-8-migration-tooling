@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_serviceTaskProcess" targetNamespace="http://bpmn.io/schema/bpmn" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.24.0">
+  <bpmn:process id="serviceTaskProcess" name="Service Task Process" isExecutable="true" camunda:historyTimeToLive="180">
+    <bpmn:startEvent id="start">
+      <bpmn:outgoing>toGateway</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="toGateway" sourceRef="start" targetRef="amountGateway" />
+    <bpmn:exclusiveGateway id="amountGateway" default="toEnd">
+      <bpmn:incoming>toGateway</bpmn:incoming>
+      <bpmn:outgoing>toChargeCard</bpmn:outgoing>
+      <bpmn:outgoing>toEnd</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="toChargeCard" sourceRef="amountGateway" targetRef="chargeCard">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${amount &gt; 100}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="toEnd" sourceRef="amountGateway" targetRef="end" />
+    <bpmn:serviceTask id="chargeCard" name="Charge card" camunda:delegateExpression="${chargeCard}">
+      <bpmn:incoming>toChargeCard</bpmn:incoming>
+      <bpmn:outgoing>fromChargeCard</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="fromChargeCard" sourceRef="chargeCard" targetRef="end" />
+    <bpmn:endEvent id="end">
+      <bpmn:incoming>toEnd</bpmn:incoming>
+      <bpmn:incoming>fromChargeCard</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>

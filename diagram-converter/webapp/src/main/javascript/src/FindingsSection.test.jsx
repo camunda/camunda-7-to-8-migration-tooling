@@ -162,6 +162,17 @@ describe("FindingsSection informational-only state", () => {
 });
 
 describe("FindingsSection labels and legend", () => {
+  it("shows a planned target version when the analyzer provides one", () => {
+    render(
+      <FindingsSection
+        header={FINDINGS_TABLE_HEADER}
+        rows={[row(1, "WARNING", { plannedTargetVersion: "8.11.0" })]}
+      />
+    );
+
+    expect(screen.getByText("8.11.0")).toBeTruthy();
+  });
+
   it("translates every raw severity code to a plain-language label in the table", () => {
     render(
       <FindingsSection

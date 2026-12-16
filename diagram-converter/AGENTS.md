@@ -4,7 +4,7 @@ See also the root [AGENTS.md](../AGENTS.md) for repo-wide conventions (commit me
 
 ## Overview
 
-The diagram-converter analyzes and converts BPMN/DMN models from Camunda 7 to Camunda 8 format. Five submodules: `core/` (conversion engine), `cli/` (Picocli command-line tool), `webapp/` (Spring Boot REST API + React SPA), `extension-example/` (SPI reference, not released), `camunda8-oracle/` (tests against the Camunda 8 DMN engine, not released).
+The diagram-converter analyzes and converts BPMN/DMN models from Camunda 7 to Camunda 8 format. Six submodules: `core/` (conversion engine), `cli/` (Picocli command-line tool), `webapp/` (Spring Boot REST API + React SPA), `extension-example/` (SPI reference, not released), `camunda8-oracle/` (tests against the Camunda 8 DMN engine, not released), `qa/` (Testcontainers integration tests of the packaged CLI jar, not released).
 
 ## Build Commands
 
@@ -15,8 +15,8 @@ cd diagram-converter && mvn clean install
 # Build without tests
 cd diagram-converter && mvn clean install -DskipTests
 
-# Format check only (CI mode — fails on violations)
-mvn verify -PcheckFormat
+# Format check only (CI mode — fails on violations); keep -Pdistro, see below
+mvn verify -Pdistro,checkFormat
 
 # Full CI build (what CI runs)
 mvn verify -Pdistro,checkFormat --batch-mode
@@ -25,7 +25,8 @@ mvn verify -Pdistro,checkFormat --batch-mode
 cd diagram-converter/webapp/src/main/javascript && npm install && npm run build
 ```
 
-Key profiles: `autoFormat` (default, auto-fixes formatting), `checkFormat` (CI, fails on violations), `distro` (default, all modules), `central-release` (excludes extension-example and camunda8-oracle).
+Key profiles: `autoFormat` (default, auto-fixes formatting), `checkFormat` (CI, fails on violations), `distro` (default, adds extension-example, camunda8-oracle and qa), `central-release` (only the published core, webapp, and cli modules, which are always built).
+Activating `checkFormat` alone deactivates the default `distro` profile. The `require-module-set` enforcer rule then fails the build instead of silently skipping modules, so always pass `-Pdistro` or `-Pcentral-release` with it.
 
 ## Architecture: Two-Phase Conversion
 
@@ -70,6 +71,12 @@ When a check claims how Camunda 7 or Camunda 8 behaves, test the claim against t
 
 - `core` uses the Camunda 7 DMN engine (`camunda-engine-dmn`, test scope) as an oracle, e.g. `RequiredDecisionOutputReferenceCamunda7Test`. Fixtures in `core/src/test/resources/required-decision-outputs/` pin their Camunda 7 results in `camunda7-results.txt`.
 - `camunda8-oracle` converts those fixtures and checks that the Camunda 8 DMN engine (dmn-scala) returns the pinned Camunda 7 results, with the references the converter rewrote itself; findings it can't rewrite must stay tasks. To cover a new shape, add a fixture decision and a results line. The two engines ship incompatible FEEL engines, so they can't share a test classpath: keep dmn-scala out of `core`.
+
+`qa` holds black-box integration tests (`*IT`, run by failsafe in `mvn verify`) that drive the packaged CLI fat jar with `java -jar`. They need Docker and are skipped without it:
+
+- `CliJarSmokeIT` checks the jar manifest and argument passing (`--version`, `--platform-version`, option errors and exit codes).
+- `ConvertEngineCommandCamunda7IT` runs the `engine` command against a Camunda 7 engine started in a container. There are no public Camunda 7 images, so `qa` packages its own minimal Spring Boot engine app (`src/main`, classifier `camunda7-engine`) and runs it in an `eclipse-temurin:21-jre-alpine` container.
+- `ConvertedBpmnZeebeDeploymentIT` deploys a converted BPMN to `camunda/camunda` (H2 secondary storage). The image defaults to `${version.camunda-8.previous}` and the test fails if its minor version differs from the converter's default target; keep both aligned. Override with `-Dcamunda8.docker.image=...`.
 
 ## Deployment
 

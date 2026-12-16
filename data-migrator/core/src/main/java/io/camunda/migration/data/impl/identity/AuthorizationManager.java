@@ -32,9 +32,12 @@ import io.camunda.migration.data.exception.MigratorException;
 import io.camunda.migration.data.impl.clients.C8Client;
 import io.camunda.migration.data.impl.logging.IdentityMigratorLogs;
 import io.camunda.migration.data.impl.util.LegacyIdPrefixResolver;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.camunda.bpm.engine.authorization.Authorization;
@@ -76,44 +79,63 @@ public class AuthorizationManager {
     }
   }
 
+  /**
+   * Validates the authorization and collects all reasons why it cannot be migrated instead of stopping at
+   * the first one. Checks that depend on a supported resource type are only performed when the resource
+   * type is supported.
+   */
   protected AuthorizationMappingResult attemptToMapAuthorization(Authorization authorization) {
-    if (authorization.getAuthorizationType() != Authorization.AUTH_TYPE_GRANT) {
-      return AuthorizationMappingResult.failure(FAILURE_GLOBAL_AND_REVOKE_UNSUPPORTED);
-    }
+    SkipReasons failures = new SkipReasons();
+    failures.addIf(authorization.getAuthorizationType() != Authorization.AUTH_TYPE_GRANT,
+        FAILURE_GLOBAL_AND_REVOKE_UNSUPPORTED);
 
     Resource c7ResourceType = ResourceTypeUtil.getResourceByType(authorization.getResourceType());
-    if (!AuthorizationEntityRegistry.isSupported(c7ResourceType)) {
-      return AuthorizationMappingResult.failure(format(FAILURE_UNSUPPORTED_RESOURCE_TYPE, c7ResourceType.resourceName()));
-    }
-
-    var mappingForResourceType = AuthorizationEntityRegistry.findMappingForResourceType(c7ResourceType).get();
-    ResourceType c8ResourceType = mappingForResourceType.c8ResourceType();
-    Set<Permission> c7Permissions = decodePermissions(authorization);
-
+    AuthorizationMappingEntry mappingForResourceType = null;
     Set<PermissionType> c8Permissions = new HashSet<>();
-    for (Permission permission : c7Permissions) {
-      if (mappingForResourceType.isPermissionMappingSupported(permission)) {
-        Set<PermissionType> c8MappedPermissions = mappingForResourceType.getMappedPermissions(permission);
-        c8Permissions.addAll(c8MappedPermissions);
-      } else {
-        return AuthorizationMappingResult.failure(format(FAILURE_UNSUPPORTED_PERMISSION_TYPE, permission.getName(), c7ResourceType.resourceName()));
+    boolean resourceIdSupported = false;
+    if (!AuthorizationEntityRegistry.isSupported(c7ResourceType)) {
+      failures.add(format(FAILURE_UNSUPPORTED_RESOURCE_TYPE, c7ResourceType.resourceName()));
+    } else {
+      mappingForResourceType = AuthorizationEntityRegistry.findMappingForResourceType(c7ResourceType).get();
+      List<Permission> c7Permissions = decodePermissions(authorization).stream()
+          .sorted(Comparator.comparing(Permission::getName))
+          .toList();
+
+      for (Permission permission : c7Permissions) {
+        if (mappingForResourceType.isPermissionMappingSupported(permission)) {
+          c8Permissions.addAll(mappingForResourceType.getMappedPermissions(permission));
+        } else {
+          failures.add(format(FAILURE_UNSUPPORTED_PERMISSION_TYPE, permission.getName(), c7ResourceType.resourceName()));
+        }
+      }
+
+      resourceIdSupported = isValidResourceId(mappingForResourceType, authorization.getResourceId());
+      if (!resourceIdSupported) {
+        failures.add(format(FAILURE_UNSUPPORTED_SPECIFIC_RESOURCE_ID, authorization.getResourceId(), c7ResourceType.resourceName()));
       }
     }
-    if (!isValidResourceId(mappingForResourceType, authorization.getResourceId())) {
-      return AuthorizationMappingResult.failure(format(FAILURE_UNSUPPORTED_SPECIFIC_RESOURCE_ID, authorization.getResourceId(), c7ResourceType.resourceName()));
+
+    // global authorizations have no owner
+    if (authorization.getAuthorizationType() != Authorization.AUTH_TYPE_GLOBAL
+        && !c8Client.ownerExists(authorization.getUserId(), authorization.getGroupId())) {
+      failures.add(FAILURE_OWNER_NOT_EXISTS);
     }
 
-    if (!c8Client.ownerExists(authorization.getUserId(), authorization.getGroupId())) {
-      return AuthorizationMappingResult.failure(FAILURE_OWNER_NOT_EXISTS);
+    Set<String> c8ResourceIds = Set.of();
+    if (resourceIdSupported) {
+      c8ResourceIds = mapResourceId(c7ResourceType, mappingForResourceType, authorization.getResourceId());
+      if (c8ResourceIds.isEmpty()) {
+        failures.add(format(FAILURE_UNSUPPORTED_RESOURCE_ID, authorization.getResourceId(), c7ResourceType.resourceName()));
+      }
+    }
+
+    if (!failures.isEmpty()) {
+      return AuthorizationMappingResult.failure(failures);
     }
 
     OwnerType ownerType = isNotBlank(authorization.getUserId()) ? OwnerType.USER : OwnerType.GROUP;
     String ownerId = isNotBlank(authorization.getUserId()) ? authorization.getUserId() : authorization.getGroupId();
-
-    Set<String> c8ResourceIds = mapResourceId(c7ResourceType, mappingForResourceType, authorization.getResourceId());
-    if (c8ResourceIds.isEmpty()) {
-      return AuthorizationMappingResult.failure(format(FAILURE_UNSUPPORTED_RESOURCE_ID, authorization.getResourceId(), c7ResourceType.resourceName()));
-    }
+    ResourceType c8ResourceType = mappingForResourceType.c8ResourceType();
 
     var c8Auths = new ArrayList<C8Authorization>();
     for (String c8ResourceId : c8ResourceIds) {

@@ -104,3 +104,46 @@ TODO because dropping that metadata can change persistence behavior.
 
 -   without _.join()_, the method _.send()_ returns a non-blocking _CamundaFuture_. With _thenApply()_ and _exceptionally()_ the response can be processed
 -   this non-blocking programming style is **recommended** by Camunda
+
+## Local variables
+
+### JavaDelegate (Spring) - (Camunda 7)
+
+```java
+    @Override
+    public void execute(DelegateExecution execution) {
+        String customerId = (String) execution.getVariableLocal("customerId");
+        // do something...
+        execution.setVariableLocal("riskScore", 42);
+    }
+```
+
+### Job Worker (Spring) - (Camunda 8)
+
+```java
+    @JobWorker(type = "assessRisk", fetchVariables = {"customerId"})
+    public Map<String, Object> handleJob(ActivatedJob job) {
+        String customerId = (String) job.getVariablesAsMap().get("customerId");
+        // do something...
+        return Map.of("riskScore", 42);
+    }
+```
+
+-   Camunda 8 doesn't distinguish local and process variables in a job worker. `ActivatedJob` exposes all
+    variables visible to the task, and the job result has a single map. The recipe converts `getVariableLocal` to
+    `job.getVariable` and `setVariableLocal` to a result-map entry, the same as `setVariable`.
+-   C7 `getVariableLocal` reads only the current execution and returns `null` when the local variable is absent. A C8
+    job can also receive an inherited variable with the same name. To preserve local-read behavior, define an input
+    mapping that exposes the intended local value in the task scope and include it in `fetchVariables`; do not map
+    from an ancestor when no local C7 value exists. If the local value is absent but an ancestor defines
+    `customerId`, add an input mapping with target `customerId` and no source. This creates a task-local `null` that
+    shadows the inherited value; omitting the mapping leaves the ancestor value visible to the worker. See
+    [input/output variable mappings](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings).
+-   For an optional local read, use `job.getVariablesAsMap().get("customerId")`, which returns `null` when the key is
+    missing. `job.getVariable("customerId")` throws when the variable is absent.
+-   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
+    through an input mapping, it propagates to higher scopes. It updates the first scope that defines the variable, or it
+    creates the variable in the process instance root scope.
+-   To keep `riskScore` local to the task, define it with an input mapping on the task, or use output mappings that don't
+    propagate it. Otherwise, it can overwrite a variable with the same name in a higher scope.
+-   See [local variables](../../10-general/process-variables.md#local-variables) for the full explanation.

@@ -78,6 +78,50 @@ public class ExpressionTransformerTest {
             expressionToFeel("${not(empty donut || coffee)}")
                 .isMappedTo("=not(donut=null or coffee)"),
             expressionToFeel("${execution.getVariable(\"a\")}").isMappedTo("=a"),
+            expressionToFeel("${execution.getVariable('a')}").isMappedTo("=a"),
+            expressionToFeel("${execution.getVariable(\"a\") + execution.getVariable(\"b\")}")
+                .isMappedTo("=a + b"),
+            expressionToFeel("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
+                .isMappedTo("${execution.getVariable(\"a\").equals(execution.getVariable(\"b\"))}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"a\") == \"x\"}").isMappedTo("=a = \"x\""),
+            expressionToFeel("${execution[\"getVariable\"](\"a\")}").isMappedTo("=a"),
+            expressionToFeel("${execution['getVariable']('my-var')}").isMappedTo("=`my-var`"),
+            expressionToFeel("${execution[\"getVariable\"](\"a\").size()}")
+                .isMappedTo("${execution[\"getVariable\"](\"a\").size()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution[\"hasVariable\"](\"a\")}")
+                .isMappedTo("${execution[\"hasVariable\"](\"a\")}")
+                .hasUsedExecution(true)
+                .hasMethodInvocation(true),
+            expressionToFeel("Say \"${name}\"").isMappedTo("=\"Say \\\"\" + name + \"\\\"\""),
+            expressionToFeel("C:\\dir\\${name}").isMappedTo("=\"C:\\\\dir\\\\\" + name"),
+            expressionToFeel("Say \"${bean.getX()}\"")
+                .isMappedTo("Say \"${bean.getX()}\"")
+                .hasMethodInvocation(true),
+            expressionToFeel("Path \\${bean.getX()}")
+                .isMappedTo("Path \\${bean.getX()}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"my-var\")}").isMappedTo("=`my-var`"),
+            expressionToFeel("${execution.getVariable(\"not\")}").isMappedTo("=`not`"),
+            expressionToFeel("${execution.getVariable(\"a\\\"b\")}")
+                .isMappedTo("${execution.getVariable(\"a\\\"b\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"\")}")
+                .isMappedTo("${execution.getVariable(\"\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(variableName)}")
+                .isMappedTo("${execution.getVariable(variableName)}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${execution.getVariable(\"a\") + execution.getVariable(b)}")
+                .isMappedTo("${execution.getVariable(\"a\") + execution.getVariable(b)}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${myexecution.getVariable(\"a\")}")
+                .isMappedTo("${myexecution.getVariable(\"a\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${ctx.execution.getVariable(\"a\")}")
+                .isMappedTo("${ctx.execution.getVariable(\"a\")}")
+                .hasMethodInvocation(true),
             expressionToFeel("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),
@@ -121,6 +165,43 @@ public class ExpressionTransformerTest {
             expressionToFeel("${input != 'what the F***'}")
                 .isMappedTo("=input != \"what the F***\""),
             expressionToFeel("${array[index]}").isMappedTo("=array[index]"),
+            expressionToFeel("${ \"result is not ok\" }").isMappedTo("=\"result is not ok\""),
+            expressionToFeel("${ 'result is not ok' }").isMappedTo("=\"result is not ok\""),
+            expressionToFeel("${x == \"not ok\" && !y}").isMappedTo("=x = \"not ok\" and not(y)"),
+            expressionToFeel("${\"wow!\"}").isMappedTo("=\"wow!\""),
+            expressionToFeel("${\"!(a and b)\"}").isMappedTo("=\"!(a and b)\""),
+            expressionToFeel("${\"a gt b lt c eq d ne e\"}")
+                .isMappedTo("=\"a gt b lt c eq d ne e\""),
+            expressionToFeel("${\"a && b || c == d\"}").isMappedTo("=\"a && b || c == d\""),
+            expressionToFeel("${\"empty box\"}").isMappedTo("=\"empty box\""),
+            expressionToFeel("${\"item[0]\"}").isMappedTo("=\"item[0]\""),
+            expressionToFeel("${\"it's\"}").isMappedTo("=\"it's\""),
+            expressionToFeel("${'say \"hi\"'}").isMappedTo("=\"say \\\"hi\\\"\""),
+            expressionToFeel("${'it\\'s'}").isMappedTo("=\"it's\""),
+            expressionToFeel("${\"say \\\"not now\\\"\"}").isMappedTo("=\"say \\\"not now\\\"\""),
+            expressionToFeel("${x[\"field\"]}").isMappedTo("=x.field"),
+            expressionToFeel("${x[\"1st\"]}").isMappedTo("=x.`1st`"),
+            expressionToFeel("${x[\"true\"]}").isMappedTo("=x.`true`"),
+            expressionToFeel("${x[\"a eq b == c ne d gt e lt f && g || h\"]}")
+                .isMappedTo("=x.`a eq b == c ne d gt e lt f && g || h`"),
+            expressionToFeel("${x[\"\uE00042\uE001\"]}").isMappedTo("=x.`\uE00042\uE001`"),
+            expressionToFeel("${x[\"a`b\"]}").isMappedTo("=x[\"a`b\"]"),
+            expressionToFeel("${x[\"O'Reilly\"]}")
+                .isMappedTo("=x.`O'Reilly`")
+                .hasMethodInvocation(false),
+            expressionToFeel("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
+                .isMappedTo("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${x[\"a.b(c)\"]}")
+                .isMappedTo("=x.`a.b(c)`")
+                .hasMethodInvocation(false),
+            expressionToFeel("${x[\"see execution.foo\"]}")
+                .isMappedTo("=x.`see execution.foo`")
+                .hasUsedExecution(false),
+            expressionToFeel("${\"see execution.getFoo()\"}")
+                .isMappedTo("=\"see execution.getFoo()\"")
+                .hasMethodInvocation(false)
+                .hasUsedExecution(false),
             expressionToJobType("${myDelegate}").isMappedTo("myDelegate"),
             expressionToJobType("${myDelegate.doSomething()}")
                 .isMappedTo("myDelegateDoSomething")
@@ -142,6 +223,16 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("").isMappedTo(null),
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
+            expressionToFeelDmn("${execution.getVariable(\"my var\")}").isMappedTo("`my var`"),
+            expressionToFeelDmn("${execution.getVariable(\"a`b\")}")
+                .isMappedTo("${execution.getVariable(\"a`b\")}")
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("${execution.getVariable(variableName)}")
+                .isMappedTo("${execution.getVariable(variableName)}")
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("${myexecution.getVariable(\"a\")}")
+                .isMappedTo("${myexecution.getVariable(\"a\")}")
+                .hasMethodInvocation(true),
             expressionToFeelDmn("${execution.getVariable(\"a\").size()}")
                 .isMappedTo("${execution.getVariable(\"a\").size()}")
                 .hasMethodInvocation(true),
@@ -153,6 +244,9 @@ public class ExpressionTransformerTest {
                 .hasUsedExecution(true),
             expressionToFeelDmn("#{order.getPriority()}")
                 .isMappedTo("#{order.getPriority()}")
+                .hasMethodInvocation(true),
+            expressionToFeelDmn("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
+                .isMappedTo("${x[\"O'Reilly\"].equals(\"O'Reilly\")}")
                 .hasMethodInvocation(true))
         .map(data ->
             DynamicContainer.dynamicContainer(

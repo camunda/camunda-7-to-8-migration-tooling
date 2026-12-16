@@ -18,12 +18,16 @@ mvn verify -pl code-conversion/recipes -am
 # Patterns: regenerate catalog (must be in sync or CI fails)
 cd code-conversion/patterns && node generate-catalog.js && node generate-all-in-one.js
 
-# API-mapping: build frontend
+# API-mapping: build frontend (includes smoke tests)
 cd code-conversion/api-mapping && npm ci && npm run build
+
+# API-mapping: smoke tests only (build + serve + headless Chrome render)
+cd code-conversion/api-mapping && npm test
 ```
 
-The `distro` profile builds all modules by default.
-The `central-release` profile builds only recipes for Maven Central.
+The recipes module is always built. The default `distro` profile adds the
+pattern code examples and the example process solution. The `central-release`
+profile builds only recipes for Maven Central.
 This module does not define `checkFormat` or configure Spotless. Do not use
 `-PcheckFormat` as evidence that code-conversion formatting was checked.
 
@@ -49,5 +53,7 @@ Markdown-based migration pattern catalog. Content is organized in numbered direc
 ## API-Mapping Module
 
 React 19 + Vite SPA deployed to GitHub Pages at https://camunda.github.io/camunda-7-to-8-migration-tooling/.
+
+Smoke tests in `api-mapping/test/smoke.test.mjs` run as part of `npm run build`, so CI and the GitHub Pages deploy run them. On CI they require Chrome/Chromium (found via `CHROME_BIN` or common install locations).
 
 Mapping data is written as JSX, each mapping file in `src/mappings/` exports endpoint mapping arrays with rich HTML rendering via react-markdown. OpenAPI specs live in `src/openapi/`.

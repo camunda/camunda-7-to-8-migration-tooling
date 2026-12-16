@@ -19,6 +19,8 @@ camunda:
         driver-class-name: org.h2.Driver
   process-test:
     camunda-docker-image-version: SNAPSHOT
+    # Keep one C8 test runtime alive across the suite's Spring test contexts.
+    runtime-mode: shared
 
 logging:
   level.io.camunda.migration.data: INFO

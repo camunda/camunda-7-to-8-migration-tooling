@@ -52,9 +52,9 @@ import FindingsSection from "./FindingsSection";
 import { parseFormSchema } from "./formSchema";
 import { getPreviewType } from "./modelType";
 import {
+  AVAILABLE_PLATFORM_VERSIONS,
   DEFAULT_PLATFORM_VERSION,
   getPlatformVersionAriaLabel,
-  SUPPORTED_PLATFORM_VERSIONS,
 } from "./platformVersions";
 
 const DmnPreview = lazy(() => import("./DmnPreview"));
@@ -74,6 +74,27 @@ const MAX_BATCH_FILES = MAX_MULTIPART_PARTS - FIXED_FORM_FIELD_COUNT;
 
 const LOCAL_CONVERTER_DOCS_URL =
   "https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/#local-web-application";
+const INVALID_DIAGRAM_MESSAGE_PREFIX =
+  "The uploaded file is not a valid BPMN or DMN file.";
+const INVALID_FORM_MESSAGE =
+  "The uploaded .form file is not a valid JSON form.";
+const ALREADY_CONVERTED_MESSAGE_PREFIX =
+  "This diagram is already a Camunda 8 diagram";
+
+// Known, sanitized server messages. Checked before any Content-Type handling,
+// because the server may label plain-text bodies with the requested type.
+function safePlainTextErrorMessage(status, message) {
+  if (status === 400 && message.startsWith(INVALID_DIAGRAM_MESSAGE_PREFIX)) {
+    return message;
+  }
+  if (status === 400 && message === INVALID_FORM_MESSAGE) {
+    return message;
+  }
+  if (status === 422 && message.startsWith(ALREADY_CONVERTED_MESSAGE_PREFIX)) {
+    return ALREADY_CONVERTED_MESSAGE_PREFIX;
+  }
+  return null;
+}
 
 class PreviewErrorBoundary extends Component {
   state = { hasError: false };
@@ -191,7 +212,6 @@ function App() {
 
   const [showConfig, setShowConfig] = useState(false);
   const findingSummaryRef = useRef(null);
-  const versionSegmentedRef = useRef(null);
   const bpmnPreviewRef = useRef(null);
   const bpmnViewerRef = useRef(null);
   const selectedFindingElementIdRef = useRef(null);
@@ -222,25 +242,6 @@ function App() {
     focusAddFilesAfterResetRef.current = false;
     addFilesHeadingRef.current?.focus();
   }, [step]);
-
-  function handleVersionKeyDown(e) {
-    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
-    if (!keys.includes(e.key)) return;
-    e.preventDefault();
-    const currentIdx = SUPPORTED_PLATFORM_VERSIONS.findIndex(v => v.value === platformVersion);
-    let nextIdx = currentIdx;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-      nextIdx = (currentIdx + 1) % SUPPORTED_PLATFORM_VERSIONS.length;
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-      nextIdx = (currentIdx - 1 + SUPPORTED_PLATFORM_VERSIONS.length) % SUPPORTED_PLATFORM_VERSIONS.length;
-    } else if (e.key === 'Home') {
-      nextIdx = 0;
-    } else if (e.key === 'End') {
-      nextIdx = SUPPORTED_PLATFORM_VERSIONS.length - 1;
-    }
-    setPlatformVersion(SUPPORTED_PLATFORM_VERSIONS[nextIdx].value);
-    versionSegmentedRef.current?.querySelectorAll('button')[nextIdx]?.focus();
-  }
 
   const allDone = fileResults.length > 0 && fileResults.every(r => r.status !== 'uploading');
   const fileFindingEntries = files.map((file, index) => {
@@ -962,11 +963,21 @@ function App() {
   }
 
   async function responseErrorMessage(response, fallback) {
-    const message = (await response.text()).trim();
+    if (response.status >= 500) return fallback;
+
+    let message;
+    try {
+      message = (await response.text()).trim();
+    } catch {
+      return fallback;
+    }
     if (!message) return fallback;
 
+    const safeMessage = safePlainTextErrorMessage(response.status, message);
+    if (safeMessage) return safeMessage;
+
     const contentType = response.headers.get("Content-Type") || "";
-    if (!contentType.includes("application/json")) return message;
+    if (!contentType.includes("application/json")) return fallback;
 
     try {
       const errorBody = JSON.parse(message);
@@ -982,7 +993,7 @@ function App() {
       }
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      return message;
+      return fallback;
     }
   }
 
@@ -1005,11 +1016,27 @@ function App() {
   async function handleDownloadResponse(filename, response, title) {
     if (!response.ok) {
       let errorMessage = "Download failed. Try again.";
-      try {
-        const errorBody = await response.json();
-        errorMessage = buildErrorMessage(errorBody);
-      } catch {
-        // Response body is not JSON, use default message
+      const contentType = response.headers?.get?.("Content-Type") || "";
+      if (response.status < 500 && typeof response.text !== "function") {
+        try {
+          const errorBody = await response.json();
+          errorMessage = buildErrorMessage(errorBody);
+        } catch {
+          // Keep the generic message when a JSON error body cannot be read.
+        }
+      } else if (response.status < 500) {
+        try {
+          const responseMessage = (await response.text()).trim();
+          const safeMessage =
+            responseMessage && safePlainTextErrorMessage(response.status, responseMessage);
+          if (safeMessage) {
+            errorMessage = safeMessage;
+          } else if (responseMessage && contentType.includes("application/json")) {
+            errorMessage = buildErrorMessage(JSON.parse(responseMessage));
+          }
+        } catch {
+          // Keep the generic message when the error body cannot be read or parsed.
+        }
       }
       setDownloadErrorTitle(title);
       setDownloadError(errorMessage);
@@ -1266,34 +1293,21 @@ function App() {
                 <h2>Configure conversion</h2>
               </div>
               <p>Choose the Camunda 8 version to convert to.</p>
-              <div
-                ref={versionSegmentedRef}
-                className="versionSegmented"
-                role="radiogroup"
-                aria-label="Target Camunda 8 version"
-                onKeyDown={handleVersionKeyDown}
+              <label className="platformVersionLabel" htmlFor="platformVersion">
+                Target Camunda 8 version
+              </label>
+              <select
+                id="platformVersion"
+                className="platformVersionSelect"
+                value={platformVersion}
+                onChange={(event) => setPlatformVersion(event.target.value)}
               >
-                {SUPPORTED_PLATFORM_VERSIONS.map((version) => (
-                  <button
-                    key={version.value}
-                    type="button"
-                    role="radio"
-                    aria-label={getPlatformVersionAriaLabel(version)}
-                    aria-checked={platformVersion === version.value}
-                    tabIndex={platformVersion === version.value ? 0 : -1}
-                    className={
-                      "versionSegment" +
-                      (platformVersion === version.value ? " versionSegment--selected" : "")
-                    }
-                    onClick={() => setPlatformVersion(version.value)}
-                  >
-                    <span className="versionSegmentNumber">{version.label}</span>
-                    {version.hint && (
-                      <span className="versionSegmentHint">{version.hint}</span>
-                    )}
-                  </button>
+                {AVAILABLE_PLATFORM_VERSIONS.map((version) => (
+                  <option key={version.value} value={version.value}>
+                    {getPlatformVersionAriaLabel(version)}
+                  </option>
                 ))}
-              </div>
+              </select>
 
               <fieldset
                 className="flex flex-col gap-2 rounded-md border bg-background p-4"

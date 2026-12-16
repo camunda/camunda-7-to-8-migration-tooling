@@ -39,6 +39,12 @@ camunda:
     #  - class-name: io.camunda.migration.data.impl.interceptor.ByteArrayVariableValidator
     #    # Disable built-in interceptors by setting enabled to false
     #    enabled: false
+    #  # Opt-in: convert XML variables (XML Object and Spin XML) to JSON instead of migrating them as strings
+    #  - class-name: io.camunda.migration.data.impl.interceptor.XmlToJsonVariableTransformer
+    #    properties:
+    #      include-root-element: true # Keep the root element as the top-level key (default: true)
+    #      attribute-prefix: "@"      # Prefix for keys created from XML attributes (default: "@")
+    #      text-key: "#text"          # Key for text of elements that also have attributes or children (default: "#text")
     #  # Entity transformers
     #  - class-name: io.camunda.migration.data.impl.interceptor.history.entity.ProcessInstanceTransformer
     #    enabled: false
@@ -62,7 +68,8 @@ camunda:
     #tenant-ids: tenant1, tenant2
     #
     ## Controls whether to save skip reasons to the database (default: false)
-    ## When enabled, the reason for a skipped migration will be stored.
+    ## When enabled, all reasons for a skipped migration will be stored, separated by "; "
+    ## (truncated to 4000 bytes).
     ## Note: This property must be set to 'true' when using the Cockpit plugin.
     ## Find more information about the Cockpit plugin here: https://docs.camunda.io/docs/next/guides/migrating-from-camunda-7/data-migrator/cockpit-plugin/
     #save-skip-reason: false
@@ -137,8 +144,12 @@ camunda:
         # Database driver class name
         driver-class-name: org.h2.Driver
 
-    ## Camunda 8 RDBMS configuration only needed for history migration
+    ## Camunda 8 configuration
     #c8:
+    #  # Add the migrator execution listener to the process-level start events of auto-deployed BPMN files
+    #  # (files in the deployment folder). Uses validation-job-type, or job-type if not defined. Default: false
+    #  auto-add-migrator-listener: false
+    #  # RDBMS configuration only needed for history migration
     #  data-source:
     #    # Optional prefix for C8 database tables
     #    table-prefix:

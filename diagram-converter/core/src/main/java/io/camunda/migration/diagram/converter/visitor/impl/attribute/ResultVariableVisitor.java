@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
 import io.camunda.migration.diagram.converter.message.Message;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.visitor.AbstractSupportedAttributeVisitor;
+import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.activity.BusinessRuleTaskVisitor;
 import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
 
@@ -56,6 +57,11 @@ public abstract class ResultVariableVisitor extends AbstractSupportedAttributeVi
 
     @Override
     protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
+      if (ExistingZeebeTaskHeaders.hasConflictingHeader(
+          context.getElement(), context.getProperties().getResultVariableHeader(), attribute)) {
+        return MessageFactory.taskHeaderConflict(
+            context.getElement().getLocalName(), context.getProperties().getResultVariableHeader());
+      }
       context.addConversion(
           AbstractDataMapperConvertible.class,
           convertible ->

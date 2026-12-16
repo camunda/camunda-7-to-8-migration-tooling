@@ -521,6 +521,7 @@ describe("analysis findings preview", () => {
       "Element name",
       "Severity",
       "Message",
+      "Planned target version",
       "Link",
     ]);
 
@@ -536,6 +537,7 @@ describe("analysis findings preview", () => {
       "Ship order",
       "No direct mapping (WARNING)",
       "Review the service task implementation.",
+      "-",
       "Open",
     ]);
 
@@ -575,7 +577,7 @@ describe("analysis findings preview", () => {
       within(rows[1])
         .getAllByRole("cell")
         .map((cell) => cell.textContent)
-    ).toEqual(["-", "-", "(unnamed)", "Verify after conversion (REVIEW)", "Review this form.", "-"]);
+    ).toEqual(["-", "-", "(unnamed)", "Verify after conversion (REVIEW)", "Review this form.", "-", "-"]);
   });
 
   it("shows an empty state when the analysis response has no findings", async () => {
@@ -976,7 +978,7 @@ describe("preview navigation", () => {
       within(screen.getByRole("dialog"))
         .getByRole("alert")
         .textContent
-    ).toContain("Analysis service unavailable.");
+    ).toContain("Analysis failed (HTTP 500)");
     expect(screen.queryByText("No findings for this file.")).toBeNull();
     expect(screen.getByRole("button", { name: "Next file" }).disabled).toBe(true);
     expect(fetchMock.mock.calls).toHaveLength(requestCount);
@@ -1152,29 +1154,59 @@ describe("accessibility", () => {
 });
 
 describe("target platform version", () => {
-  it("labels every supported version and selects the latest stable by default", () => {
+  it("offers versions 8.0 through 8.11 and defaults to the latest stable", () => {
     render(<App />);
 
-    const versionGroup = screen.getByRole("radiogroup", {
+    const versionSelect = screen.getByRole("combobox", {
       name: "Target Camunda 8 version",
     });
-    const versionOptions = within(versionGroup).getAllByRole("radio");
+    expect(Array.from(versionSelect.options).map((option) => option.value)).toEqual([
+      "8.0",
+      "8.1",
+      "8.2",
+      "8.3",
+      "8.4",
+      "8.5",
+      "8.6",
+      "8.7",
+      "8.8",
+      "8.9",
+      "8.10",
+      "8.11",
+    ]);
+    expect(versionSelect.value).toBe("8.10");
+  });
 
-    expect(versionOptions.map((option) => option.getAttribute("aria-label"))).toEqual([
-      "8.8 Oldest supported",
-      "8.9 Earlier stable",
-      "8.10 Latest stable",
-      "8.11 Next version",
-    ]);
-    ["Oldest supported", "Earlier stable", "Latest stable", "Next version"].forEach((hint, index) => {
-      expect(within(versionOptions[index]).getByText(hint)).toBeDefined();
+  it("sends the selected version to the check and convert endpoints", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
     });
-    expect(versionOptions.map((option) => option.getAttribute("aria-checked"))).toEqual([
-      "false",
-      "false",
-      "true",
-      "false",
-    ]);
+    render(<App />);
+
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Target Camunda 8 version" }),
+      { target: { value: "8.9" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    await screen.findByRole("button", { name: "Download process.bpmn" });
+
+    const checkCall = fetchMock.mock.calls.find(([url]) => url.endsWith("/check"));
+    const convertCall = fetchMock.mock.calls.find(([url]) =>
+      url.endsWith("/convert")
+    );
+    expect(checkCall).toBeTruthy();
+    expect(convertCall).toBeTruthy();
+    expect(checkCall[1].body.get("platformVersion")).toBe("8.9");
+    expect(convertCall[1].body.get("platformVersion")).toBe("8.9");
   });
 });
 
@@ -1675,6 +1707,192 @@ describe("voice and tone", () => {
     )).toBeTruthy();
   });
 
+  it("surfaces a plain-text parser error in the ZIP download alert", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    const parserError =
+      "The uploaded file is not a valid BPMN or DMN file. Error: URI=null Line=3: "
+      + "dataOutputAssociation is incomplete.";
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: vi.fn().mockResolvedValue(parserError),
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(parserError);
+  });
+
+  it.each(["text/plain", "application/json"])(
+    "surfaces the invalid form message in the ZIP download alert for %s",
+    async (contentType) => {
+      configureUpload({
+        fileName: "process.bpmn",
+        content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+        checkResponseJson: [],
+      });
+      render(<App />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+      const analyzeButton = screen.getByRole("button", {
+        name: /Analyze and convert to Camunda/,
+      });
+      await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+      fireEvent.click(analyzeButton);
+
+      const downloadButton = await screen.findByRole("button", {
+        name: "Download all converted files as ZIP",
+      });
+      await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+      const formError = "The uploaded .form file is not a valid JSON form.";
+      fetchMock.mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue(contentType) },
+          text: vi.fn().mockResolvedValue(formError),
+        })
+      );
+      fireEvent.click(downloadButton);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(formError);
+    }
+  );
+
+  it("does not surface a plain-text server error in the ZIP download alert", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    const serverError = "Internal exception: database credentials are unavailable";
+    const readBody = vi.fn().mockResolvedValue(serverError);
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 500,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: readBody,
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Download failed. Try again.");
+    expect(alert.textContent).not.toContain(serverError);
+    expect(readBody).not.toHaveBeenCalled();
+  });
+
+  it("shows a fallback alert when reading a plain-text ZIP download error fails", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: vi.fn().mockRejectedValue(new Error("Body stream failed")),
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Download failed. Try again.");
+  });
+
+  it.each([400, 422])(
+    "does not surface an unrecognized plain-text ZIP download error for HTTP %i",
+    async (status) => {
+      configureUpload({
+        fileName: "process.bpmn",
+        content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+        checkResponseJson: [],
+      });
+      render(<App />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+      const analyzeButton = screen.getByRole("button", {
+        name: /Analyze and convert to Camunda/,
+      });
+      await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+      fireEvent.click(analyzeButton);
+
+      const downloadButton = await screen.findByRole("button", {
+        name: "Download all converted files as ZIP",
+      });
+      await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+      const serverError = "Internal exception: database credentials are unavailable";
+      fetchMock.mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(serverError),
+        })
+      );
+      fireEvent.click(downloadButton);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("Download failed. Try again.");
+      expect(alert.textContent).not.toContain(serverError);
+    }
+  );
+
   it("spells out 'for example' instead of 'e.g.' in the JSON download hint", async () => {
     configureUpload({
       fileName: "process.bpmn",
@@ -1812,8 +2030,9 @@ describe("finding severity communicates without relying on color alone", () => {
             },
             {
               elementId: "Message_1rhrnqe",
-              elementType: "bpmn:Message",
+              elementType: "message",
               elementName: "myMessage",
+              referencedBy: ["CatchEvent"],
               messages: [
                 {
                   severity: "TASK",
@@ -2862,28 +3081,212 @@ describe("per-file request failures and retry", () => {
     expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
-  it("surfaces a plain-language error and offers retry for a non-2xx analyze response", async () => {
-    fetchMock.mockImplementation((url) => {
-      if (url.endsWith("/check")) {
-        return Promise.resolve({
+  it.each(["analysis", "conversion"])(
+    "does not surface a plain-text server error for %s failures",
+    async (failurePhase) => {
+      const serverError = "Internal exception: database credentials are unavailable";
+      const failedResponse = () =>
+        Promise.resolve({
           ok: false,
           status: 500,
-          headers: { get: vi.fn().mockReturnValue(null) },
-          text: vi.fn().mockResolvedValue(""),
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(serverError),
         });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "server-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("server-error.bpmn");
+      const alert = await within(row).findByRole("alert");
+      const errorPrefix = failurePhase === "analysis" ? "Analysis" : "Conversion";
+      expect(alert.textContent).toContain(`${errorPrefix} failed (HTTP 500)`);
+      expect(alert.textContent).not.toContain(serverError);
+      expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
+    }
+  );
+
+  it.each(["analysis", "conversion"])(
+    "shows a retry-able fallback when reading the %s error body fails",
+    async (failurePhase) => {
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            headers: { get: vi.fn().mockReturnValue("text/plain") },
+            text: vi.fn().mockRejectedValue(new TypeError("Connection interrupted")),
+          });
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockRejectedValue(new TypeError("Connection interrupted")),
+        });
+      });
+
+      await uploadAndAnalyze([
+        { name: "interrupted-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("interrupted-error.bpmn");
+      const alert = await within(row).findByRole("alert");
+      const failurePrefix = failurePhase === "analysis" ? "Analysis" : "Conversion";
+      expect(alert.textContent).toContain(`${failurePrefix} failed (HTTP 400)`);
+      expect(within(row).queryByRole("status")).toBeNull();
+      expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
+    }
+  );
+
+  it.each(["analysis", "conversion"])(
+    "shows parser details in the file alert for %s failures",
+    async (failurePhase) => {
+      const parserError =
+        "The uploaded file is not a valid BPMN or DMN file. Error: URI=null Line=3: "
+        + "dataOutputAssociation is incomplete.";
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(parserError),
+        });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "schema-invalid.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("schema-invalid.bpmn");
+      const alert = await within(row).findByRole("alert");
+      expect(alert.textContent).toContain(parserError);
+    }
+  );
+
+  it.each([
+    ["analysis", 400, "Internal exception: database credentials are unavailable"],
+    ["conversion", 400, "Internal exception: database credentials are unavailable"],
+    ["analysis", 422, "Internal exception: database credentials are unavailable"],
+    ["conversion", 422, "Internal exception: database credentials are unavailable"],
+    ["analysis", 422, "This diagram is already a Camunda 8 diagram (executionPlatformVersion=8.8.0)"],
+    ["conversion", 422, "This diagram is already a Camunda 8 diagram (executionPlatformVersion=8.8.0)"],
+  ])(
+    "filters plain-text error details in the %s file alert for HTTP %i",
+    async (failurePhase, status, responseMessage) => {
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(responseMessage),
+        });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "server-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("server-error.bpmn");
+      const alert = await within(row).findByRole("alert");
+      const failurePrefix = failurePhase === "analysis" ? "Analysis" : "Conversion";
+      if (responseMessage.startsWith("This diagram is already a Camunda 8 diagram")) {
+        expect(alert.textContent).toContain("This diagram is already a Camunda 8 diagram");
+        expect(alert.textContent).not.toContain("executionPlatformVersion");
+      } else {
+        expect(alert.textContent).toContain(`${failurePrefix} failed (HTTP ${status})`);
+        expect(alert.textContent).not.toContain(responseMessage);
       }
-      throw new Error("convert should not be called when /check is non-2xx");
-    });
+    }
+  );
 
-    await uploadAndAnalyze([
-      { name: "server-error.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
-    ]);
+  it.each([
+    ["analysis", "text/plain"],
+    ["conversion", "text/plain"],
+    ["analysis", "application/json"],
+    ["conversion", "application/json"],
+  ])(
+    "shows the invalid form message in the %s file alert for %s responses",
+    async (failurePhase, contentType) => {
+      const formError = "The uploaded .form file is not a valid JSON form.";
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue(contentType) },
+          text: vi.fn().mockResolvedValue(formError),
+        });
 
-    const row = fileRow("server-error.bpmn");
-    const alert = await within(row).findByRole("alert");
-    expect(alert.textContent).toMatch(/analysis failed \(http 500\)/i);
-    expect(within(row).getByRole("button", { name: "Retry" })).toBeTruthy();
-  });
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "invalid.form", text: vi.fn().mockResolvedValue("{not json") },
+      ]);
+
+      const row = fileRow("invalid.form");
+      const alert = await within(row).findByRole("alert");
+      expect(alert.textContent).toContain(formError);
+    }
+  );
 
   it("surfaces a size-specific error for a non-2xx JSON convert response", async () => {
     fetchMock.mockImplementation((url) => {

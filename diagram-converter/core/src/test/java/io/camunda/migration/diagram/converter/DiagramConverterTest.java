@@ -169,6 +169,44 @@ public class DiagramConverterTest {
     assertThat(documentation(modelInstance)).contains("- WARNING:", "- REVIEW:");
   }
 
+  @Test
+  void shouldRemoveEmptyDocumentationAfterConversionAndPreserveNonEmptyDocumentation() {
+    BpmnModelInstance modelInstance =
+        wrapSnippetInProcess(
+            """
+            <bpmn:startEvent id="conditionalStart">
+              <bpmn:conditionalEventDefinition camunda:variableEvents="create">
+                <bpmn:condition xsi:type="bpmn:tFormalExpression" language="feel">variable = 1</bpmn:condition>
+              </bpmn:conditionalEventDefinition>
+            </bpmn:startEvent>
+            <bpmn:serviceTask id="documentedTask">
+              <bpmn:documentation>Keep this documentation.</bpmn:documentation>
+            </bpmn:serviceTask>
+            """);
+    DefaultConverterProperties defaultConverterProperties = new DefaultConverterProperties();
+    defaultConverterProperties.setPlatformVersion("8.9");
+    ConverterProperties properties =
+        ConverterPropertiesFactory.getInstance().merge(defaultConverterProperties);
+
+    DiagramConverter converter = DiagramConverterFactory.getInstance().get();
+    converter.convert(modelInstance, properties);
+
+    DomElement conditionalEventDefinition =
+        modelInstance
+            .getDocument()
+            .getElementById("conditionalStart")
+            .getChildElementsByNameNs(BPMN, "conditionalEventDefinition")
+            .get(0);
+    assertThat(conditionalEventDefinition.getChildElementsByNameNs(BPMN, "documentation"))
+        .isEmpty();
+
+    DomElement documentedTask = modelInstance.getDocument().getElementById("documentedTask");
+    assertThat(documentedTask.getChildElementsByNameNs(BPMN, "documentation"))
+        .singleElement()
+        .extracting(DomElement::getTextContent)
+        .isEqualTo("Keep this documentation.");
+  }
+
   private BpmnModelInstance mixedSeverityModel() {
     return wrapSnippetInProcess(
         """
@@ -192,11 +230,13 @@ public class DiagramConverterTest {
     assertThat(forkGateway.getMessages().get(0).getMessage())
         .isEqualTo(
             "Element 'Inclusive Gateway' is not supported in Zeebe version '8.0.0'. It is available in version '8.1.0'.");
+    assertThat(forkGateway.getMessages().get(0).getPlannedTargetVersion()).isEqualTo("8.1.0");
     ElementCheckResult joinGateway = result.getResult("JoinGateway");
     assertThat(joinGateway.getMessages()).hasSize(1);
     assertThat(joinGateway.getMessages().get(0).getMessage())
         .isEqualTo(
             "Element 'Inclusive Gateway' is not supported in Zeebe version '8.0.0'. It is available in version '8.6.0'.");
+    assertThat(joinGateway.getMessages().get(0).getPlannedTargetVersion()).isEqualTo("8.6.0");
   }
 
   @Test
