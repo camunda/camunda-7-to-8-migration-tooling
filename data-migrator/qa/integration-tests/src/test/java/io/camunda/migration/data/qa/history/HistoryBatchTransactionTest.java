@@ -38,11 +38,12 @@ public class HistoryBatchTransactionTest extends HistoryMigrationAbstractTest {
   @Test
   public void shouldRollbackOnlyTheFailingBatch() {
     // given
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       ClockUtil.offset(1_000L * i);
       deployer.deployCamunda7Process("simpleProcess.bpmn");
     }
-    failOnInsertNumber(3);
+    // the third definition is migrated successfully but rolled back together with the failing fourth one
+    failOnInsertNumber(4);
 
     // when
     assertThatThrownBy(() -> historyMigrator.migrateByType(HISTORY_PROCESS_DEFINITION))
@@ -56,8 +57,8 @@ public class HistoryBatchTransactionTest extends HistoryMigrationAbstractTest {
     historyMigrator.migrateByType(HISTORY_PROCESS_DEFINITION);
 
     // then
-    assertThat(dbClient.countMigratedByType(HISTORY_PROCESS_DEFINITION)).isEqualTo(3L);
-    assertThat(searchHistoricProcessDefinitions("simpleProcess")).hasSize(3);
+    assertThat(dbClient.countMigratedByType(HISTORY_PROCESS_DEFINITION)).isEqualTo(4L);
+    assertThat(searchHistoricProcessDefinitions("simpleProcess")).hasSize(4);
   }
 
   protected void failOnInsertNumber(int failingInsert) {

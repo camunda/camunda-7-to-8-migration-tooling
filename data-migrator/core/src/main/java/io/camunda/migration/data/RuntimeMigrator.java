@@ -144,7 +144,8 @@ public class RuntimeMigrator {
   /**
    * Creating a C8 process instance is not part of the migrator transaction. When the transaction that
    * should store the mapping is rolled back, the C8 process instance is canceled so that the C7 process
-   * instance can be migrated again without creating a duplicate.
+   * instance can be migrated again without creating a duplicate. When the outcome of the transaction is
+   * unknown, the affected instance is reported for manual reconciliation instead.
    */
   protected void cancelOnRollback(String c7ProcessInstanceId, Long processInstanceKey) {
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -156,6 +157,9 @@ public class RuntimeMigrator {
       public void afterCompletion(int status) {
         if (status == STATUS_ROLLED_BACK) {
           cancelProcessInstance(c7ProcessInstanceId, processInstanceKey);
+        } else if (status != STATUS_COMMITTED) {
+          // the mapping may or may not have been stored, so canceling could revert a successful migration
+          RuntimeMigratorLogs.unknownTransactionOutcome(processInstanceKey, c7ProcessInstanceId);
         }
       }
     });
