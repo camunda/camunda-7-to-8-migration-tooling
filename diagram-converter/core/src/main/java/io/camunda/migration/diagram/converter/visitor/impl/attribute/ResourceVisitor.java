@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConv
 import io.camunda.migration.diagram.converter.message.Message;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.visitor.AbstractSupportedAttributeVisitor;
+import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.ConditionVisitor;
 import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
 import io.camunda.migration.diagram.converter.visitor.impl.eventDefinition.ConditionalEventDefinitionVisitor;
@@ -34,6 +35,11 @@ public class ResourceVisitor extends AbstractSupportedAttributeVisitor {
     if (context.getElement().getLocalName().equals("scriptTask")
         && ScriptTaskVisitor.usesScriptConnector(context)) {
       return null;
+    }
+    if (ExistingZeebeTaskHeaders.hasConflictingHeader(
+        context.getElement(), context.getProperties().getResourceHeader(), attribute)) {
+      return MessageFactory.taskHeaderConflict(
+          context.getElement().getLocalName(), context.getProperties().getResourceHeader());
     }
     context.addConversion(
         AbstractDataMapperConvertible.class,

@@ -12,6 +12,8 @@ import io.camunda.migration.diagram.converter.NamespaceUri;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeIoMapping;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.ZeebeTaskHeader;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
@@ -28,21 +30,44 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
     DomElement extensionElements = BpmnElementFactory.getExtensionElements(element);
 
     if (convertible.getZeebeIoMappings() != null && !convertible.getZeebeIoMappings().isEmpty()) {
-      extensionElements.appendChild(
-          createIoMappings(element.getDocument(), convertible.getZeebeIoMappings()));
+      DomElement mappings = getOrCreateZeebeContainer(extensionElements, "ioMapping");
+      convertible
+          .getZeebeIoMappings()
+          .forEach(zeebeIoMapping ->
+              mappings.appendChild(createIoMapping(zeebeIoMapping, element.getDocument())));
     }
     if (convertible.getZeebeTaskHeaders() != null && !convertible.getZeebeTaskHeaders().isEmpty()) {
-      extensionElements.appendChild(
-          createTaskHeaders(element.getDocument(), convertible.getZeebeTaskHeaders()));
+      addTaskHeaders(
+          getOrCreateZeebeContainer(extensionElements, "taskHeaders"),
+          convertible.getZeebeTaskHeaders());
     }
   }
 
-  private DomElement createTaskHeaders(
-      DomDocument document, Set<ZeebeTaskHeader> zeebeTaskHeaders) {
-    DomElement taskHeaders = document.createElement(NamespaceUri.ZEEBE, "taskHeaders");
-    zeebeTaskHeaders.forEach(
-        zeebeTaskHeader -> taskHeaders.appendChild(createTaskHeader(zeebeTaskHeader, document)));
-    return taskHeaders;
+  /**
+   * Zeebe reads only one container of each kind per element, so headers and mappings are merged
+   * into a container that already exists, e.g. in a partially migrated model.
+   */
+  private DomElement getOrCreateZeebeContainer(DomElement extensionElements, String localName) {
+    List<DomElement> existing =
+        extensionElements.getChildElementsByNameNs(NamespaceUri.ZEEBE, localName);
+    if (!existing.isEmpty()) {
+      return existing.get(0);
+    }
+    DomElement container =
+        extensionElements.getDocument().createElement(NamespaceUri.ZEEBE, localName);
+    extensionElements.appendChild(container);
+    return container;
+  }
+
+  private void addTaskHeaders(DomElement taskHeaders, Set<ZeebeTaskHeader> zeebeTaskHeaders) {
+    Set<String> keys = new HashSet<>();
+    taskHeaders
+        .getChildElementsByNameNs(NamespaceUri.ZEEBE, "header")
+        .forEach(header -> keys.add(header.getAttribute("key")));
+    zeebeTaskHeaders.stream()
+        .filter(zeebeTaskHeader -> keys.add(zeebeTaskHeader.getKey()))
+        .forEach(zeebeTaskHeader ->
+            taskHeaders.appendChild(createTaskHeader(zeebeTaskHeader, taskHeaders.getDocument())));
   }
 
   private DomElement createTaskHeader(ZeebeTaskHeader zeebeTaskHeader, DomDocument document) {
@@ -50,13 +75,6 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
     taskHeader.setAttribute("key", zeebeTaskHeader.getKey());
     taskHeader.setAttribute("value", zeebeTaskHeader.getValue());
     return taskHeader;
-  }
-
-  private DomElement createIoMappings(DomDocument document, Set<ZeebeIoMapping> zeebeIoMappings) {
-    DomElement mappings = document.createElement(NamespaceUri.ZEEBE, "ioMapping");
-    zeebeIoMappings.forEach(
-        zeebeIoMapping -> mappings.appendChild(createIoMapping(zeebeIoMapping, document)));
-    return mappings;
   }
 
   private DomElement createIoMapping(ZeebeIoMapping zeebeIoMapping, DomDocument document) {

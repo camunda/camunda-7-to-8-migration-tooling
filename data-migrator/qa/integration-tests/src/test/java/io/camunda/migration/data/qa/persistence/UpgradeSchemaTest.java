@@ -20,10 +20,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
@@ -37,7 +39,8 @@ import org.springframework.core.io.DefaultResourceLoader;
  *
  * <p>This test verifies that existing migration mappings are properly preserved when upgrading
  * from the 0.1.0 schema (where C8_KEY is BIGINT) to the 0.3.0 schema (where C8_KEY is VARCHAR),
- * and when the SKIP_REASON column is widened to store all skip reasons of an entity.
+ * when the SKIP_REASON column is widened to store all skip reasons of an entity, and when the
+ * indices backing the lookups by type are added.
  *
  * <p>The test is database-independent and runs on all supported databases including H2, PostgreSQL,
  * Oracle, MySQL, MariaDB, and SQL Server. The database configuration is determined by the active
@@ -163,6 +166,62 @@ public class UpgradeSchemaTest {
     // and: the existing skip reason is preserved
     assertThat(findSkipReason(durableDataSource, "test-c7-id-1", "RUNTIME_PROCESS_INSTANCE"))
         .isEqualTo("Existing skip reason");
+  }
+
+  @Test
+  public void shouldCreateLookupIndicesWhenUpgradingFromV030() throws Exception {
+    // given: a database with the 0.3.0 schema applied
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.0.1.0.xml");
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.0.3.0.xml");
+    assertThat(getIndexColumns(durableDataSource, MIGRATION_MAPPING_TABLE))
+        .doesNotContainKeys("IDX_MIGRATION_MAPPING_TYPE_KEY", "IDX_MIGRATION_MAPPING_TYPE_TIME");
+
+    // when: the master changelog is applied
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.changelog-master.yaml");
+
+    // then: the indices backing the lookups by type are created
+    Map<String, List<String>> indices = getIndexColumns(durableDataSource, MIGRATION_MAPPING_TABLE);
+    assertThat(indices)
+        .containsEntry("IDX_MIGRATION_MAPPING_TYPE_KEY", List.of("TYPE", "C8_KEY", "C7_ID"))
+        .containsEntry("IDX_MIGRATION_MAPPING_C8_KEY", List.of("C8_KEY"));
+    if (activeProfile.startsWith("oracle")) {
+      // Oracle indexes TIMESTAMP WITH TIME ZONE columns via a hidden SYS_EXTRACT_UTC virtual column
+      assertThat(indices.get("IDX_MIGRATION_MAPPING_TYPE_TIME"))
+          .hasSize(2)
+          .first()
+          .isEqualTo("TYPE");
+    } else {
+      assertThat(indices).containsEntry("IDX_MIGRATION_MAPPING_TYPE_TIME", List.of("TYPE", "CREATE_TIME"));
+    }
+  }
+
+  /**
+   * Returns the non-primary-key indices of the given table, mapping the upper-cased index name to its
+   * upper-cased columns in index order.
+   */
+  protected Map<String, List<String>> getIndexColumns(DataSource dataSource, String tableName) throws SQLException {
+    try (Connection conn = dataSource.getConnection()) {
+      DatabaseMetaData meta = conn.getMetaData();
+      for (String tableVariation : getNameVariations(tableName)) {
+        Map<String, TreeMap<Short, String>> indices = new HashMap<>();
+        try (ResultSet rs = meta.getIndexInfo(conn.getCatalog(), null, tableVariation, false, false)) {
+          while (rs.next()) {
+            String indexName = rs.getString("INDEX_NAME");
+            String columnName = rs.getString("COLUMN_NAME");
+            if (indexName != null && columnName != null) {
+              indices.computeIfAbsent(indexName.toUpperCase(), k -> new TreeMap<>())
+                  .put(rs.getShort("ORDINAL_POSITION"), columnName.toUpperCase());
+            }
+          }
+        }
+        if (!indices.isEmpty()) {
+          Map<String, List<String>> result = new HashMap<>();
+          indices.forEach((name, columns) -> result.put(name, List.copyOf(columns.values())));
+          return result;
+        }
+      }
+      return Map.of();
+    }
   }
 
   /**

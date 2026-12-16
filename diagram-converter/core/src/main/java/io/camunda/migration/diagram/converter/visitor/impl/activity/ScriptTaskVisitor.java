@@ -16,6 +16,7 @@ import io.camunda.migration.diagram.converter.convertible.ServiceTaskConvertible
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
+import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.element.InputOutputParameterVisitor;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
@@ -69,17 +70,21 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
           context.addMessage(MessageFactory.scriptConnectorFormat(scriptFormat));
         }
       } else if (hasScriptFormat) {
-        context.addConversion(
-            ServiceTaskConvertible.class,
-            convertible ->
-                convertible.addZeebeTaskHeader(
-                    context.getProperties().getScriptFormatHeader(), scriptFormat));
+        String scriptFormatHeader = context.getProperties().getScriptFormatHeader();
+        if (ExistingZeebeTaskHeaders.hasConflictingHeader(
+            context.getElement(), scriptFormatHeader, scriptFormat)) {
+          context.addMessage(
+              MessageFactory.taskHeaderConflict(
+                  context.getElement().getLocalName(), scriptFormatHeader));
+        } else {
+          context.addConversion(
+              ServiceTaskConvertible.class,
+              convertible -> convertible.addZeebeTaskHeader(scriptFormatHeader, scriptFormat));
+          context.addMessage(MessageFactory.scriptFormat(scriptFormatHeader, scriptFormat));
+        }
         context.addConversion(
             ServiceTaskConvertible.class,
             convertible -> convertible.getZeebeTaskDefinition().setType(scriptJobType(context)));
-        context.addMessage(
-            MessageFactory.scriptFormat(
-                context.getProperties().getScriptFormatHeader(), scriptFormat));
         context.addMessage(
             MessageFactory.scriptJobType(
                 context.getElement().getLocalName(), scriptJobType(context)));

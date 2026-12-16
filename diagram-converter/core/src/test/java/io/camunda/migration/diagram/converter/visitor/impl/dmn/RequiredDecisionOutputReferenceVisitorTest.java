@@ -1411,6 +1411,38 @@ class RequiredDecisionOutputReferenceVisitorTest {
     assertThat(textOf(conversion.model(), "le")).isEqualTo("count(items[[] = []]) + Base");
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "for x in [limit] return x",
+        "if true then [limit] else []",
+        "if true then [] else [limit]",
+        "for x in [] return [limit]",
+        "some x in [1] satisfies [limit] = [x]",
+        "if [limit] = [] then 1 else 2",
+        "[] = [] and [limit] = [] or [limit] = []",
+        "1 between [limit][1] and [limit][1]",
+        "count(items[label = \"x\"]) + limit"
+      })
+  void shouldRewriteReferenceWhenListLiteralOrStringOperandPrecedesReference(String expression) {
+    String drd =
+        provider("Base", "limit")
+            + """
+            <decision id="Top" name="Top">
+              <variable id="v1" name="top"/>
+              <informationRequirement id="q1"><requiredDecision href="#Base"/></informationRequirement>
+              <literalExpression id="le"><text>%s</text></literalExpression>
+            </decision>
+            """
+                .formatted(expression);
+
+    Conversion conversion = convert(drd);
+
+    assertThat(reviewMessages(conversion.result())).containsOnlyKeys("le");
+    assertThat(taskMessages(conversion.result())).isEmpty();
+    assertThat(textOf(conversion.model(), "le")).isEqualTo(expression.replace("limit", "Base"));
+  }
+
   /** A decision called like a FEEL keyword, such as 'true', can't be referenced by that name. */
   @Test
   void shouldKeepTaskWhenProviderNameIsFeelKeyword() {

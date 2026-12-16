@@ -65,7 +65,8 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
    * The migration process follows these steps:
    * <ol>
    *   <li>Checks if the process instance should be migrated based on the current mode</li>
-   *   <li>Configures the process instance builder with keys, parent/root relationships, and dates</li>
+   *   <li>Configures the process instance builder with keys, parent/root relationships, dates, and the number
+   *   of open incidents</li>
    *   <li>Creates entity conversion context for interceptor processing</li>
    *   <li>Converts the C7 process instance to C8 format</li>
    *   <li>Validates dependencies and either inserts or marks as skipped</li>
@@ -138,7 +139,8 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
       builder
           .historyCleanupDate(c8HistoryCleanupDate)
           .endDate(c8EndTime)
-          .treePath(generateTreepath(rootProcessInstanceKey, processInstanceKey));
+          .treePath(generateTreepath(rootProcessInstanceKey, processInstanceKey))
+          .numIncidents(countOpenIncidents(c7ProcessInstanceId));
 
       var c7Entity = C7Entity.of(c7ProcessInstance);
       ProcessInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
@@ -172,6 +174,21 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
       return MigrationResult.of(dbModel.processInstanceKey(), dbModel.partitionId());
     }
     return null;
+  }
+
+  /**
+   * Counts the incidents of the process instance that are still open in Camunda 7.
+   *
+   * <p>Like {@code NUM_INCIDENTS} in Camunda 8, the count only covers unresolved incidents, so
+   * {@code hasIncident} is {@code true} only for instances that were blocked by an incident at
+   * migration time. Instances that completed or were terminated in Camunda 7 have no open
+   * incidents and get {@code 0}. Incidents of called sub-process instances are not included.
+   *
+   * @param c7ProcessInstanceId the historic process instance ID from Camunda 7
+   * @return the number of open incidents
+   */
+  protected int countOpenIncidents(String c7ProcessInstanceId) {
+    return Math.toIntExact(c7Client.countOpenHistoricIncidents(c7ProcessInstanceId));
   }
 
   /**
