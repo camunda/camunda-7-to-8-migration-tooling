@@ -35,6 +35,8 @@ public class RuntimeMigratorLogs {
   public static final String FOUND_ACTIVE_ACTIVITIES_TO_ACTIVATE = "Found {} active activity instances to activate";
   public static final String NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY = "Not activating joining parallel gateway [{}] for C8 process instance with key [{}] (C7 ID [{}]). Once all remaining incoming branches have reached the gateway, the process instance waits there and must be resolved manually, e.g., via process instance modification in Operate.";
   public static final String EXTERNALLY_STARTED_PROCESS_INSTANCE = "Process instance with key [{}] was externally started, skipping migrator job activation.";
+  public static final String CANCELING_PROCESS_INSTANCE_AFTER_ROLLBACK = "Transaction rolled back: canceling C8 process instance with key [{}] (C7 ID [{}]) to revert its migration.";
+  public static final String FAILED_TO_CANCEL_PROCESS_INSTANCE_AFTER_ROLLBACK = "Failed to cancel C8 process instance with key [{}] (C7 ID [{}]) after transaction rollback. Cancel it manually before retrying the migration of this process instance.";
 
   public static void startingNewC8ProcessInstance(String c7ProcessInstanceId) {
     LOGGER.debug(STARTING_NEW_C8_PROCESS_INSTANCE, c7ProcessInstanceId);
@@ -94,5 +96,13 @@ public class RuntimeMigratorLogs {
 
   public static void notActivatingJoiningParallelGateway(String activityId, long processInstanceKey, String c7ProcessInstanceId) {
     LOGGER.warn(NOT_ACTIVATING_JOINING_PARALLEL_GATEWAY, activityId, processInstanceKey, c7ProcessInstanceId);
+  }
+
+  public static void cancelingProcessInstanceAfterRollback(Long processInstanceKey, String c7ProcessInstanceId) {
+    LOGGER.warn(CANCELING_PROCESS_INSTANCE_AFTER_ROLLBACK, processInstanceKey, c7ProcessInstanceId);
+  }
+
+  public static void failedToCancelProcessInstanceAfterRollback(Long processInstanceKey, String c7ProcessInstanceId, Exception e) {
+    LOGGER.error(FAILED_TO_CANCEL_PROCESS_INSTANCE_AFTER_ROLLBACK, processInstanceKey, c7ProcessInstanceId, e);
   }
 }

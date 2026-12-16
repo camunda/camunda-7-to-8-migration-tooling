@@ -27,6 +27,7 @@ import io.camunda.migration.data.MigratorMode;
 import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.exception.VariableInterceptorException;
+import io.camunda.migration.data.impl.BatchedTransaction;
 import io.camunda.migration.data.impl.DataSourceRegistry;
 import io.camunda.migration.data.impl.EntityConversionService;
 import io.camunda.migration.data.impl.clients.C7Client;
@@ -55,7 +56,6 @@ import org.camunda.bpm.engine.ProcessEngine;
 import org.camunda.bpm.engine.impl.util.ClockUtil;
 import org.camunda.bpm.engine.repository.ResourceDefinition;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Base class for all history entity migrators.
@@ -159,20 +159,29 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     setMode(MIGRATE);
     logMigrating(getType());
 
-    TransactionTemplate txTemplate = dataSourceRegistry.getMigratorTxTemplate();
-    fetchForMigrateHandler().accept(entity -> txTemplate.execute(status -> migrateEntity(entity)),
-        dbClient.findLatestCreateTimeByType(getType()));
+    try (BatchedTransaction batch = createBatchedTransaction()) {
+      fetchForMigrateHandler().accept(entity -> batch.execute(() -> migrateEntity(entity)),
+          dbClient.findLatestCreateTimeByType(getType()));
+      batch.commit();
+    }
   }
 
   public List<EntitySkippedException> retry() {
     setMode(RETRY_SKIPPED);
     logRetrying(getType());
 
-    TransactionTemplate txTemplate = dataSourceRegistry.getMigratorTxTemplate();
-    return dbClient.fetchAndHandleSkippedForType(getType(), idKeyDbModel -> {
-      C7 c7Entity = fetchForRetryHandler().apply(idKeyDbModel.getC7Id());
-      return txTemplate.execute(status -> migrateEntity(c7Entity));
-    });
+    try (BatchedTransaction batch = createBatchedTransaction()) {
+      List<EntitySkippedException> skipped = dbClient.fetchAndHandleSkippedForType(getType(), idKeyDbModel -> {
+        C7 c7Entity = fetchForRetryHandler().apply(idKeyDbModel.getC7Id());
+        return batch.execute(() -> migrateEntity(c7Entity));
+      });
+      batch.commit();
+      return skipped;
+    }
+  }
+
+  protected BatchedTransaction createBatchedTransaction() {
+    return dataSourceRegistry.createMigratorBatchedTransaction(migratorProperties.getBatchSize());
   }
 
   @SuppressWarnings("unchecked")

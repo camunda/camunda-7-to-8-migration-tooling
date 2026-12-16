@@ -10,6 +10,7 @@ package io.camunda.migration.data.impl.clients;
 import static io.camunda.migration.data.constants.MigratorConstants.C8_DEFAULT_TENANT;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_ACTIVATE_JOBS;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_GROUP_MEMBERSHIP;
+import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CANCEL_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_TENANT_GROUP_MEMBERSHIP;
 import static io.camunda.migration.data.impl.logging.C8ClientLogs.FAILED_TO_CREATE_TENANT_USER_MEMBERSHIP;
@@ -197,6 +198,14 @@ public class C8Client {
     }
 
     return callApi(createProcessInstance::execute, FAILED_TO_CREATE_PROCESS_INSTANCE + bpmnProcessId);
+  }
+
+  /**
+   * Cancels the process instance with the given key.
+   */
+  public void cancelProcessInstance(long processInstanceKey) {
+    var cancelProcessInstance = camundaClient.newCancelInstanceCommand(processInstanceKey);
+    callApi(cancelProcessInstance::execute, FAILED_TO_CANCEL_PROCESS_INSTANCE + processInstanceKey);
   }
 
   /**
