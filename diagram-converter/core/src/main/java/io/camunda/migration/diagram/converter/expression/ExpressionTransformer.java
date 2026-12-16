@@ -216,7 +216,8 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasMethodInvocation(String expression, boolean feelOutput) {
-    String expressionWithoutStringLiterals = withoutStringLiterals(expression, feelOutput);
+    // An execution.getVariable call whose key has no FEEL name stays a method invocation.
+    String expressionWithoutStringLiterals = withoutStringLiterals(expression, feelOutput, true);
     if (hasSpinInvocation(expressionWithoutStringLiterals)) {
       return true;
     }
@@ -227,7 +228,7 @@ public class ExpressionTransformer {
   }
 
   private Boolean hasExecutionOnly(String expression, boolean feelOutput) {
-    String expressionWithoutStringLiterals = withoutStringLiterals(expression, feelOutput);
+    String expressionWithoutStringLiterals = withoutStringLiterals(expression, feelOutput, false);
     Matcher m = executionPattern.matcher(expressionWithoutStringLiterals);
     boolean executionOnlyMatch = m.find();
     LOG.debug("{} contains execution only: {}", expression, executionOnlyMatch);
@@ -238,13 +239,15 @@ public class ExpressionTransformer {
    * Generated FEEL is scanned as is: every convertible variable lookup was already rewritten, so a
    * remaining one must be flagged, and its strings must not be lexed with JUEL quoting rules.
    */
-  private String withoutStringLiterals(String expression, boolean feelOutput) {
+  private String withoutStringLiterals(
+      String expression, boolean feelOutput, boolean keepUnconvertibleVariableCalls) {
     if (feelOutput) {
       return removeStringLiterals(expression, true);
     }
     List<ExpressionSegment> segments = splitInterpolatedExpression(expression);
     if (segments == null || segments.stream().noneMatch(ExpressionSegment::expression)) {
-      return removeStringLiterals(removeExecutionGetVariableCalls(expression), false);
+      return removeStringLiterals(
+          removeExecutionGetVariableCalls(expression, keepUnconvertibleVariableCalls), false);
     }
     StringBuilder expressionWithoutStringLiterals = new StringBuilder(expression.length());
     boolean firstSegment = true;
@@ -254,7 +257,9 @@ public class ExpressionTransformer {
       }
       expressionWithoutStringLiterals.append(
           segment.expression()
-              ? removeStringLiterals(removeExecutionGetVariableCalls(segment.value()), false)
+              ? removeStringLiterals(
+                  removeExecutionGetVariableCalls(segment.value(), keepUnconvertibleVariableCalls),
+                  false)
               : " ".repeat(segment.value().length()));
       firstSegment = false;
     }
@@ -539,7 +544,9 @@ public class ExpressionTransformer {
   }
 
   private String toFeelVariableName(String name) {
-    if (name != null && isFeelDotAccessKey(name)) {
+    if (name != null
+        && isFeelDotAccessKey(name)
+        && !FeelReservedWords.isReservedVariableName(name)) {
       return name;
     }
     if (name != null
@@ -606,17 +613,30 @@ public class ExpressionTransformer {
     return expression;
   }
 
-  private String removeExecutionGetVariableCalls(String expression) {
+  private String removeExecutionGetVariableCalls(
+      String expression, boolean keepUnconvertibleCalls) {
     List<JuelStringLiteral> stringLiterals = new ArrayList<>();
     String protectedExpression = maskStringLiterals(expression, stringLiterals);
     protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     for (JuelStringLiteral stringLiteral : stringLiterals) {
+      if (keepUnconvertibleCalls && !isConvertibleVariableName(stringLiteral.value())) {
+        continue;
+      }
       protectedExpression =
           executionGetVariableCall(stringLiteral.placeholder())
               .matcher(protectedExpression)
               .replaceAll("");
     }
     return protectedExpression;
+  }
+
+  private boolean isConvertibleVariableName(String name) {
+    try {
+      toFeelVariableName(name);
+      return true;
+    } catch (UnconvertibleExpressionException exception) {
+      return false;
+    }
   }
 
   private Pattern executionGetVariableCall(String placeholder) {
