@@ -7,6 +7,9 @@
  */
 package io.camunda.migration.diagram.converter;
 
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
+import java.util.Map;
+
 public class DefaultConverterProperties implements ConverterProperties {
   private String scriptHeader;
   private String resultVariableHeader;
@@ -23,6 +26,7 @@ public class DefaultConverterProperties implements ConverterProperties {
   private Boolean appendDocumentation;
   private Boolean appendDocumentationOnlyTaskAndWarning;
   private Boolean appendElements;
+  private Map<String, String> expressionMappings;
 
   @Override
   public Boolean getAppendDocumentation() {
@@ -146,5 +150,22 @@ public class DefaultConverterProperties implements ConverterProperties {
   public void setDataMigrationExecutionListenerJobType(
       String dataMigrationExecutionListenerJobType) {
     this.dataMigrationExecutionListenerJobType = dataMigrationExecutionListenerJobType;
+  }
+
+  @Override
+  public Map<String, String> getExpressionMappings() {
+    return expressionMappings == null ? Map.of() : expressionMappings;
+  }
+
+  /**
+   * Sets the mappings from Camunda 7 expressions to Camunda 8 expressions. Keys are matched
+   * ignoring surrounding whitespace.
+   *
+   * @throws IllegalArgumentException if two keys differ only in surrounding whitespace but map to
+   *     different Camunda 8 expressions
+   */
+  public void setExpressionMappings(Map<String, String> expressionMappings) {
+    this.expressionMappings =
+        expressionMappings == null ? null : ExpressionMappings.normalizeKeys(expressionMappings);
   }
 }

@@ -33,6 +33,7 @@ public class MigratorProperties {
   protected String validationJobType;
   protected Set<String> tenantIds;
   protected boolean saveSkipReason = false;
+  protected JoiningParallelGatewayStrategy activeJoiningParallelGatewayStrategy = JoiningParallelGatewayStrategy.SKIP;
 
   protected Boolean autoDdl;
   protected String tablePrefix;
@@ -123,6 +124,22 @@ public class MigratorProperties {
 
   public void setSaveSkipReason(boolean saveSkipReason) {
     this.saveSkipReason = saveSkipReason;
+  }
+
+  public JoiningParallelGatewayStrategy getActiveJoiningParallelGatewayStrategy() {
+    return activeJoiningParallelGatewayStrategy;
+  }
+
+  public void setActiveJoiningParallelGatewayStrategy(JoiningParallelGatewayStrategy activeJoiningParallelGatewayStrategy) {
+    this.activeJoiningParallelGatewayStrategy = activeJoiningParallelGatewayStrategy;
+  }
+
+  /**
+   * Returns whether process instances with an active joining parallel gateway are migrated without activating the
+   * gateway in C8.
+   */
+  public boolean isMigrateWithoutJoiningParallelGateway() {
+    return JoiningParallelGatewayStrategy.MIGRATE_WITHOUT_GATEWAY == activeJoiningParallelGatewayStrategy;
   }
 
   /**
