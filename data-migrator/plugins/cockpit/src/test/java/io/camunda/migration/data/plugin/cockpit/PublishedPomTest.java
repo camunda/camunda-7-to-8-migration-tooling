@@ -10,6 +10,7 @@ package io.camunda.migration.data.plugin.cockpit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.Test;
 import org.w3c.dom.Document;
@@ -20,7 +21,6 @@ import org.w3c.dom.NodeList;
 public class PublishedPomTest {
 
   private static final String MAVEN_POM_NAMESPACE = "http://maven.apache.org/POM/4.0.0";
-  private static final String FIXED_JACKSON_DATABIND_VERSION = "2.22.4";
 
   @Test
   public void publishesFixedJacksonDatabindDependencyAndCamundaWebappExclusion()
@@ -46,9 +46,16 @@ public class PublishedPomTest {
         .isNotNull();
 
     assertThat(jacksonDatabind).isNotNull();
-    assertThat(childText(jacksonDatabind, "version"))
-        .isEqualTo(FIXED_JACKSON_DATABIND_VERSION);
     assertThat(childText(jacksonDatabind, "scope")).isEqualTo("provided");
+
+    int[] version =
+        Arrays.stream(childText(jacksonDatabind, "version").split("\\."))
+            .mapToInt(Integer::parseInt)
+            .toArray();
+    assertThat(version).hasSizeGreaterThanOrEqualTo(3);
+    assertThat(Arrays.compare(version, new int[] {2, 21, 5}))
+        .as("the flattened Cockpit POM must select a fixed Jackson databind version")
+        .isGreaterThanOrEqualTo(0);
   }
 
   private static Element dependency(Element dependencies, String groupId, String artifactId) {
