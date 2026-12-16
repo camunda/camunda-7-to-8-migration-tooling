@@ -607,6 +607,8 @@ public class VariablesTest extends AbstractMigratorTest {
     var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(SUB_PROCESS)
         .startEvent("start")
         .subProcess("sub_1")
+        // C7 clears the scope execution's activity once it forks, so set the variable via input mapping
+        .camundaInputParameter("subprocessVariable", "subprocess value")
         .embeddedSubProcess()
         .startEvent("subStart")
         .parallelGateway("fork")
@@ -637,9 +639,6 @@ public class VariablesTest extends AbstractMigratorTest {
     assertThat(taskService.createTaskQuery().list())
         .extracting(Task::getTaskDefinitionKey)
         .containsExactlyInAnyOrder("inside", "moved");
-    var subprocessExecution = runtimeService.createExecutionQuery().activityId("sub_1").singleResult();
-    assertThat(subprocessExecution).isNotNull();
-    runtimeService.setVariableLocal(subprocessExecution.getId(), "subprocessVariable", "subprocess value");
 
     // when
     runtimeMigration.getMigrator().start();
