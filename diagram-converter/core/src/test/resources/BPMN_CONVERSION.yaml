@@ -980,7 +980,7 @@ categories:
             </extensionElements>
           </bpmn:scriptTask>
         expectedMessages: |
-          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="REVIEW">Script format 'groovy' was mapped to connector input 'script.language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Script was mapped to connector input 'script.embedded'. Please review.</conversion:message>
       - name: Convert JUEL with result variable
@@ -1006,7 +1006,7 @@ categories:
             </extensionElements>
           </bpmn:scriptTask>
         expectedMessages: |
-          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="REVIEW">Script format 'juel' was mapped to connector input 'script.language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Script was mapped to connector input 'script.embedded'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'scriptTask' was mapped. Is now available as header 'resultVariable'.</conversion:message>
@@ -1036,7 +1036,7 @@ categories:
             </extensionElements>
           </bpmn:scriptTask>
         expectedMessages: |
-          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="REVIEW">Script format 'juel' was mapped to connector input 'script.language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Script was mapped to connector input 'script.embedded'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'scriptTask' was mapped. Is now available as header 'resultVariable'.</conversion:message>
@@ -1074,7 +1074,7 @@ categories:
               <zeebe:ioMapping>
                 <zeebe:input source="= {}" target="context"/>
                 <zeebe:input source="=&quot;resource&quot;" target="script.type"/>
-                <zeebe:input source="=&quot;org/camunda/bpm/task.groovy&quot;" target="script.resource"/>
+                <zeebe:input source="=&quot;classpath:org/camunda/bpm/task.groovy&quot;" target="script.resource"/>
               </zeebe:ioMapping>
               <zeebe:taskHeaders>
                 <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
@@ -1084,7 +1084,96 @@ categories:
             </extensionElements>
           </bpmn:scriptTask>
         expectedMessages: |
-          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script resource 'org/camunda/bpm/task.groovy' was mapped to connector input 'script.resource' as 'classpath:org/camunda/bpm/task.groovy'. Make the script available on the classpath of the connector runtime.</conversion:message>
+      - name: Convert Groovy external script from classpath URL
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="classpath://org/camunda/bpm/task.groovy">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="=&quot;resource&quot;" target="script.type"/>
+                <zeebe:input source="=&quot;classpath:org/camunda/bpm/task.groovy&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script resource 'classpath://org/camunda/bpm/task.groovy' was mapped to connector input 'script.resource' as 'classpath:org/camunda/bpm/task.groovy'. Make the script available on the classpath of the connector runtime.</conversion:message>
+      - name: Report Groovy external script from deployment
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="deployment://task.groovy">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="=&quot;resource&quot;" target="script.type"/>
+                <zeebe:input source="=&quot;deployment://task.groovy&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'deployment://task.groovy' cannot be loaded by the script connector, which only supports 'classpath:', 'file:' and absolute URL resources. Deployment resources, expressions and other schemes must be migrated manually: provide the script via one of the supported forms and update connector input 'script.resource'.</conversion:message>
+      - name: Report Groovy external script from expression
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="${scriptPath}">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="=&quot;resource&quot;" target="script.type"/>
+                <zeebe:input source="=&quot;${scriptPath}&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script resource '${scriptPath}' cannot be loaded by the script connector, which only supports 'classpath:', 'file:' and absolute URL resources. Deployment resources, expressions and other schemes must be migrated manually: provide the script via one of the supported forms and update connector input 'script.resource'.</conversion:message>
+      - name: Report Groovy external script with ambiguous scheme
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="classpath:task.groovy">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="=&quot;resource&quot;" target="script.type"/>
+                <zeebe:input source="=&quot;classpath:task.groovy&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'classpath:task.groovy' cannot be loaded by the script connector, which only supports 'classpath:', 'file:' and absolute URL resources. Deployment resources, expressions and other schemes must be migrated manually: provide the script via one of the supported forms and update connector input 'script.resource'.</conversion:message>
       - name: Preserve configured legacy script job type
         properties:
           scriptJobType: legacy-script
@@ -2158,7 +2247,7 @@ categories:
             </bpmn:extensionElements>
           </bpmn:scriptTask>
         expectedMessages: |
-          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script and verify resource resolution.</conversion:message>
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="REVIEW">Script format 'groovy' was mapped to connector input 'script.language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Script was mapped to connector input 'script.embedded'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">'camunda:jobPriority' and 'camunda:taskPriority' have been mapped into a single Camunda 8 priority range ('zeebe:jobPriorityDefinition'). Verify that the numeric scales are consistent with your runtime expectations.</conversion:message>

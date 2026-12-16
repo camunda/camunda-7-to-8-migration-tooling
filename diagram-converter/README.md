@@ -42,8 +42,11 @@ is reported as unsupported for an 8.9 target but is converted for an 8.10 target
 By default, non-FEEL script tasks are converted to the community
 [Script Connector](https://github.com/camunda-community-hub/script-connector)
 (`io.camunda.community:script-connector:1`). Install the connector in the target
-runtime, map the process variables the script needs into its `context` input,
-and verify external script resource paths. FEEL scripts remain in-engine for
+runtime and map the process variables the script needs into its `context` input.
+External script resources without a scheme or with `classpath://` are rewritten to
+the connector's `classpath:` form, so the script must be on the connector runtime's
+classpath. `deployment://` resources, expressions and other schemes cannot be loaded
+by the connector and are reported as tasks for manual migration. FEEL scripts remain in-engine for
 Camunda 8.2 and later; older targets keep the legacy script job type.
 
 See it in action in the **[Camunda 7 to 8 Migration Example](https://github.com/camunda-community-hub/camunda-7-to-8-migration-example)**.

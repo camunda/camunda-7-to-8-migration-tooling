@@ -18,6 +18,7 @@ import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractActivityVisitor;
 import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.element.InputOutputParameterVisitor;
+import java.util.Objects;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class ScriptTaskVisitor extends AbstractActivityVisitor {
@@ -26,6 +27,7 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   private static final String SCRIPT_CONNECTOR_TYPE =
       SCRIPT_CONNECTOR_ID + ":" + SCRIPT_CONNECTOR_VERSION;
   private static final String LEGACY_SCRIPT_JOB_TYPE = "script";
+  private static final String CLASSPATH_RESOURCE_PREFIX = "classpath:";
 
   /** Fixed task header the script connector reads its result variable name from. */
   public static final String SCRIPT_CONNECTOR_RESULT_VARIABLE_HEADER = "resultVariable";
@@ -66,6 +68,14 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
       if (usesScriptConnector(context)) {
         addScriptConnectorConversion(context, scriptFormat, resourceScript);
         context.addMessage(MessageFactory.scriptConnector());
+        if (resourceScript) {
+          String resource = scriptResource(context.getElement());
+          String connectorResource = toConnectorResource(resource);
+          context.addMessage(
+              connectorResource == null
+                  ? MessageFactory.scriptConnectorResourceManual(resource)
+                  : MessageFactory.scriptConnectorResource(resource, connectorResource));
+        }
         if (hasScriptFormat && !resourceScript) {
           context.addMessage(MessageFactory.scriptConnectorFormat(scriptFormat));
         }
@@ -151,10 +161,38 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
           } else {
             convertible.addZeebeIoMapping(
                 MappingDirection.INPUT,
-                InputOutputParameterVisitor.toFeelStringExpression(resource),
+                InputOutputParameterVisitor.toFeelStringExpression(
+                    Objects.requireNonNullElse(toConnectorResource(resource), resource)),
                 "script.resource");
           }
         });
+  }
+
+  /**
+   * Translates a Camunda 7 script resource path to the form the script connector loads. Camunda 7
+   * resolves paths without a scheme and {@code classpath://} paths from the classpath, while the
+   * connector treats anything without a {@code classpath:} or {@code file:} prefix as a URL.
+   *
+   * @return the connector resource, or {@code null} if the resource needs manual migration
+   *     (deployment resources, expressions, other schemes or ambiguous paths)
+   */
+  static String toConnectorResource(String resource) {
+    if (resource == null
+        || resource.isBlank()
+        || resource.contains("${")
+        || resource.contains("#{")) {
+      return null;
+    }
+    String[] schemeAndPath = resource.split("://", 2);
+    if (schemeAndPath.length == 1) {
+      return resource.contains(":") ? null : CLASSPATH_RESOURCE_PREFIX + resource;
+    }
+    if ("classpath".equals(schemeAndPath[0])
+        && !schemeAndPath[1].isBlank()
+        && !schemeAndPath[1].contains(":")) {
+      return CLASSPATH_RESOURCE_PREFIX + schemeAndPath[1];
+    }
+    return null;
   }
 
   private static String scriptResource(DomElement scriptTask) {
