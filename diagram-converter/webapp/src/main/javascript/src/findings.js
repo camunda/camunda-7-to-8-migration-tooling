@@ -169,3 +169,12 @@ export function buildFindingsRows(checkResponseJson) {
     });
   });
 }
+
+// Collects the visitor error groups the analyzer reported in a /check
+// response. Each group bundles the failures of one visitor on one element.
+export function getAnalysisErrors(checkResponseJson) {
+  if (!Array.isArray(checkResponseJson)) return [];
+  return checkResponseJson.flatMap((item) =>
+    Array.isArray(item?.errors) ? item.errors : []
+  );
+}
