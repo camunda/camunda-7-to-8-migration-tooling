@@ -263,8 +263,12 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${execution[\"hasVariable\"](\"a\")}")
                 .hasUsedExecution(true)
                 .hasMethodInvocation(true),
-            expressionToFeel("Say \"${name}\"").isMappedTo("=\"Say \\\"\" + name + \"\\\"\""),
-            expressionToFeel("C:\\dir\\${name}").isMappedTo("=\"C:\\\\dir\\\\\" + name"),
+            expressionToFeel("Say \"${name}\"")
+                .isMappedTo("Say \"${name}\"")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("C:\\dir\\${name}")
+                .isMappedTo("C:\\dir\\${name}")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("Say \"${bean.getX()}\"")
                 .isMappedTo("Say \"${bean.getX()}\"")
                 .hasMethodInvocation(true),

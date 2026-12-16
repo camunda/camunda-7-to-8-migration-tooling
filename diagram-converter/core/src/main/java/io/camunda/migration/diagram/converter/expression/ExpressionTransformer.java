@@ -239,9 +239,21 @@ public class ExpressionTransformer {
    * remaining one must be flagged, and its strings must not be lexed with JUEL quoting rules.
    */
   private String withoutStringLiterals(String expression, boolean feelOutput) {
-    return feelOutput
-        ? removeStringLiterals(expression, true)
-        : removeStringLiterals(removeExecutionGetVariableCalls(expression), false);
+    if (feelOutput) {
+      return removeStringLiterals(expression, true);
+    }
+    List<ExpressionSegment> segments = splitInterpolatedExpression(expression);
+    if (segments == null || segments.stream().noneMatch(ExpressionSegment::expression)) {
+      return removeStringLiterals(removeExecutionGetVariableCalls(expression), false);
+    }
+    StringBuilder expressionWithoutStringLiterals = new StringBuilder(expression.length());
+    for (ExpressionSegment segment : segments) {
+      expressionWithoutStringLiterals.append(
+          segment.expression()
+              ? removeStringLiterals(removeExecutionGetVariableCalls(segment.value()), false)
+              : " ".repeat(segment.value().length()));
+    }
+    return expressionWithoutStringLiterals.toString();
   }
 
   private String doTransform(final String juelExpression, boolean dmnMode) {
@@ -369,6 +381,7 @@ public class ExpressionTransformer {
       // Not JUEL syntax; backticks in the output must only delimit names generated here.
       throw new UnconvertibleExpressionException("backtick outside string literal");
     }
+    protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     protectedExpression = replaceQuotedPropertyAccesses(protectedExpression, stringLiterals);
     // replace operators globally
     String replaced =
@@ -502,9 +515,21 @@ public class ExpressionTransformer {
       if (!expression.contains(access)) {
         continue;
       }
+      String feelName;
+      try {
+        feelName = toFeelName(stringLiteral.value());
+      } catch (UnconvertibleExpressionException exception) {
+        if (stringLiteral.quote() == '"'
+            && stringLiteral.value() != null
+            && stringLiteral.value().contains("`")
+            && isFeelRepresentable(stringLiteral.value())) {
+          continue;
+        }
+        throw exception;
+      }
       // Keep the placeholder until the end so operator rewrites cannot touch the key text.
       expression = expression.replace(access, "." + stringLiteral.placeholder());
-      stringLiterals.set(index, stringLiteral.withFeelValue(toFeelName(stringLiteral.value())));
+      stringLiterals.set(index, stringLiteral.withFeelValue(feelName));
     }
     return expression;
   }
@@ -517,6 +542,21 @@ public class ExpressionTransformer {
       return "`" + name + "`";
     }
     throw new UnconvertibleExpressionException("unsupported quoted name");
+  }
+
+  private String toFeelVariableName(String name) {
+    if (name != null && isFeelDotAccessKey(name)) {
+      return name;
+    }
+    if (name != null
+        && !name.isEmpty()
+        && name.indexOf('`') < 0
+        && name.indexOf('\\') < 0
+        && name.indexOf('"') < 0
+        && name.chars().noneMatch(character -> character < 0x20)) {
+      return "`" + name + "`";
+    }
+    throw new UnconvertibleExpressionException("unsupported variable name");
   }
 
   private boolean isFeelDotAccessKey(String key) {
@@ -547,7 +587,27 @@ public class ExpressionTransformer {
         continue;
       }
       expression = call.replaceAll(Matcher.quoteReplacement(stringLiteral.placeholder()));
-      stringLiterals.set(index, stringLiteral.withFeelValue(toFeelName(stringLiteral.value())));
+      stringLiterals.set(
+          index, stringLiteral.withFeelValue(toFeelVariableName(stringLiteral.value())));
+    }
+    return expression;
+  }
+
+  private String replaceExecutionBracketMethodCalls(
+      String expression, List<JuelStringLiteral> stringLiterals) {
+    for (JuelStringLiteral stringLiteral : stringLiterals) {
+      if (!"getVariable".equals(stringLiteral.value())) {
+        continue;
+      }
+      Pattern bracketCall =
+          Pattern.compile(
+              "(?<![\\w$.])execution\\["
+                  + Pattern.quote(stringLiteral.placeholder())
+                  + "\\]\\s*\\(");
+      expression =
+          bracketCall
+              .matcher(expression)
+              .replaceAll(Matcher.quoteReplacement("execution.getVariable("));
     }
     return expression;
   }
@@ -555,7 +615,13 @@ public class ExpressionTransformer {
   private String removeExecutionGetVariableCalls(String expression) {
     List<JuelStringLiteral> stringLiterals = new ArrayList<>();
     String protectedExpression = maskStringLiterals(expression, stringLiterals);
+    protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     for (JuelStringLiteral stringLiteral : stringLiterals) {
+      try {
+        toFeelVariableName(stringLiteral.value());
+      } catch (UnconvertibleExpressionException exception) {
+        continue;
+      }
       protectedExpression =
           executionGetVariableCall(stringLiteral.placeholder())
               .matcher(protectedExpression)
