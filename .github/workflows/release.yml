@@ -331,7 +331,14 @@ jobs:
           # Preparing the maven release
           # https://maven.apache.org/maven-release/maven-release-plugin/prepare-mojo.html
           # https://maven.apache.org/maven-release/maven-release-plugin/usage/prepare-release.html
+          #
+          # The data-migrator QA modules (qa/integration-tests, qa/e2e-tests) are only part of the
+          # reactor under the integration and e2e profiles. Activate them so release:prepare bumps
+          # their parent version together with all other modules. The release plugin forwards these
+          # profiles to its forked build; "-P!integration,!e2e" in -Darguments keeps that build
+          # from compiling and running the QA modules (e.g. npm/Playwright setup in e2e-tests).
           mvn release:prepare -B \
+            -Pintegration,e2e \
             -Dresume=false \
             "-Dtag=${RELEASE_VERSION}" \
             "-DreleaseVersion=${RELEASE_VERSION}" \
@@ -339,7 +346,7 @@ jobs:
             "-DpushChanges=${PUSH_CHANGES}" \
             "-DremoteTagging=${PUSH_CHANGES}" \
             -DignoreSnapshots=true \
-            -Darguments='-Dgpg.passphrase="${{ steps.secrets.outputs.MAVEN_CENTRAL_GPG_SIGNING_KEY_PASSPHRASE }}" -DskipTests=true'
+            -Darguments='-Dgpg.passphrase="${{ steps.secrets.outputs.MAVEN_CENTRAL_GPG_SIGNING_KEY_PASSPHRASE }}" -DskipTests=true -P!integration,!e2e'
 
       - name: Collect Release Artifacts
         if: ${{ !inputs.ONLY_PUSH_TO_MAVEN_CENTRAL }}
