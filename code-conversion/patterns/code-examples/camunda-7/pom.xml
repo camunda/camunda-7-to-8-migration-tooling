@@ -15,6 +15,17 @@
 
   <dependencyManagement>
     <dependencies>
+      <!-- CVE-2026-104721: this example is standalone, so pin Logback ahead of the Spring Boot BOM. -->
+      <dependency>
+        <groupId>ch.qos.logback</groupId>
+        <artifactId>logback-classic</artifactId>
+        <version>1.6.5</version>
+      </dependency>
+      <dependency>
+        <groupId>ch.qos.logback</groupId>
+        <artifactId>logback-core</artifactId>
+        <version>1.6.5</version>
+      </dependency>
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>
