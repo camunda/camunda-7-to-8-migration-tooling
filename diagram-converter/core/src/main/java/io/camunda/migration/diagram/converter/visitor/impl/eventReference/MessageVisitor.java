@@ -14,6 +14,7 @@ import io.camunda.migration.diagram.converter.convertible.Convertible;
 import io.camunda.migration.diagram.converter.convertible.MessageConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
+import io.camunda.migration.diagram.converter.visitor.AbstractEventRefVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractEventReferenceVisitor;
 import java.util.HashSet;
 import java.util.Set;
@@ -71,18 +72,11 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
     return Set.copyOf(messageIds);
   }
 
-  /**
-   * {@code messageRef} is a QName, but the BPMN model API resolves it by the local part only,
-   * ignoring the prefix. Match that lookup so every reference kept in the converted diagram gets
-   * the hint.
-   */
   private static void addReferencedMessageId(DomElement reference, Set<String> messageIds) {
     String messageRef = reference.getAttribute("messageRef");
-    if (messageRef == null) {
-      return;
+    if (messageRef != null) {
+      messageIds.add(AbstractEventRefVisitor.referencedId(messageRef));
     }
-    messageRef = messageRef.trim();
-    messageIds.add(messageRef.substring(messageRef.indexOf(':') + 1));
   }
 
   private static boolean isCorrelatingEvent(DomElement event) {

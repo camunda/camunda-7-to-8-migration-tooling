@@ -48,6 +48,33 @@ class MessageCorrelationKeyHintTest {
     assertCorrelationKeyHint(result, OTHER_MESSAGE_ID, true);
   }
 
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("prefixedEventDefinitionReferences")
+  void linksPrefixedEventDefinitionReferenceToReferencedElement(
+      String scenario, String rootElement, String eventDefinition) {
+    DiagramCheckResult result =
+        check(
+            "<bpmn:intermediateCatchEvent id=\"Catch\">"
+                + eventDefinition
+                + "</bpmn:intermediateCatchEvent>",
+            rootElement);
+
+    assertThat(result.getResult("Referenced").getReferencedBy()).containsExactly("Catch");
+    assertThat(result.getResult("Catch").getReferences()).containsExactly("Referenced");
+  }
+
+  private static Stream<Arguments> prefixedEventDefinitionReferences() {
+    return Stream.of(
+        Arguments.of(
+            "message",
+            "<bpmn:message id=\"Referenced\" name=\"Referenced\"/>",
+            "<bpmn:messageEventDefinition messageRef=\"tns:Referenced\"/>"),
+        Arguments.of(
+            "signal",
+            "<bpmn:signal id=\"Referenced\" name=\"Referenced\"/>",
+            "<bpmn:signalEventDefinition signalRef=\"tns:Referenced\"/>"));
+  }
+
   private static Stream<Arguments> receiversOfOtherMessage() {
     return Stream.of(
         Arguments.of(
@@ -66,6 +93,7 @@ class MessageCorrelationKeyHintTest {
             .filter(message -> "correlation-key-hint".equals(message.getId()))
             .toList();
     if (expectedHint) {
+      assertThat(result.getResult(messageId).getReferencedBy()).isNotEmpty();
       assertThat(correlationKeyHints)
           .singleElement()
           .extracting(ElementCheckMessage::getSeverity)
@@ -157,6 +185,10 @@ class MessageCorrelationKeyHintTest {
   }
 
   private static DiagramCheckResult check(String processElements) {
+    return check(processElements, "");
+  }
+
+  private static DiagramCheckResult check(String processElements, String extraRootElements) {
     String bpmn =
         """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -166,9 +198,11 @@ class MessageCorrelationKeyHintTest {
           </bpmn:process>
           <bpmn:message id="%s" name="ReleaseOrder"/>
           <bpmn:message id="%s" name="OtherOrder"/>
+          %s
         </bpmn:definitions>
         """
-            .formatted(BPMN_NAMESPACE, processElements, MESSAGE_ID, OTHER_MESSAGE_ID);
+            .formatted(
+                BPMN_NAMESPACE, processElements, MESSAGE_ID, OTHER_MESSAGE_ID, extraRootElements);
     BpmnModelInstance modelInstance =
         Bpmn.readModelFromStream(new ByteArrayInputStream(bpmn.getBytes(StandardCharsets.UTF_8)));
     DefaultConverterProperties defaultProperties = new DefaultConverterProperties();
