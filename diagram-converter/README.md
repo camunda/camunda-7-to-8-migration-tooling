@@ -157,6 +157,12 @@ The `qa` module contains integration tests that run the packaged CLI jar against
 
 You can embed the core diagram conversion as a library into your own Java application. See the [core module documentation](core/README.md) for details.
 
+### Trying Camunda 7 models with Camunda 8 Run
+
+For a step-by-step workflow to analyze and convert Camunda 7 models, then deploy
+them to a local Camunda 8 Run environment, see the
+[Camunda 8 Run guide](./C8RUN_GUIDE.md).
+
 ### How to Extend Diagram Conversion
 
 You can extend diagram conversion by leveraging the SPI. See the [extension example project](extension-example/) for a reference implementation.
