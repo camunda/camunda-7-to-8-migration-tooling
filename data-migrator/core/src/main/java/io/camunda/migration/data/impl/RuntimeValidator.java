@@ -27,6 +27,7 @@ import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_C8_
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_EXECUTION_LISTENER_OF_TYPE_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_NONE_START_EVENT_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.CALL_ACTIVITY_LEGACY_ID_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_LOCAL_VARIABLE_SCOPE_NOT_ANCESTOR_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.SUBPROCESS_WITH_LOCAL_VARIABLES_NOT_FOUND_ERROR;
 
 import io.camunda.migration.data.impl.logging.RuntimeValidatorLogs;
@@ -55,6 +56,7 @@ import io.camunda.zeebe.model.bpmn.instance.ParallelGateway;
 import io.camunda.zeebe.model.bpmn.instance.SequenceFlow;
 import io.camunda.zeebe.model.bpmn.instance.StartEvent;
 import io.camunda.zeebe.model.bpmn.instance.SubProcess;
+import org.camunda.bpm.model.xml.instance.ModelElementInstance;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -357,11 +359,13 @@ public class RuntimeValidator {
     }
   }
 
-  protected boolean isStrictDescendantOf(
-      BpmnModelElementInstance element, BpmnModelElementInstance possibleAncestor) {
-    BpmnModelElementInstance parent = element == null ? null : element.getParentElement();
+  protected boolean isStrictDescendantOf(ModelElementInstance element, ModelElementInstance possibleAncestor) {
+    if (element == null || possibleAncestor == null) {
+      return false;
+    }
+    ModelElementInstance parent = element.getParentElement();
     while (parent != null) {
-      if (possibleAncestor != null && possibleAncestor.getId().equals(parent.getId())) {
+      if (possibleAncestor.equals(parent)) {
         return true;
       }
       parent = parent.getParentElement();
