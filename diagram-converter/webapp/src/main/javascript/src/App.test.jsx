@@ -3205,6 +3205,34 @@ describe("preview overlay behaves as a modal dialog", () => {
     expect(document.activeElement).toBe(closeButton);
   });
 
+  it("includes technical details in the focus trap when there are no findings", async () => {
+    await openPreview({
+      fileName: "analysis-error.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [
+        {
+          results: [],
+          errors: [
+            {
+              visitorName: "io.camunda.migration.SomeVisitor",
+              details: [{ message: "Visitor failed" }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const closeButton = screen.getByRole("button", { name: "Close" });
+    const technicalDetails = screen.getByText("Technical details");
+    expect(document.activeElement).toBe(closeButton);
+
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(technicalDetails);
+
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(closeButton);
+  });
+
   it("closes via the Close button and includes the filename in the title", async () => {
     await openPreview({
       fileName: "decision.dmn",

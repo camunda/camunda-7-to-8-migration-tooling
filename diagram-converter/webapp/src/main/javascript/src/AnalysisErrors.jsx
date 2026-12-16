@@ -48,7 +48,7 @@ export default function AnalysisErrors({ errors }) {
                 ))}
               </ul>
               <details className="analysis-error-details">
-                <summary>Technical details</summary>
+                <summary tabIndex={0}>Technical details</summary>
                 <p>
                   Visitor:{" "}
                   <code title={group?.visitorName}>
