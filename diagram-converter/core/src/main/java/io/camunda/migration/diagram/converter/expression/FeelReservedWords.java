@@ -24,9 +24,36 @@ public final class FeelReservedWords {
           "then",
           "true");
 
+  /** Keywords that cannot be used as a bare top-level variable name without backticks. */
+  private static final Set<String> RESERVED_VARIABLE_NAMES =
+      Set.of(
+          "and",
+          "between",
+          "else",
+          "every",
+          "false",
+          "for",
+          "function",
+          "if",
+          "in",
+          "instance",
+          "not",
+          "null",
+          "of",
+          "or",
+          "return",
+          "satisfies",
+          "some",
+          "then",
+          "true");
+
   private FeelReservedWords() {}
 
   public static boolean isReservedWord(String value) {
     return RESERVED_WORDS.contains(value);
+  }
+
+  public static boolean isReservedVariableName(String value) {
+    return RESERVED_VARIABLE_NAMES.contains(value);
   }
 }

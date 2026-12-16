@@ -211,8 +211,7 @@ public final class ExpressionMappings {
     if (transformation.mapped()) {
       return ExpressionMappingStatus.MAPPED;
     }
-    if (Boolean.TRUE.equals(transformation.hasMethodInvocation())
-        || Boolean.TRUE.equals(transformation.hasExecutionOnly())) {
+    if (transformation.requiresManualReview()) {
       return ExpressionMappingStatus.MANUAL_TRANSLATION_REQUIRED;
     }
     return ExpressionMappingStatus.TRANSFORMED;
