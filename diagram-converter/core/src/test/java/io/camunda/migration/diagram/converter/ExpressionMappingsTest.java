@@ -469,6 +469,52 @@ public class ExpressionMappingsTest {
   }
 
   @Test
+  void shouldExportAndMapCallActivityInOutSourceExpressions() {
+    String bpmn =
+        """
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+            xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+            id="definitions" targetNamespace="http://bpmn.io/schema/bpmn">
+          <bpmn:process id="process" isExecutable="true">
+            <bpmn:callActivity id="call" calledElement="child">
+              <bpmn:extensionElements>
+                <camunda:in source="#{execution.processInstanceId}" target="parentId"/>
+                <camunda:out source="${childService.result()}" target="result"/>
+                <camunda:in sourceExpression="${ownerService.pick()}" target="owner"/>
+              </bpmn:extensionElements>
+            </bpmn:callActivity>
+          </bpmn:process>
+        </bpmn:definitions>
+        """;
+    BpmnModelInstance model =
+        Bpmn.readModelFromStream(new ByteArrayInputStream(bpmn.getBytes(StandardCharsets.UTF_8)));
+
+    DiagramCheckResult result =
+        CONVERTER.check(
+            "call.bpmn",
+            model,
+            properties(
+                Map.of(
+                    "#{execution.processInstanceId}", "=parentKey",
+                    "${childService.result()}", "=childResult",
+                    "${ownerService.pick()}", "=owner")));
+
+    assertThat(ExpressionMappings.collect(List.of(result)))
+        .extracting(ExpressionMapping::camunda7Expression, ExpressionMapping::status)
+        .containsExactlyInAnyOrder(
+            tuple("#{execution.processInstanceId}", ExpressionMappingStatus.MAPPED),
+            tuple("${childService.result()}", ExpressionMappingStatus.MAPPED),
+            tuple("${ownerService.pick()}", ExpressionMappingStatus.MAPPED));
+    assertThat(Bpmn.convertToString(model))
+        .contains("source=\"=parentKey\"")
+        .contains("source=\"=childResult\"")
+        .contains("source=\"=owner\"")
+        .doesNotContain("source=\"#{execution.processInstanceId}\"")
+        .doesNotContain("source=\"${childService.result()}\"")
+        .doesNotContain("source=\"${ownerService.pick()}\"");
+  }
+
+  @Test
   void shouldReportMappedEventReferenceCodes() {
     String bpmn =
         """

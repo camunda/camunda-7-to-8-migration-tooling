@@ -1797,6 +1797,46 @@ describe("voice and tone", () => {
     expect(alert.textContent).toContain(parserError);
   });
 
+  it("identifies an invalid expression mappings file in the ZIP download alert", async () => {
+    configureUpload({
+      fileName: "process.bpmn",
+      content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      checkResponseJson: [],
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    const analyzeButton = screen.getByRole("button", {
+      name: /Analyze and convert to Camunda/,
+    });
+    await waitFor(() => expect(analyzeButton.disabled).toBe(false));
+    fireEvent.click(analyzeButton);
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Download all converted files as ZIP",
+    });
+    await waitFor(() => expect(downloadButton.disabled).toBe(false));
+
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        headers: { get: vi.fn().mockReturnValue("text/plain") },
+        text: vi.fn().mockResolvedValue(
+          "The uploaded expression mappings file is not valid. Conflicting expression"
+          + " mappings for '${owner}': '=a' and '=b'"
+        ),
+      })
+    );
+    fireEvent.click(downloadButton);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "The uploaded expression mappings file is not valid. Upload a JSON file"
+    );
+    expect(alert.textContent).not.toContain("Conflicting");
+  });
+
   it.each(["text/plain", "application/json"])(
     "surfaces the invalid form message in the ZIP download alert for %s",
     async (contentType) => {
@@ -3248,6 +3288,48 @@ describe("per-file request failures and retry", () => {
       const row = fileRow("schema-invalid.bpmn");
       const alert = await within(row).findByRole("alert");
       expect(alert.textContent).toContain(parserError);
+    }
+  );
+
+  it.each(["analysis", "conversion"])(
+    "identifies an invalid expression mappings file in the file alert for %s failures",
+    async (failurePhase) => {
+      const mappingsError =
+        "The uploaded expression mappings file is not valid. Expression mappings are not"
+        + " valid JSON: Unrecognized token 'not': at [Source: REDACTED; line: 1]";
+      const failedResponse = () =>
+        Promise.resolve({
+          ok: false,
+          status: 400,
+          headers: { get: vi.fn().mockReturnValue("text/plain") },
+          text: vi.fn().mockResolvedValue(mappingsError),
+        });
+
+      fetchMock.mockImplementation((url) => {
+        if (url.endsWith("/check") && failurePhase === "analysis") {
+          return failedResponse();
+        }
+        if (url.endsWith("/check")) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: vi.fn().mockReturnValue(null) },
+            json: vi.fn().mockResolvedValue([]),
+          });
+        }
+        return failedResponse();
+      });
+
+      await uploadAndAnalyze([
+        { name: "valid.bpmn", text: vi.fn().mockResolvedValue("<xml/>") },
+      ]);
+
+      const row = fileRow("valid.bpmn");
+      const alert = await within(row).findByRole("alert");
+      expect(alert.textContent).toContain(
+        "The uploaded expression mappings file is not valid. Upload a JSON file"
+      );
+      expect(alert.textContent).not.toContain("HTTP 400");
+      expect(alert.textContent).not.toContain("Unrecognized token");
     }
   );
 

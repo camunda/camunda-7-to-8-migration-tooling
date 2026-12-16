@@ -9,8 +9,8 @@ package io.camunda.migration.diagram.converter.webapp;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.startsWith;
 
 import com.opencsv.CSVParserBuilder;
 import com.opencsv.CSVReader;
@@ -735,7 +735,8 @@ public class ConverterControllerTest {
         .post(path)
         .then()
         .statusCode(400)
-        .body(containsStringIgnoringCase("expression mappings"));
+        .contentType(containsString("text/plain"))
+        .body(startsWith("The uploaded expression mappings file is not valid."));
   }
 
   @ParameterizedTest
@@ -748,7 +749,8 @@ public class ConverterControllerTest {
         .post(path)
         .then()
         .statusCode(400)
-        .body(containsStringIgnoringCase("expression mappings"));
+        .contentType(containsString("text/plain"))
+        .body(startsWith("The uploaded expression mappings file is not valid."));
   }
 
   @Test

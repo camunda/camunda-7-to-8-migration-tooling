@@ -69,6 +69,8 @@ public class ConverterController {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   private static final String INVALID_DIAGRAM_MESSAGE =
       "The uploaded file is not a valid BPMN or DMN file.";
+  private static final String INVALID_EXPRESSION_MAPPINGS_MESSAGE =
+      "The uploaded expression mappings file is not valid.";
 
   /**
    * Media type for the flat, machine-readable analysis report: a JSON array with one flat object
@@ -141,7 +143,7 @@ public class ConverterController {
     try {
       expressionMappings = readExpressionMappings(expressionMappingsFile);
     } catch (IllegalArgumentException e) {
-      return ResponseEntity.badRequest().body(e.getMessage());
+      return invalidExpressionMappingsResponse(e);
     }
 
     ArrayList<DiagramCheckResult> resultList = new ArrayList<DiagramCheckResult>();
@@ -401,7 +403,7 @@ public class ConverterController {
     try {
       expressionMappings = readExpressionMappings(expressionMappingsFile);
     } catch (IllegalArgumentException e) {
-      return ResponseEntity.badRequest().body(e.getMessage());
+      return invalidExpressionMappingsResponse(e);
     }
 
     // Form files are JSON and use the combined conversion and checking traversal
@@ -522,7 +524,7 @@ public class ConverterController {
     try {
       expressionMappings = readExpressionMappings(expressionMappingsFile);
     } catch (IllegalArgumentException e) {
-      return ResponseEntity.badRequest().body(e.getMessage());
+      return invalidExpressionMappingsResponse(e);
     }
 
     HashMap<String, Resource> resultList = new HashMap<String, Resource>();
@@ -674,6 +676,13 @@ public class ConverterController {
       cause = nextCause;
     }
     return invalidDiagramResponse();
+  }
+
+  private static ResponseEntity<String> invalidExpressionMappingsResponse(
+      IllegalArgumentException exception) {
+    return ResponseEntity.badRequest()
+        .contentType(MediaType.TEXT_PLAIN)
+        .body(INVALID_EXPRESSION_MAPPINGS_MESSAGE + " " + exception.getMessage());
   }
 
   private Map<String, String> readExpressionMappings(MultipartFile expressionMappingsFile) {

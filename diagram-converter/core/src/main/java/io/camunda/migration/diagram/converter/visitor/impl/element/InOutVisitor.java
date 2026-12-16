@@ -144,7 +144,7 @@ public abstract class InOutVisitor extends AbstractCamundaElementVisitor {
     String sourceExpression = element.getAttribute("sourceExpression");
     if (source != null) {
       if (source.contains("${") || source.contains("#{")) {
-        return ExpressionTransformer.transformToFeel(context, source);
+        return ExpressionTransformer.transformToFeel(visitorContext, context, source);
       }
       return new ExpressionTransformationResult(context, source, "=" + source, false, false);
     } else if (sourceExpression != null) {

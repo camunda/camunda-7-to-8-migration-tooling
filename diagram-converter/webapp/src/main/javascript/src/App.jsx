@@ -81,6 +81,10 @@ const INVALID_FORM_MESSAGE =
   "The uploaded .form file is not a valid JSON form.";
 const ALREADY_CONVERTED_MESSAGE_PREFIX =
   "This diagram is already a Camunda 8 diagram";
+const INVALID_EXPRESSION_MAPPINGS_MESSAGE_PREFIX =
+  "The uploaded expression mappings file is not valid.";
+const INVALID_EXPRESSION_MAPPINGS_MESSAGE =
+  "The uploaded expression mappings file is not valid. Upload a JSON file exported by the converter or a JSON object of Camunda 7 to Camunda 8 expressions, or remove the file and try again.";
 
 // Known, sanitized server messages. Checked before any Content-Type handling,
 // because the server may label plain-text bodies with the requested type.
@@ -90,6 +94,13 @@ function safePlainTextErrorMessage(status, message) {
   }
   if (status === 400 && message === INVALID_FORM_MESSAGE) {
     return message;
+  }
+  // The server appends parser details; show a fixed, actionable message instead.
+  if (
+    status === 400 &&
+    message.startsWith(INVALID_EXPRESSION_MAPPINGS_MESSAGE_PREFIX)
+  ) {
+    return INVALID_EXPRESSION_MAPPINGS_MESSAGE;
   }
   if (status === 422 && message.startsWith(ALREADY_CONVERTED_MESSAGE_PREFIX)) {
     return ALREADY_CONVERTED_MESSAGE_PREFIX;
