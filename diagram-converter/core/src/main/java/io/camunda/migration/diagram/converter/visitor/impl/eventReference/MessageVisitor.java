@@ -19,6 +19,8 @@ import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class MessageVisitor extends AbstractEventReferenceVisitor {
+  private static final String XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
+
   @Override
   public String localName() {
     return "message";
@@ -43,15 +45,49 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
     }
 
     DomDocument document = message.getDocument();
+    String targetNamespace = document.getRootElement().getAttribute("targetNamespace");
     boolean referencedByEventReceiver =
         document.getElementsByNameNs(BPMN, "messageEventDefinition").stream()
-            .filter(definition -> messageId.equals(definition.getAttribute("messageRef")))
+            .filter(definition -> referencesMessage(definition, messageId, targetNamespace))
             .map(DomElement::getParentElement)
             .anyMatch(event -> event != null && isCorrelatingEvent(event));
     boolean referencedByReceiveTask =
         document.getElementsByNameNs(BPMN, "receiveTask").stream()
-            .anyMatch(task -> messageId.equals(task.getAttribute("messageRef")));
+            .anyMatch(task -> referencesMessage(task, messageId, targetNamespace));
     return referencedByEventReceiver || referencedByReceiveTask;
+  }
+
+  /**
+   * {@code messageRef} is a QName: a prefix must resolve to the namespace the message is defined
+   * in. Unprefixed or unresolvable prefixes fall back to the local part, as the Camunda 7 engine
+   * resolves message references by local name.
+   */
+  private boolean referencesMessage(
+      DomElement reference, String messageId, String targetNamespace) {
+    String messageRef = reference.getAttribute("messageRef");
+    if (messageRef == null) {
+      return false;
+    }
+    messageRef = messageRef.trim();
+    int separator = messageRef.indexOf(':');
+    if (separator < 0) {
+      return messageId.equals(messageRef);
+    }
+    if (!messageId.equals(messageRef.substring(separator + 1))) {
+      return false;
+    }
+    String namespace = resolveNamespace(reference, messageRef.substring(0, separator));
+    return namespace == null || namespace.equals(targetNamespace);
+  }
+
+  private String resolveNamespace(DomElement element, String prefix) {
+    for (DomElement scope = element; scope != null; scope = scope.getParentElement()) {
+      String namespace = scope.getAttribute(XMLNS_NAMESPACE, prefix);
+      if (namespace != null) {
+        return namespace;
+      }
+    }
+    return null;
   }
 
   private boolean isCorrelatingEvent(DomElement event) {

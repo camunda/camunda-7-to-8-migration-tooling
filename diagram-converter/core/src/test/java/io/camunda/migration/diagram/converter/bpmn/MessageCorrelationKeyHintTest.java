@@ -75,7 +75,25 @@ class MessageCorrelationKeyHintTest {
             true),
         Arguments.of("intermediate throw event", event("intermediateThrowEvent", "Throw"), false),
         Arguments.of("end event", event("endEvent", "End"), false),
-        Arguments.of("unused message", "<bpmn:startEvent id=\"Start\"/>", false));
+        Arguments.of("unused message", "<bpmn:startEvent id=\"Start\"/>", false),
+        Arguments.of(
+            "prefixed reference from intermediate catch event",
+            event("intermediateCatchEvent", "Catch", "", "tns:" + MESSAGE_ID),
+            true),
+        Arguments.of(
+            "prefixed reference from receive task",
+            "<bpmn:receiveTask id=\"Receive\" messageRef=\"tns:%s\"/>".formatted(MESSAGE_ID),
+            true),
+        Arguments.of(
+            "prefixed reference from event subprocess start event",
+            "<bpmn:subProcess id=\"EventSubProcess\" triggeredByEvent=\"true\">"
+                + event("startEvent", "EventSubProcessStart", "", "tns:" + MESSAGE_ID)
+                + "</bpmn:subProcess>",
+            true),
+        Arguments.of(
+            "prefixed reference to a message in a foreign namespace",
+            event("intermediateCatchEvent", "Catch", "", "other:" + MESSAGE_ID),
+            false));
   }
 
   private static String eventSubProcess(String startEventAttributes) {
@@ -89,20 +107,24 @@ class MessageCorrelationKeyHintTest {
   }
 
   private static String event(String elementName, String id, String attributes) {
+    return event(elementName, id, attributes, MESSAGE_ID);
+  }
+
+  private static String event(String elementName, String id, String attributes, String messageRef) {
     String attributeText = attributes.isBlank() ? "" : " " + attributes;
     return """
     <bpmn:%s id="%s"%s>
       <bpmn:messageEventDefinition messageRef="%s"/>
     </bpmn:%s>
     """
-        .formatted(elementName, id, attributeText, MESSAGE_ID, elementName);
+        .formatted(elementName, id, attributeText, messageRef, elementName);
   }
 
   private static DiagramCheckResult check(String processElements) {
     String bpmn =
         """
         <?xml version="1.0" encoding="UTF-8"?>
-        <bpmn:definitions xmlns:bpmn="%s" id="Definitions" targetNamespace="http://camunda.org/examples">
+        <bpmn:definitions xmlns:bpmn="%s" xmlns:tns="http://camunda.org/examples" xmlns:other="http://example.com/other" id="Definitions" targetNamespace="http://camunda.org/examples">
           <bpmn:process id="Process" isExecutable="true">
             %s
           </bpmn:process>
