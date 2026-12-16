@@ -85,14 +85,17 @@ public interface DomElementVisitorContext {
 
   /**
    * Returns a value shared by all visitors during the current diagram check, computing it on first
-   * access. Use it to index the diagram once per check instead of once per element.
+   * access. Use it to index the diagram once per check instead of once per element. The default
+   * implementation does not cache and evaluates the supplier on every call.
    *
    * @param key identity of the value, typically a private constant of the calling visitor
    * @param supplier computes the value if it is not present yet
    * @param <T> type of the value
    * @return the value for this check
    */
-  <T> T computeCheckScopedIfAbsent(Object key, Supplier<? extends T> supplier);
+  default <T> T computeCheckScopedIfAbsent(Object key, Supplier<? extends T> supplier) {
+    return supplier.get();
+  }
 
   class DefaultDomElementVisitorContext implements DomElementVisitorContext {
     private final DomElement element;

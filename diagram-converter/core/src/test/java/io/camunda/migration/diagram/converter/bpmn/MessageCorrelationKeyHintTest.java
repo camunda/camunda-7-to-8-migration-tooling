@@ -115,9 +115,21 @@ class MessageCorrelationKeyHintTest {
                 + "</bpmn:subProcess>",
             true),
         Arguments.of(
-            "prefixed reference to a message in a foreign namespace",
+            "prefix bound to a foreign namespace",
             event("intermediateCatchEvent", "Catch", "", "other:" + MESSAGE_ID),
-            false));
+            true),
+        Arguments.of(
+            "prefix rebound to a foreign namespace by a nested declaration",
+            "<bpmn:intermediateCatchEvent id=\"Catch\" xmlns:tns=\"http://example.com/other\">"
+                + "<bpmn:messageEventDefinition messageRef=\"tns:%s\"/>".formatted(MESSAGE_ID)
+                + "</bpmn:intermediateCatchEvent>",
+            true),
+        Arguments.of(
+            "prefix rebound to a foreign namespace on a receive task",
+            ("<bpmn:receiveTask id=\"Receive\" xmlns:tns=\"http://example.com/other\""
+                    + " messageRef=\"tns:%s\"/>")
+                .formatted(MESSAGE_ID),
+            true));
   }
 
   private static String eventSubProcess(String startEventAttributes) {

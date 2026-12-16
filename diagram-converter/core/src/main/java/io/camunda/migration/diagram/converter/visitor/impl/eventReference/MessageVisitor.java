@@ -21,7 +21,6 @@ import org.camunda.bpm.model.xml.instance.DomDocument;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class MessageVisitor extends AbstractEventReferenceVisitor {
-  private static final String XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
   private static final Object CORRELATING_RECEIVER_MESSAGE_IDS = new Object();
 
   @Override
@@ -59,51 +58,31 @@ public class MessageVisitor extends AbstractEventReferenceVisitor {
   }
 
   private static Set<String> collectCorrelatingReceiverMessageIds(DomDocument document) {
-    String targetNamespace = document.getRootElement().getAttribute("targetNamespace");
     Set<String> messageIds = new HashSet<>();
     document.getElementsByNameNs(BPMN, "messageEventDefinition").stream()
         .filter(definition -> {
           DomElement event = definition.getParentElement();
           return event != null && isCorrelatingEvent(event);
         })
-        .forEach(definition -> addReferencedMessageId(definition, targetNamespace, messageIds));
+        .forEach(definition -> addReferencedMessageId(definition, messageIds));
     document
         .getElementsByNameNs(BPMN, "receiveTask")
-        .forEach(task -> addReferencedMessageId(task, targetNamespace, messageIds));
+        .forEach(task -> addReferencedMessageId(task, messageIds));
     return Set.copyOf(messageIds);
   }
 
   /**
-   * {@code messageRef} is a QName: a prefix must resolve to the namespace the message is defined
-   * in. Unprefixed or unresolvable prefixes fall back to the local part, as the Camunda 7 engine
-   * resolves message references by local name.
+   * {@code messageRef} is a QName, but the BPMN model API resolves it by the local part only,
+   * ignoring the prefix. Match that lookup so every reference kept in the converted diagram gets
+   * the hint.
    */
-  private static void addReferencedMessageId(
-      DomElement reference, String targetNamespace, Set<String> messageIds) {
+  private static void addReferencedMessageId(DomElement reference, Set<String> messageIds) {
     String messageRef = reference.getAttribute("messageRef");
     if (messageRef == null) {
       return;
     }
     messageRef = messageRef.trim();
-    int separator = messageRef.indexOf(':');
-    if (separator < 0) {
-      messageIds.add(messageRef);
-      return;
-    }
-    String namespace = resolveNamespace(reference, messageRef.substring(0, separator));
-    if (namespace == null || namespace.equals(targetNamespace)) {
-      messageIds.add(messageRef.substring(separator + 1));
-    }
-  }
-
-  private static String resolveNamespace(DomElement element, String prefix) {
-    for (DomElement scope = element; scope != null; scope = scope.getParentElement()) {
-      String namespace = scope.getAttribute(XMLNS_NAMESPACE, prefix);
-      if (namespace != null) {
-        return namespace;
-      }
-    }
-    return null;
+    messageIds.add(messageRef.substring(messageRef.indexOf(':') + 1));
   }
 
   private static boolean isCorrelatingEvent(DomElement event) {
