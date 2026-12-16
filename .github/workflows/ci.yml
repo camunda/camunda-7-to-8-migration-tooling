@@ -757,6 +757,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -825,6 +828,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -936,6 +942,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -995,6 +1004,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1058,6 +1070,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1191,6 +1206,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1250,6 +1268,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1316,6 +1337,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1548,6 +1572,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ needs.read-versions.outputs.camunda-8-previous-docker-image-version }}
 
       - name: Import secrets
         id: secrets
@@ -1653,6 +1680,9 @@ jobs:
       - name: Configure Docker Hub registry mirror
         # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
         uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ matrix.camunda-docker-image-version }}
 
       - name: Import secrets
         id: secrets

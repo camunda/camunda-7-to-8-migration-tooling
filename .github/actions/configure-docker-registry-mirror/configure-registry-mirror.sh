@@ -10,13 +10,24 @@
 # exception is a daemon that is not running even with its original
 # configuration restored, since nothing can start without Docker.
 #
+# A mirror can serve a stale copy of a moving tag such as camunda/camunda:SNAPSHOT,
+# and the daemon only falls back to Docker Hub when the mirror misses, not when it
+# is stale. For each image in FRESH_IMAGES the mirror is therefore used only if it
+# serves the same manifest digest as Docker Hub (or does not have the tag at all,
+# so the daemon pulls it from Docker Hub). Otherwise the mirror is skipped. A tag
+# pushed between this check and the job's pull can still be served stale.
+#
 # Env:
 #   REGISTRY_MIRROR     mirror URL; empty disables this step
+#   FRESH_IMAGES        whitespace-separated Docker Hub images (name:tag) that the
+#                       mirror must serve fresh, e.g. camunda/camunda:SNAPSHOT
 #   DOCKER_DAEMON_JSON  daemon config path (default /etc/docker/daemon.json)
 set -euo pipefail
 
 mirror="${REGISTRY_MIRROR:-}"
+fresh_images="${FRESH_IMAGES:-}"
 daemon_json="${DOCKER_DAEMON_JSON:-/etc/docker/daemon.json}"
+manifest_types='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
 
 skip() {
   echo "::warning::$1; pulling from Docker Hub directly"
@@ -45,6 +56,58 @@ running="$(docker ps -q)" || skip "Cannot list running containers"
 [ -z "$running" ] || skip "Containers are already running, so Docker is not restarted to add the registry mirror"
 # The daemon is restarted through systemd, so it has to be managing it.
 sudo -n systemctl is-active --quiet docker || skip "Docker is not an active systemd service"
+
+# Print "<HTTP status> <Docker-Content-Digest>" for a manifest HEAD request to $1,
+# with bearer token $2 if given. The digest is '-' when the response has none.
+manifest_head() {
+  local args=(-sSI --connect-timeout 5 --max-time 20 -H "Accept: $manifest_types")
+  [ -z "${2:-}" ] || args+=(-H "Authorization: Bearer $2")
+  local headers status digest
+  headers="$(curl "${args[@]}" "$1" 2> /dev/null)" || return 1
+  headers="${headers//$'\r'/}"
+  status="$(awk 'toupper($1) ~ /^HTTP\// { s = $2 } END { print s }' <<< "$headers")"
+  digest="$(awk 'tolower($1) == "docker-content-digest:" { d = $2 } END { print d }' <<< "$headers")"
+  echo "${status:-000} ${digest:--}"
+}
+
+# -d '': read every line, so newline-separated entries are not dropped.
+read -r -d '' -a fresh <<< "$fresh_images" || true
+if [ "${#fresh[@]}" -gt 0 ]; then
+  command -v curl > /dev/null || skip "curl is not installed, so the registry mirror cannot be checked for stale images"
+fi
+for image in "${fresh[@]}"; do
+  if ! [[ "$image" =~ ^[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)?:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+    skip "fresh-images entry '$image' is not a Docker Hub image name:tag"
+  fi
+  name="${image%:*}"
+  tag="${image##*:}"
+  [[ "$name" == */* ]] || name="library/$name"
+
+  hub=''
+  if token="$(curl -fsS --connect-timeout 5 --max-time 20 \
+    "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$name:pull" 2> /dev/null |
+    jq -er .token)"; then
+    hub="$(manifest_head "https://registry-1.docker.io/v2/$name/manifests/$tag" "$token")" || hub=''
+  fi
+  read -r hub_status hub_digest <<< "${hub:-000 -}"
+  if [ "$hub_status" != 200 ] || [ "$hub_digest" = "-" ]; then
+    # Falling back to Docker Hub would not help while it cannot be reached.
+    echo "::warning::Cannot read $image from Docker Hub (HTTP $hub_status), so registry mirror $mirror is used without checking it for a stale copy"
+    continue
+  fi
+
+  mirrored="$(manifest_head "${mirror%/}/v2/$name/manifests/$tag")" || mirrored='000 -'
+  read -r mirror_status mirror_digest <<< "$mirrored"
+  if [ "$mirror_status" = 404 ]; then
+    echo "$image is not in registry mirror $mirror; Docker pulls it from Docker Hub"
+  elif [ "$mirror_status" = 200 ] && [ "$mirror_digest" = "$hub_digest" ]; then
+    echo "Registry mirror $mirror serves the current $image ($hub_digest)"
+  elif [ "$mirror_status" = 200 ] && [ "$mirror_digest" != "-" ]; then
+    skip "Registry mirror $mirror serves a stale $image ($mirror_digest; Docker Hub has $hub_digest)"
+  else
+    skip "Cannot check registry mirror $mirror for a stale $image (HTTP $mirror_status)"
+  fi
+done
 
 existed=false
 current='{}'
