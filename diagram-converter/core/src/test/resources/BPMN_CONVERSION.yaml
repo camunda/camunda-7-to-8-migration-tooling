@@ -2465,6 +2465,39 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
           <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+      - name: An existing Zeebe mapping reading the root of a nested target is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingNestedTargetTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a.b"/>
+                <zeebe:input source="=a" target="x"/>
+                <zeebe:input source="=5" target="a.c"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="a.b">${1}</camunda:inputParameter>
+                <camunda:inputParameter name="x">${a}</camunda:inputParameter>
+                <camunda:inputParameter name="a.c">${5}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingNestedTargetTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a.b"/>
+                <zeebe:input source="=a" target="x"/>
+                <zeebe:input source="=5" target="a.c"/>
+                <zeebe:input source="=1" target="a.b"/>
+                <zeebe:input source="=a" target="x"/>
+                <zeebe:input source="=5" target="a.c"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'a.b': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'x': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'a.c': Please review transformed expression: '${5}' -&gt; '=5'.</conversion:message>
       - name: A reused existing Zeebe input keeps the order of the converted inputs
         givenBpmn: |
           <bpmn:serviceTask id="OrderedExistingInputTask">

@@ -190,7 +190,9 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
    * A block of mappings can be evaluated twice without changing the result if no mapping reads a
    * variable of the block that has not already been written by a previous mapping of the block.
    * References are detected conservatively: a target that is not a plain name is assumed to be read
-   * by every mapping.
+   * by every mapping. Only a plain-name target counts as writing its variable: a nested target such
+   * as {@code a.b} only merges into {@code a}, so the rest of {@code a} still depends on the state
+   * before the block.
    */
   private static boolean isIdempotent(List<ZeebeIoMapping> block) {
     Set<String> targets = new HashSet<>();
@@ -202,7 +204,10 @@ public class DataMapperConversion extends AbstractTypedConversion<AbstractDataMa
           return false;
         }
       }
-      written.add(rootName(mapping.getTarget()));
+      String target = mapping.getTarget();
+      if (target != null && PLAIN_NAME.matcher(target).matches()) {
+        written.add(target);
+      }
     }
     return true;
   }
