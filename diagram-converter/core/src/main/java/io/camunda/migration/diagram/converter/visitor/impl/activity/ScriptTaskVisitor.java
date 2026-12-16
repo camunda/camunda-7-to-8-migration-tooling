@@ -156,7 +156,7 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
     }
     String[] schemeAndPath = resource.split("://", 2);
     if (schemeAndPath.length == 1) {
-      return "classpath:" + resource;
+      return resource.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*") ? null : "classpath:" + resource;
     }
     return schemeAndPath[0].equals("classpath") ? "classpath:" + schemeAndPath[1] : null;
   }
