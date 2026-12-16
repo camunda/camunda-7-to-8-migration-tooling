@@ -408,6 +408,31 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
         .hasNotActivatedElements(byId("join"), byId("end"));
   }
 
+  @Test
+  public void shouldMigrateProcessInstanceWhenRemainingBranchReachesOmittedJoiningGatewayThroughOneOfDistinctLinks() {
+    // given
+    migratorProperties.setActiveJoiningParallelGatewayStrategy(MIGRATE_WITHOUT_GATEWAY);
+    deployJoiningGatewayReachedThroughDistinctLinkEventsModels();
+    ProcessInstance instance = runtimeService.startProcessInstanceByKey("distinctLinksBeforeJoinProcessId");
+
+    // when
+    runtimeMigrator.start();
+
+    // then the link throw of taskB only reaches the catch event with the same link name
+    assertThat(byProcessId("distinctLinksBeforeJoinProcessId")).isActive()
+        .hasActiveElements(byId("taskB"))
+        .hasNotActivatedElements(byId("join"), byId("end"))
+        .hasVariables(Map.of(LEGACY_ID_VAR_NAME, instance.getProcessInstanceId()));
+
+    // when the remaining branch passes its link event and reaches the gateway
+    processTestContext.completeUserTask("taskB");
+
+    // then the gateway keeps waiting for the branch that already arrived in C7
+    assertThat(byProcessId("distinctLinksBeforeJoinProcessId")).isActive()
+        .hasCompletedElements(byId("taskB"), byId("linkThrowB"), byId("linkCatchB"))
+        .hasNotActivatedElements(byId("linkCatchA"), byId("join"), byId("end"));
+  }
+
   protected void deployOnlyJoiningGatewayRemainsActiveModels() {
     String process = "onlyJoiningGatewayProcessId";
     var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
@@ -1016,6 +1041,61 @@ public class GatewayMigrationTest extends RuntimeMigrationAbstractTest {
     addLinkCatchEventTo(c8Model, process, "linkCatch", "toJoin", "join");
 
     deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void deployJoiningGatewayReachedThroughDistinctLinkEventsModels() {
+    String process = "distinctLinksBeforeJoinProcessId";
+    var c7Model = org.camunda.bpm.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .parallelGateway("fork")
+        .manualTask("taskA")
+        .parallelGateway("join")
+        .endEvent("end")
+        .moveToNode("fork")
+        .userTask("taskB")
+        .connectTo("join")
+        .done();
+
+    // each branch reaches its own incoming flow of the join through a differently named link
+    var c8Model = io.camunda.zeebe.model.bpmn.Bpmn.createExecutableProcess(process)
+        .startEvent("start")
+        .zeebeEndExecutionListener("migrator")
+        .parallelGateway("fork")
+        .manualTask("taskA")
+        .intermediateThrowEvent("linkThrowA")
+        .link("toJoinA")
+        .moveToNode("fork")
+        .userTask("taskB")
+        .zeebeUserTask()
+        .intermediateThrowEvent("linkThrowB")
+        .link("toJoinB")
+        .moveToNode("fork")
+        .parallelGateway("join")
+        .endEvent("end")
+        .done();
+    removeSequenceFlowBetween(c8Model, "fork", "join");
+    addLinkCatchEventTo(c8Model, process, "linkCatchA", "toJoinA", "join");
+    addLinkCatchEventTo(c8Model, process, "linkCatchB", "toJoinB", "join");
+
+    deployer.deployModelInstance(process, c7Model, c8Model);
+  }
+
+  protected void removeSequenceFlowBetween(io.camunda.zeebe.model.bpmn.BpmnModelInstance model, String sourceId,
+      String targetId) {
+    io.camunda.zeebe.model.bpmn.instance.FlowNode source = model.getModelElementById(sourceId);
+    io.camunda.zeebe.model.bpmn.instance.FlowNode target = model.getModelElementById(targetId);
+    var sequenceFlow = source.getOutgoing().stream()
+        .filter(flow -> flow.getTarget() == target)
+        .findFirst()
+        .orElseThrow();
+    source.getOutgoing().remove(sequenceFlow);
+    target.getIncoming().remove(sequenceFlow);
+    model.getModelElementsByType(io.camunda.zeebe.model.bpmn.instance.bpmndi.BpmnEdge.class)
+        .stream()
+        .filter(edge -> edge.getBpmnElement() == sequenceFlow)
+        .toList()
+        .forEach(edge -> edge.getParentElement().removeChildElement(edge));
+    sequenceFlow.getParentElement().removeChildElement(sequenceFlow);
   }
 
   protected void addLinkCatchEventTo(io.camunda.zeebe.model.bpmn.BpmnModelInstance model, String processId,

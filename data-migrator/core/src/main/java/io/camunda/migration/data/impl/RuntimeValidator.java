@@ -417,7 +417,8 @@ public class RuntimeValidator {
   /**
    * Returns whether the tokens of the active flow nodes could take every incoming sequence flow of the gateway without
    * passing the gateway itself. The traversal over-approximates the paths: it follows every outgoing sequence flow,
-   * boundary event, and link event within the scope regardless of conditions.
+   * boundary event, and link throw-to-catch connection with the same link name within the scope regardless of
+   * conditions.
    */
   protected boolean canActiveFlowNodesTakeAllIncomingFlows(
       ParallelGateway gateway,
@@ -442,15 +443,7 @@ public class RuntimeValidator {
       if (current instanceof io.camunda.zeebe.model.bpmn.instance.Activity activity) {
         successors.addAll(activity.getBoundaryEvents().list());
       }
-      if (current instanceof IntermediateThrowEvent throwEvent
-          && hasLinkEventDefinition(throwEvent.getEventDefinitions())) {
-        scopeElement.getModelInstance()
-            .getModelElementsByType(IntermediateCatchEvent.class)
-            .stream()
-            .filter(catchEvent -> catchEvent.getScope() == scopeElement
-                && hasLinkEventDefinition(catchEvent.getEventDefinitions()))
-            .forEach(successors::add);
-      }
+      successors.addAll(getLinkCatchEvents(current, scopeElement));
       for (var successor : successors) {
         if (successor.getScope() == scopeElement && visited.add(successor.getId())) {
           pending.add(successor);
@@ -460,8 +453,26 @@ public class RuntimeValidator {
     return reachableFlows.containsAll(gateway.getIncoming());
   }
 
-  protected boolean hasLinkEventDefinition(Collection<EventDefinition> eventDefinitions) {
-    return eventDefinitions.stream().anyMatch(LinkEventDefinition.class::isInstance);
+  /**
+   * Returns the link catch events in the scope that receive the token of the given link throw event, i.e., whose link
+   * has the same name. Returns an empty list if the flow node is not a link throw event.
+   */
+  protected List<IntermediateCatchEvent> getLinkCatchEvents(
+      io.camunda.zeebe.model.bpmn.instance.FlowNode flowNode,
+      BpmnModelElementInstance scopeElement) {
+    if (!(flowNode instanceof IntermediateThrowEvent throwEvent)) {
+      return List.of();
+    }
+    String linkName = getLinkName(throwEvent.getEventDefinitions());
+    if (linkName == null) {
+      return List.of();
+    }
+    return scopeElement.getModelInstance()
+        .getModelElementsByType(IntermediateCatchEvent.class)
+        .stream()
+        .filter(catchEvent -> catchEvent.getScope() == scopeElement
+            && linkName.equals(getLinkName(catchEvent.getEventDefinitions())))
+        .toList();
   }
 
   protected boolean isReachableFromActiveFlowNode(
