@@ -51,6 +51,53 @@ public class ConvertLocalCommandTest {
   }
 
   @Test
+  void shouldExportExpressionsAndApplyExpressionMappings(@TempDir File tempDir) throws IOException {
+    setupDir("expressions.bpmn", tempDir);
+    ConvertLocalCommand exportCommand = new ConvertLocalCommand();
+    exportCommand.file = tempDir;
+    exportCommand.check = true;
+    exportCommand.expressions = true;
+    assertThat(exportCommand.call()).isZero();
+
+    File expressionsFile = new File(tempDir, "expressions.json");
+    JsonNode exported = new ObjectMapper().readTree(expressionsFile);
+    assertThat(exported).hasSize(2);
+    assertThat(exported.get(0).get("camunda7Expression").asText()).isEqualTo("${owner}");
+    assertThat(exported.get(0).get("camunda8Expression").asText()).isEqualTo("=owner");
+    assertThat(exported.get(1).get("camunda7Expression").asText())
+        .isEqualTo("${groupService.groupsOf(owner)}");
+    assertThat(exported.get(1).get("camunda8Expression").isNull()).isTrue();
+
+    ((ObjectNode) exported.get(1)).put("camunda8Expression", "=groupsByOwner[owner]");
+    File mappingsFile = new File(tempDir, "mappings.json");
+    new ObjectMapper().writeValue(mappingsFile, exported);
+
+    ConvertLocalCommand convertCommand = new ConvertLocalCommand();
+    convertCommand.file = new File(tempDir, "expressions.bpmn");
+    convertCommand.expressionMappingsFile = mappingsFile;
+    assertThat(convertCommand.call()).isZero();
+
+    String converted =
+        Files.readString(new File(tempDir, "converted-c8-expressions.bpmn").toPath());
+    assertThat(converted)
+        .contains("candidateGroups=\"=groupsByOwner[owner]\"")
+        .contains("assignee=\"=owner\"");
+  }
+
+  @Test
+  void shouldFailOnInvalidExpressionMappings(@TempDir File tempDir) throws IOException {
+    setupDir("expressions.bpmn", tempDir);
+    File mappingsFile = new File(tempDir, "mappings.json");
+    Files.writeString(mappingsFile.toPath(), "[{\"camunda8Expression\": \"=a\"}]");
+    ConvertLocalCommand command = new ConvertLocalCommand();
+    command.file = new File(tempDir, "expressions.bpmn");
+    command.expressionMappingsFile = mappingsFile;
+
+    assertThat(command.call()).isEqualTo(1);
+    assertThat(new File(tempDir, "converted-c8-expressions.bpmn")).doesNotExist();
+  }
+
+  @Test
   void shouldNotOverwriteExistingOutputWithoutOverride(@TempDir File tempDir) throws IOException {
     setupDir("c7.bpmn", tempDir);
     File input = new File(tempDir, "c7.bpmn");

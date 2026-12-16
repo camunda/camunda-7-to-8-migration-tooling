@@ -29,7 +29,7 @@ public class TextVisitor extends AbstractDmnElementVisitor {
     }
     String content = context.getElement().getTextContent();
     ExpressionTransformationResult transform =
-        ExpressionTransformer.transformToFeelDmn("Text field", content);
+        ExpressionTransformer.transformToFeelDmn(context, "Text field", content);
     context.addConversion(TextConvertible.class, c -> c.setContent(transform.result()));
     context.addMessage(ExpressionTransformationResultMessageFactory.getMessage(transform, null));
   }

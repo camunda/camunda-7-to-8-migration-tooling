@@ -67,13 +67,46 @@ const FormPreview = lazy(() => import("./FormPreview"));
 // server-side FILE_COUNT_LIMIT_EXCEEDED error originates; keep the two in
 // sync if that value ever changes). createFormData() always appends
 // FIXED_FORM_FIELD_COUNT non-file fields (platformVersion + the 6 default
-// config options); filename preservation adds a part only when enabled.
+// config options); filename preservation and an uploaded expression mappings
+// file each add a part only when enabled.
 const MAX_MULTIPART_PARTS = 100;
 const FIXED_FORM_FIELD_COUNT = 7;
 const MAX_BATCH_FILES = MAX_MULTIPART_PARTS - FIXED_FORM_FIELD_COUNT;
 
 const LOCAL_CONVERTER_DOCS_URL =
   "https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/#local-web-application";
+const INVALID_DIAGRAM_MESSAGE_PREFIX =
+  "The uploaded file is not a valid BPMN or DMN file.";
+const INVALID_FORM_MESSAGE =
+  "The uploaded .form file is not a valid JSON form.";
+const ALREADY_CONVERTED_MESSAGE_PREFIX =
+  "This diagram is already a Camunda 8 diagram";
+const INVALID_EXPRESSION_MAPPINGS_MESSAGE_PREFIX =
+  "The uploaded expression mappings file is not valid.";
+const INVALID_EXPRESSION_MAPPINGS_MESSAGE =
+  "The uploaded expression mappings file is not valid. Upload a JSON file exported by the converter or a JSON object of Camunda 7 to Camunda 8 expressions, or remove the file and try again.";
+
+// Known, sanitized server messages. Checked before any Content-Type handling,
+// because the server may label plain-text bodies with the requested type.
+function safePlainTextErrorMessage(status, message) {
+  if (status === 400 && message.startsWith(INVALID_DIAGRAM_MESSAGE_PREFIX)) {
+    return message;
+  }
+  if (status === 400 && message === INVALID_FORM_MESSAGE) {
+    return message;
+  }
+  // The server appends parser details; show a fixed, actionable message instead.
+  if (
+    status === 400 &&
+    message.startsWith(INVALID_EXPRESSION_MAPPINGS_MESSAGE_PREFIX)
+  ) {
+    return INVALID_EXPRESSION_MAPPINGS_MESSAGE;
+  }
+  if (status === 422 && message.startsWith(ALREADY_CONVERTED_MESSAGE_PREFIX)) {
+    return ALREADY_CONVERTED_MESSAGE_PREFIX;
+  }
+  return null;
+}
 
 class PreviewErrorBoundary extends Component {
   state = { hasError: false };
@@ -279,8 +312,13 @@ function App() {
     preserveOriginalFilename: false,
   });
 
+  const [expressionMappingsFile, setExpressionMappingsFile] = useState(null);
+  const expressionMappingsInputRef = useRef(null);
+
   const batchFileLimit =
-    MAX_BATCH_FILES - (configOptions.preserveOriginalFilename ? 1 : 0);
+    MAX_BATCH_FILES -
+    (configOptions.preserveOriginalFilename ? 1 : 0) -
+    (expressionMappingsFile ? 1 : 0);
   // Warn a bit before the hard limit so users can trim the batch (or switch to
   // the local converter) before a combined download fails outright.
   const batchFileWarningThreshold = Math.round(batchFileLimit * 0.9);
@@ -705,6 +743,10 @@ function App() {
       );
     if (configOptions.preserveOriginalFilename)
       formData.append("preserveOriginalFilename", configOptions.preserveOriginalFilename);
+    // Camunda 7 -> Camunda 8 expression translations, replacing the automatic
+    // transformation of matching expressions on /check, /convert and /convertBatch.
+    if (expressionMappingsFile)
+      formData.append("expressionMappings", expressionMappingsFile);
     return formData;
   }
 
@@ -942,11 +984,21 @@ function App() {
   }
 
   async function responseErrorMessage(response, fallback) {
-    const message = (await response.text()).trim();
+    if (response.status >= 500) return fallback;
+
+    let message;
+    try {
+      message = (await response.text()).trim();
+    } catch {
+      return fallback;
+    }
     if (!message) return fallback;
 
+    const safeMessage = safePlainTextErrorMessage(response.status, message);
+    if (safeMessage) return safeMessage;
+
     const contentType = response.headers.get("Content-Type") || "";
-    if (!contentType.includes("application/json")) return message;
+    if (!contentType.includes("application/json")) return fallback;
 
     try {
       const errorBody = JSON.parse(message);
@@ -962,7 +1014,7 @@ function App() {
       }
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      return message;
+      return fallback;
     }
   }
 
@@ -985,11 +1037,27 @@ function App() {
   async function handleDownloadResponse(filename, response, title) {
     if (!response.ok) {
       let errorMessage = "Download failed. Try again.";
-      try {
-        const errorBody = await response.json();
-        errorMessage = buildErrorMessage(errorBody);
-      } catch {
-        // Response body is not JSON, use default message
+      const contentType = response.headers?.get?.("Content-Type") || "";
+      if (response.status < 500 && typeof response.text !== "function") {
+        try {
+          const errorBody = await response.json();
+          errorMessage = buildErrorMessage(errorBody);
+        } catch {
+          // Keep the generic message when a JSON error body cannot be read.
+        }
+      } else if (response.status < 500) {
+        try {
+          const responseMessage = (await response.text()).trim();
+          const safeMessage =
+            responseMessage && safePlainTextErrorMessage(response.status, responseMessage);
+          if (safeMessage) {
+            errorMessage = safeMessage;
+          } else if (responseMessage && contentType.includes("application/json")) {
+            errorMessage = buildErrorMessage(JSON.parse(responseMessage));
+          }
+        } catch {
+          // Keep the generic message when the error body cannot be read or parsed.
+        }
       }
       setDownloadErrorTitle(title);
       setDownloadError(errorMessage);
@@ -1037,6 +1105,19 @@ function App() {
         },
       }),
       "JSON download failed"
+    );
+  }
+  async function downloadExpressions() {
+    const formData = createFormData(validFiles);
+    await handleDownloadResponse("expressions.json",
+      await fetch(baseUrl + "/check", {
+        body: formData,
+        method: "POST",
+        headers: {
+          Accept: "application/vnd.camunda.expressions+json",
+        },
+      }),
+      "Expressions download failed"
     );
   }
   async function downloadZIP() {
@@ -1431,6 +1512,45 @@ function App() {
                         Available when "Keep job type blank" is cleared.
                       </p>
                     </div>
+                    <div className="form-spacer" />
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="expressionMappings" className="text-sm font-medium">
+                        Expression mappings (JSON)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="expressionMappings"
+                          className="text-sm"
+                          ref={expressionMappingsInputRef}
+                          type="file"
+                          accept=".json,application/json"
+                          aria-describedby="expressionMappingsHint"
+                          onChange={(e) =>
+                            setExpressionMappingsFile(e.target.files?.[0] ?? null)
+                          }
+                        />
+                        {expressionMappingsFile && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setExpressionMappingsFile(null);
+                              if (expressionMappingsInputRef.current)
+                                expressionMappingsInputRef.current.value = "";
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                      <p id="expressionMappingsHint" className="configOptionHint">
+                        Replaces matching Camunda 7 expressions with your own Camunda 8
+                        translations instead of transforming them automatically. Use the
+                        "Download expressions" file from a previous run, fill in the missing
+                        translations, and upload it here.
+                      </p>
+                    </div>
                   </fieldset>
               )}
               </form>
@@ -1617,6 +1737,21 @@ function App() {
                   <p>
                     Machine-readable findings, for example as input for
                     AI-assisted migration tooling.
+                  </p>
+                </div>
+                <div className="download-row">
+                  <Button
+                    variant="secondary"
+                    size="default"
+                    onClick={downloadExpressions}
+                    disabled={validFiles.length === 0}
+                  >
+                    <Download />
+                    Download expressions
+                  </Button>
+                  <p>
+                    All expressions without duplicates. Translate the missing ones, manually
+                    or with AI, and upload the file as expression mappings.
                   </p>
                 </div>
               </div>

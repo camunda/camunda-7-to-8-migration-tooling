@@ -343,6 +343,24 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">in, Parameter: 'input': Please review transformed expression: 'input' -&gt; '=input'.</conversion:message>
           <conversion:message severity="REVIEW">out, Parameter: 'output': Please review transformed expression: 'output' -&gt; '=output'.</conversion:message>
+      - name: Call Activity input mapping with execution reference
+        givenBpmn: |
+          <bpmn:callActivity id="callWithExecutionInput" calledElement="childProcess">
+            <bpmn:extensionElements>
+              <camunda:in source="#{execution.processInstanceId}" target="meta_workflowId" />
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedBpmn: |
+          <bpmn:callActivity calledElement="childProcess" completionQuantity="1" id="callWithExecutionInput" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:calledElement propagateAllChildVariables="false" propagateAllParentVariables="false" processId="childProcess"/>
+              <zeebe:ioMapping>
+                <zeebe:input source="#{execution.processInstanceId}" target="meta_workflowId"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedMessages: |
+          <conversion:message severity="TASK">in, Parameter: 'meta_workflowId': Transformed expression: '#{execution.processInstanceId}' -&gt; '#{execution.processInstanceId}'. 'execution' is not available in FEEL.</conversion:message>
       - name: Static input/output parameters quote reserved words and preserve contextual names
         givenBpmn: |
           <bpmn:serviceTask id="StaticParameterValues">
@@ -432,6 +450,28 @@ categories:
             <bpmn:extensionElements>
               <zeebe:ioMapping>
                 <zeebe:input source="=&quot;   &quot;" target="whitespace"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+      - name: Input parameters are merged into an existing io mapping
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingIoMapping">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:input source="=existing" target="existingTarget"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="newTarget">newValue</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: ""
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingIoMapping" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=existing" target="existingTarget"/>
+                <zeebe:input source="=newValue" target="newTarget"/>
               </zeebe:ioMapping>
             </bpmn:extensionElements>
           </bpmn:serviceTask>
@@ -578,6 +618,7 @@ categories:
           <conversion:message severity="TASK">Execution Listener at 'end' with implementation 'groovy' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Execution Listener at 'start' with implementation 'com.example.StartListener' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="REVIEW">Delegate class or expression '${service.call(myVariable)}' has been transformed to job type 'serviceCall'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'serviceTask' was mapped. Is now available as header 'resultVariable'.</conversion:message>
       - name: User Task Listeners with <= 8.7
         properties:
@@ -644,7 +685,12 @@ categories:
         givenBpmn: |
           <bpmn:userTask id="UserTaskUseJavaClass" name="Use java class">
             <bpmn:extensionElements>
-              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create" id="listenerCreate"/>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create" id="listenerCreate">
+                <camunda:field name="attributeHeader" stringValue="attributeValue" />
+                <camunda:field name="elementHeader">
+                  <camunda:string>elementValue</camunda:string>
+                </camunda:field>
+              </camunda:taskListener>
               <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="assignment" id="listenerAssign" />
               <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="complete" id="listenerComplete" />
               <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="delete" id="listenerDelete" />
@@ -658,6 +704,10 @@ categories:
           <bpmn:userTask completionQuantity="1" id="UserTaskUseJavaClass" implementation="##unspecified" isForCompensation="false" name="Use java class" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:userTask/>
+              <zeebe:taskHeaders>
+                <zeebe:header key="attributeHeader" value="attributeValue"/>
+                <zeebe:header key="elementHeader" value="elementValue"/>
+              </zeebe:taskHeaders>
               <zeebe:taskListeners>
                 <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
                 <zeebe:taskListener eventType="assigning" type="com.camunda.consulting.TaskListenerExample" />
@@ -669,11 +719,122 @@ categories:
           </bpmn:userTask>
         expectedMessages: |
           <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'attributeHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'elementHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'assignment' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'complete' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'delete' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="TASK">Task Listener at 'update' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
           <conversion:message severity="WARNING">Task Listener at 'timeout' with implementation 'class' 'com.camunda.consulting.TaskListenerExample' cannot be transformed.</conversion:message>
+      - name: Empty User Task Listener field values >= 8.8
+        properties:
+          platformVersion: "8.8"
+        givenBpmn: |
+          <bpmn:userTask id="UserTaskEmptyFields" name="Empty fields">
+            <bpmn:extensionElements>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create">
+                <camunda:field name="emptyAttribute" stringValue="" />
+                <camunda:field name="emptyElement">
+                  <camunda:string />
+                </camunda:field>
+                <camunda:field name="emptyAttributeWithNestedValue" stringValue="">
+                  <camunda:string>ignoredValue</camunda:string>
+                </camunda:field>
+              </camunda:taskListener>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedBpmn: |
+          <bpmn:userTask completionQuantity="1" id="UserTaskEmptyFields" implementation="##unspecified" isForCompensation="false" name="Empty fields" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:userTask/>
+              <zeebe:taskListeners>
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
+              </zeebe:taskListeners>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedMessages: |
+          <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+          <conversion:message severity="WARNING">Element 'string' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+          <conversion:message severity="WARNING">Element 'string' cannot be transformed. Field injection is not available in Zeebe. Instead, please use Input mappings.</conversion:message>
+      - name: User Task Listener fields shared by multiple listeners >= 8.8
+        properties:
+          platformVersion: "8.8"
+        givenBpmn: |
+          <bpmn:userTask id="UserTaskSharedFields" name="Shared fields">
+            <bpmn:extensionElements>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create" id="listenerCreate">
+                <camunda:field name="sameHeader" stringValue="sameValue" />
+                <camunda:field name="conflictingHeader" stringValue="createValue" />
+              </camunda:taskListener>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="assignment" id="listenerAssign">
+                <camunda:field name="sameHeader">
+                  <camunda:string>sameValue</camunda:string>
+                </camunda:field>
+                <camunda:field name="conflictingHeader" stringValue="assignValue" />
+              </camunda:taskListener>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedBpmn: |
+          <bpmn:userTask completionQuantity="1" id="UserTaskSharedFields" implementation="##unspecified" isForCompensation="false" name="Shared fields" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:userTask/>
+              <zeebe:taskHeaders>
+                <zeebe:header key="sameHeader" value="sameValue"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskListeners>
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
+                <zeebe:taskListener eventType="assigning" type="com.camunda.consulting.TaskListenerExample" />
+              </zeebe:taskListeners>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedMessages: |
+          <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has different values in task listeners of this user task. Camunda 8 passes the user task headers to all of its task listeners, so these values must be migrated manually.</conversion:message>
+          <conversion:message severity="TASK">Task Listener at 'assignment' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has different values in task listeners of this user task. Camunda 8 passes the user task headers to all of its task listeners, so these values must be migrated manually.</conversion:message>
+      - name: User Task Listener fields with existing task headers >= 8.8
+        properties:
+          platformVersion: "8.8"
+        givenBpmn: |
+          <bpmn:userTask id="UserTaskExistingHeaders" name="Existing headers">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="sameHeader" value="sameValue"/>
+                <zeebe:header key="conflictingHeader" value="existingValue"/>
+              </zeebe:taskHeaders>
+              <camunda:taskListener class="com.camunda.consulting.TaskListenerExample" event="create">
+                <camunda:field name="sameHeader" stringValue="sameValue" />
+                <camunda:field name="newHeader" stringValue="newValue" />
+                <camunda:field name="conflictingHeader" stringValue="listenerValue" />
+              </camunda:taskListener>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedBpmn: |
+          <bpmn:userTask completionQuantity="1" id="UserTaskExistingHeaders" implementation="##unspecified" isForCompensation="false" name="Existing headers" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="sameHeader" value="sameValue"/>
+                <zeebe:header key="conflictingHeader" value="existingValue"/>
+                <zeebe:header key="newHeader" value="newValue"/>
+              </zeebe:taskHeaders>
+              <zeebe:userTask/>
+              <zeebe:taskListeners>
+                <zeebe:taskListener eventType="creating" type="com.camunda.consulting.TaskListenerExample" />
+              </zeebe:taskListeners>
+            </bpmn:extensionElements>
+          </bpmn:userTask>
+        expectedMessages: |
+          <conversion:message severity="TASK">Task Listener at 'create' with implementation 'com.camunda.consulting.TaskListenerExample' can be transformed to a job worker. Please adjust the job type.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'sameHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Task listener field 'newHeader' was mapped to a task header of the user task. Camunda 8 passes the user task headers to all of its task listeners. Please review.</conversion:message>
+          <conversion:message severity="WARNING">Element 'field' cannot be transformed. Task listener field 'conflictingHeader' has a different value than the existing task header of this user task. Camunda 8 passes the user task headers to all of its task listeners, so this value must be migrated manually.</conversion:message>
   - category: service tasks
     cases:
       - name: Service Task with class
@@ -690,6 +851,29 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
+      - name: Service Task with class and conflicting task header
+        givenBpmn: |
+          <bpmn:serviceTask id="serviceTask" name="Service Task" camunda:class="com.camunda.consulting.MyDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="class" value="com.camunda.consulting.OtherDelegate"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="serviceTask" implementation="##WebService" isForCompensation="false" name="Service Task" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.camunda.consulting.OtherDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="myDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Element 'serviceTask' already defines task header 'class' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Service Task with class and alwaysUseDefaultJobType property
         properties:
           alwaysUseDefaultJobType: true
@@ -707,6 +891,7 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Attribute 'class' on 'serviceTask' was mapped. Delegate call to 'com.camunda.consulting.MyDelegate' was transformed to job type 'myAdapter'. Please review your implementation.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Service Task with class and addDataMigrationExecutionListener property
         properties:
           addDataMigrationExecutionListener: true
@@ -732,6 +917,7 @@ categories:
         expectedMessages: |
           <conversion:message severity="INFO">Added execution listener 'migrator' to blank start event 'startEvent' to be used by Camunda 7 Data Migrator.</conversion:message>
           <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Service Task with delegateExpression
         givenBpmn: |
           <bpmn:serviceTask id="serviceTask" name="Service Task" camunda:delegateExpression="${myDelegate}" />
@@ -746,6 +932,7 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression '${myDelegate}' has been transformed to job type 'myDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Service Task with conditionExpression
         givenBpmn: |
           <bpmn:serviceTask id="serviceTask" name="Service Task" camunda:expression="${myDelegate.doSomething()}" />
@@ -760,6 +947,7 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression '${myDelegate.doSomething()}' has been transformed to job type 'myDelegateDoSomething'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Service Task and "KeepJobTypeBlank" property
         properties:
           keepJobTypeBlank: true
@@ -775,6 +963,26 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="TASK">Job type for delegate of type 'delegateExpression' bound to '${myDelegate}' was intentionally left blank.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
+      - name: Service Task with connector
+        givenBpmn: |
+          <bpmn:serviceTask id="serviceTask" name="Service Task">
+            <bpmn:extensionElements>
+              <camunda:connector>
+                <camunda:connectorId>http-connector</camunda:connectorId>
+              </camunda:connector>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="serviceTask" implementation="##WebService" isForCompensation="false" name="Service Task" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskDefinition type="http-connector"/>
+            </extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Element 'connectorId' was transformed. Connector id is transformed to Zeebe job type.</conversion:message>
+          <conversion:message severity="INFO">Connectors will be defined as jobs in Zeebe.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
   - category: script task
     cases:
       - name: Convert Groovy inline script
@@ -840,6 +1048,82 @@ categories:
           <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+      - name: Convert Groovy external script with existing task headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="org/camunda/bpm/task.groovy">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="language" value="groovy"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="existingHeader" value="existingValue"/>
+                <zeebe:header key="language" value="groovy"/>
+                <zeebe:header key="resource" value="org/camunda/bpm/task.groovy"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resource' on 'scriptTask' was mapped. Is set to header resource.</conversion:message>
+      - name: Convert Groovy external script with conflicting task headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="org/camunda/bpm/task.groovy">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="language" value="javascript"/>
+                <zeebe:header key="resource" value="org/camunda/bpm/task.js"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Groovy External" scriptFormat="groovy" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="language" value="javascript"/>
+                <zeebe:header key="resource" value="org/camunda/bpm/task.js"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'language' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resource' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+      - name: Convert JUEL with result variable and conflicting task headers
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="script" value="#{other}"/>
+                <zeebe:header key="resultVariable" value="otherResult"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+            <bpmn:script>#{echo}</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="JUEL" scriptFormat="juel" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="script" value="#{other}"/>
+                <zeebe:header key="resultVariable" value="otherResult"/>
+                <zeebe:header key="language" value="juel"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'juel' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'script' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resultVariable' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
   - category: business rules task
     cases:
       - name: Business Rule Task
@@ -901,6 +1185,26 @@ categories:
           <conversion:message severity="INFO">Called element reference binding has been mapped.</conversion:message>
           <conversion:message severity="INFO">Element 'camunda:in' with attribute 'variables="all"' is mapped to 'propagateAllParentVariables="true"'.</conversion:message>
           <conversion:message severity="INFO">Element 'camunda:out' with attribute 'variables="all"' is mapped to 'propagateAllChildVariables="true"'.</conversion:message>
+      - name: Call Activity with all and dedicated output mappings
+        givenBpmn: |
+          <bpmn:callActivity id="callWithMixedOutputMappings" calledElement="childProcess">
+            <bpmn:extensionElements>
+              <camunda:out variables="all" />
+              <camunda:out source="childResult" target="result" />
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedBpmn: |
+          <bpmn:callActivity calledElement="childProcess" completionQuantity="1" id="callWithMixedOutputMappings" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:calledElement processId="childProcess" propagateAllChildVariables="false" propagateAllParentVariables="false"/>
+              <zeebe:ioMapping>
+                <zeebe:output source="=childResult" target="result"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:callActivity>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Call activity has both all-variable and dedicated output mappings. The all-variable mapping was ignored.</conversion:message>
+          <conversion:message severity="REVIEW">out, Parameter: 'result': Please review transformed expression: 'childResult' -&gt; '=childResult'.</conversion:message>
       - name: Call Activity with Process Reference before 8.6
         properties:
           platformVersion: "8.5"
@@ -2134,6 +2438,7 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Existing Zeebe task header takes precedence over a converted header with the same key
         givenBpmn: |
           <bpmn:serviceTask id="ConflictingHeaderTask" camunda:class="com.example.NewDelegate">
@@ -2154,7 +2459,8 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression 'com.example.NewDelegate' has been transformed to job type 'newDelegate'.</conversion:message>
-          <conversion:message severity="WARNING">Task header 'class' is already defined with value 'com.example.OldDelegate'. The converted value 'com.example.NewDelegate' was not applied because Camunda 8 requires unique task header keys. Please review which value is correct.</conversion:message>
+          <conversion:message severity="WARNING">Element 'serviceTask' already defines task header 'class' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Existing Zeebe task header with the same key and value is not duplicated
         givenBpmn: |
           <bpmn:serviceTask id="IdenticalHeaderTask" camunda:class="com.example.SameDelegate">
@@ -2175,6 +2481,7 @@ categories:
           </bpmn:serviceTask>
         expectedMessages: |
           <conversion:message severity="REVIEW">Delegate class or expression 'com.example.SameDelegate' has been transformed to job type 'sameDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Converted task headers with the same key keep the first converted value
         properties:
           resultVariableHeader: script

@@ -20,6 +20,69 @@ The results view provides searchable, sortable tables for batch files and per-fi
 
 Analyzer results and CSV, JSON, XLSX, and CLI exports include `plannedTargetVersion` when a finding has a known later supported release. This value comes from the same feature availability metadata used during analysis. The XLSX report keeps the current findings on the `AnalysisResults` tab. Its `AnalysisSummary` and `PivotTable` tabs use pivot tables and charts; in Excel Protected View, they may appear blank because Excel cannot refresh them. Select **Enable Editing** to display the current summaries, or inspect `AnalysisResults` while the workbook remains read-only.
 
+## Expression mappings
+
+Most Camunda 7 JUEL expressions are transformed to FEEL automatically, but method calls and other
+complex expressions need a manual translation. To translate them in one batch instead of per
+diagram:
+
+1. **Export the expressions.** Download them with **Download expressions** in the web
+   application, request `application/vnd.camunda.expressions+json` from `POST /check`, or run the
+   CLI with `--expressions --check`. The `expressions.json` file lists every expression found in
+   the diagrams once, even if several elements or diagrams use it. BPMN expressions are values
+   with a `${...}` or `#{...}` wrapper. In DMN, the export also includes the text of input
+   expressions and literal expressions, which need no wrapper:
+
+   ```json
+   [
+     {
+       "camunda7Expression": "${owner}",
+       "camunda8Expression": "=owner",
+       "status": "TRANSFORMED",
+       "locations": [
+         { "filename": "invoice.bpmn", "elementId": "approve", "context": "Assignee" }
+       ]
+     },
+     {
+       "camunda7Expression": "${groupService.groupsOf(owner)}",
+       "camunda8Expression": null,
+       "status": "MANUAL_TRANSLATION_REQUIRED",
+       "locations": [
+         { "filename": "invoice.bpmn", "elementId": "approve", "context": "Candidate groups" }
+       ]
+     }
+   ]
+   ```
+2. **Translate the expressions.** Fill in each `camunda8Expression` that is `null`, and correct
+   any automatic transformation you want to change. You can translate manually or with AI, for
+   example with the [FEEL Copilot](https://feel-copilot.camunda.com/).
+3. **Feed the mappings back.** Upload the file as **Expression mappings (JSON)** in the
+   advanced options of the web application, send it as the `expressionMappings` form field to
+   `POST /check`, `POST /convert` or `POST /convertBatch`, or pass it to the CLI with
+   `--expression-mappings expressions.json`.
+
+During conversion, each Camunda 7 expression that matches a `camunda7Expression` exactly is
+replaced with its `camunda8Expression` instead of being transformed automatically. Leading and
+trailing whitespace is ignored when matching. An `INFO` message records every replacement.
+
+Mapping rules:
+
+- The mapped value is used verbatim. Start FEEL expressions for BPMN attributes with `=`, as in
+  the exported file. In DMN, a leading `=` is removed, so an expression used in both BPMN and DMN
+  needs only one mapping. The exported `camunda8Expression` of a DMN expression has this leading
+  `=` as well.
+- A mapped DMN expression is used as written. The converter does not rewrite its references to
+  the outputs of required decisions and does not add decision requirements for it.
+- Entries without a `camunda8Expression` are ignored, so you can feed back a partially translated
+  file.
+- Only `camunda7Expression` and `camunda8Expression` are read. `status` and `locations` are
+  informational. Instead of the exported list, you can also provide a JSON object that maps each
+  Camunda 7 expression to its Camunda 8 expression, for example
+  `{"${groupService.groupsOf(owner)}": "=groupsByOwner[owner]"}`.
+- Mapping the same Camunda 7 expression to different Camunda 8 expressions is rejected,
+  including duplicate keys in the JSON object form.
+- Job types derived from delegate expressions are not part of the export and are not replaced.
+
 ## Documentation
 
 For installation and usage instructions, see the [official documentation](https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/).
@@ -89,6 +152,12 @@ The `qa` module contains integration tests that run the packaged CLI jar against
 ### Embedding into your own Java Applications
 
 You can embed the core diagram conversion as a library into your own Java application. See the [core module documentation](core/README.md) for details.
+
+### Trying Camunda 7 models with Camunda 8 Run
+
+For a step-by-step workflow to analyze and convert Camunda 7 models, then deploy
+them to a local Camunda 8 Run environment, see the
+[Camunda 8 Run guide](./C8RUN_GUIDE.md).
 
 ### How to Extend Diagram Conversion
 

@@ -108,6 +108,10 @@ public class MessageFactory {
     return INSTANCE.staticMessage("out-all-hint");
   }
 
+  public static Message outAllMappingConflict() {
+    return INSTANCE.staticMessage("out-all-mapping-conflict");
+  }
+
   public static Message inOutBusinessKeyNotSupported(String elementLocalName) {
     return INSTANCE.composeMessage(
         "in-out-business-key-not-supported",
@@ -154,6 +158,10 @@ public class MessageFactory {
             .context(elementTransformedPrefix(elementLocalName))
             .entry("jobType", jobType)
             .build());
+  }
+
+  public static Message synchronousServiceTask() {
+    return INSTANCE.staticMessage("synchronous-service-task");
   }
 
   public static Message attributeNotSupported(
@@ -249,6 +257,38 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message taskListenerField(String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field", ContextBuilder.builder().entry("fieldName", fieldName).build());
+  }
+
+  public static Message taskListenerFieldConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskListenerFieldHeaderConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-header-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskHeaderConflict(String elementLocalName, String headerName) {
+    return INSTANCE.composeMessage(
+        "task-header-conflict",
+        ContextBuilder.builder()
+            .entry("elementLocalName", elementLocalName)
+            .entry("headerName", headerName)
+            .build());
+  }
+
   public static Message resultVariableBusinessRule(
       String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(
@@ -282,9 +322,10 @@ public class MessageFactory {
             .build());
   }
 
-  public static Message taskHeaderConflict(String key, String keptValue, String droppedValue) {
+  public static Message convertedTaskHeaderConflict(
+      String key, String keptValue, String droppedValue) {
     return INSTANCE.composeMessage(
-        "task-header-conflict",
+        "converted-task-header-conflict",
         ContextBuilder.builder()
             .entry("key", key)
             .entry("keptValue", keptValue)
@@ -680,6 +721,16 @@ public class MessageFactory {
             .context(expressionTransformationResult(juelExpression, feelExpression))
             .build(),
         link);
+  }
+
+  public static Message expressionMapped(
+      String context, String juelExpression, String feelExpression) {
+    return INSTANCE.composeMessage(
+        "expression-mapped",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build());
   }
 
   public static Message onlyFeelSupported() {

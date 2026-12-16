@@ -14,6 +14,12 @@ import java.util.Objects;
 public class ExpressionTransformationResultMessageFactory {
   public static Message getMessage(
       ExpressionTransformationResult transformationResult, String link) {
+    if (transformationResult.mapped()) {
+      return MessageFactory.expressionMapped(
+          transformationResult.context(),
+          transformationResult.juelExpression(),
+          transformationResult.result());
+    }
     // check for execution reference
     if (transformationResult.hasExecutionOnly()) {
       return MessageFactory.expressionExecutionNotAvailable(
