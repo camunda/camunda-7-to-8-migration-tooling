@@ -23,4 +23,24 @@
                     newDataType="VARCHAR(4000)"/>
   </changeSet>
 
+  <!-- Serves the skipped/migrated lookups by type (counts and C7_ID-ordered offset/cursor pages)
+       and the latest C7_ID lookup by type -->
+  <changeSet id="create_migration_mapping_type_c8_key_index" author="Camunda">
+    <createIndex tableName="${prefix}MIGRATION_MAPPING"
+                 indexName="${prefix}IDX_MIGRATION_MAPPING_TYPE_KEY">
+      <column name="TYPE"/>
+      <column name="C8_KEY"/>
+      <column name="C7_ID"/>
+    </createIndex>
+  </changeSet>
+
+  <!-- Serves the latest create time lookup by type used to resume runtime migration -->
+  <changeSet id="create_migration_mapping_type_create_time_index" author="Camunda">
+    <createIndex tableName="${prefix}MIGRATION_MAPPING"
+                 indexName="${prefix}IDX_MIGRATION_MAPPING_TYPE_TIME">
+      <column name="TYPE"/>
+      <column name="CREATE_TIME"/>
+    </createIndex>
+  </changeSet>
+
 </databaseChangeLog>
