@@ -63,6 +63,10 @@ class ConditionalExpressionCamunda8Test {
 
     assertThat(result.isLeft()).as("Camunda 8 DMN evaluation").isFalse();
     var value = result.toOption().get();
+    if (expected == null) {
+      assertThat(value).isInstanceOf(DmnEngine.NilResult.class);
+      return;
+    }
     assertThat(value).isInstanceOf(DmnEngine.Result.class);
     assertThat(((DmnEngine.Result) value).value()).isEqualTo(expected);
   }

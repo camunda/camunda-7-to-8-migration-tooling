@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.ToIntBiFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,6 +49,7 @@ public class ExpressionTransformer {
       Pattern.compile("(?:(?<![\\w$.])not\\s+|!\\s*)empty ");
   private static final Pattern EMPTY_OPERATOR = Pattern.compile("(?<![\\w$.])empty ");
   private static final Pattern INTEGER_LITERAL = Pattern.compile("\\d+");
+  private static final Pattern NOT_GROUP_OPERATOR = Pattern.compile("!\\s*(?=\\()");
   private static final Pattern NOT_SYMBOL_OPERATOR = Pattern.compile("!(?![\\(=])");
   private static final Pattern NOT_WORD_OPERATOR = Pattern.compile("(?<![\\w$.])not (?![\\(=])");
   private static final Pattern SIMPLE_FEEL_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -208,6 +210,13 @@ public class ExpressionTransformer {
     String replaced =
         rewriteUnaryOperator(masked, NOT_EMPTY_OPERATOR, operand -> "not(" + operand + "=null)");
     replaced = rewriteUnaryOperator(replaced, EMPTY_OPERATOR, operand -> operand + "=null");
+    // replace all !(x) with not(x), keeping nested groups whole
+    replaced =
+        rewriteUnaryOperator(
+            replaced,
+            NOT_GROUP_OPERATOR,
+            ExpressionTransformer::groupOperandEnd,
+            operand -> "not" + operand);
     // replace all !x with not(x)
     replaced =
         rewriteUnaryOperator(replaced, NOT_SYMBOL_OPERATOR, operand -> "not(" + operand + ")");
@@ -237,8 +246,6 @@ public class ExpressionTransformer {
             .replaceAll("==", "=")
             .replaceAll(" eq ", " = ")
             .replaceAll(" ne ", " != ")
-            // replace all !(x and y) with not(x and y)
-            .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
             .replaceAll(" \\|\\| ", " or ")
             .replaceAll("'", "\"");
@@ -273,23 +280,46 @@ public class ExpressionTransformer {
    */
   private static String rewriteUnaryOperator(
       String expression, Pattern operator, UnaryOperator<String> rewrite) {
+    return rewriteUnaryOperator(
+        expression, operator, ExpressionTransformer::unaryOperandEnd, rewrite);
+  }
+
+  private static String rewriteUnaryOperator(
+      String expression,
+      Pattern operator,
+      ToIntBiFunction<String, Integer> operandEnd,
+      UnaryOperator<String> rewrite) {
     Matcher matcher = operator.matcher(expression);
     StringBuilder result = new StringBuilder();
     int last = 0;
     while (last < expression.length() && matcher.find(last)) {
       int operandStart = matcher.end();
-      int operandEnd = unaryOperandEnd(expression, operandStart);
+      int end = operandEnd.applyAsInt(expression, operandStart);
       result.append(expression, last, matcher.start());
-      if (operandEnd == operandStart) {
+      if (end == operandStart) {
         result.append(matcher.group());
       } else {
-        String operand = expression.substring(operandStart, operandEnd);
-        result.append(rewrite.apply(rewriteUnaryOperator(operand, operator, rewrite)));
+        String operand = expression.substring(operandStart, end);
+        result.append(rewrite.apply(rewriteUnaryOperator(operand, operator, operandEnd, rewrite)));
       }
-      last = operandEnd;
+      last = end;
     }
     result.append(expression, Math.min(last, expression.length()), expression.length());
     return result.toString();
+  }
+
+  /** Returns the end of the balanced group starting at {@code start}, or {@code start}. */
+  private static int groupOperandEnd(String expression, int start) {
+    int depth = 0;
+    for (int i = start; i < expression.length(); i++) {
+      char c = expression.charAt(i);
+      if (c == '(') {
+        depth++;
+      } else if (c == ')' && --depth == 0) {
+        return i + 1;
+      }
+    }
+    return start;
   }
 
   /** Returns the end of a unary operand, or {@code start} if it is empty or unbalanced. */
@@ -484,8 +514,9 @@ public class ExpressionTransformer {
       if (integerLiteral != null) {
         return new BigInteger(integerLiteral).add(BigInteger.ONE).toString();
       }
-      if (isNumericArithmetic(branch)) {
-        return "(" + branch + ") + 1";
+      String constantIndex = constantFeelIndex(branch);
+      if (constantIndex != null) {
+        return constantIndex;
       }
     }
     return transformConditionalOperator(branch, indexContext);
@@ -513,89 +544,158 @@ public class ExpressionTransformer {
     return false;
   }
 
-  private static boolean isNumericArithmetic(String expression) {
-    return new NumericExpressionParser(expression).isArithmetic();
+  /**
+   * Evaluates a branch made only of numeric literals and arithmetic with JUEL semantics and returns
+   * the equivalent FEEL index, or {@code null} if the branch is not such a constant. A negative
+   * JUEL index is out of range and yields null, so it maps to the FEEL index 0, which also yields
+   * null.
+   */
+  private static String constantFeelIndex(String expression) {
+    NumericExpressionParser parser = new NumericExpressionParser(expression);
+    Number value = parser.evaluate();
+    if (value == null) {
+      return null;
+    }
+    if (parser.overflow || value instanceof Double d && (d.isNaN() || d.isInfinite())) {
+      // not representable as a constant index, so shift the expression itself
+      return "(" + expression + ") + 1";
+    }
+    // JUEL coerces a numeric list index with Number#intValue
+    int index = value.intValue();
+    return index < 0 ? "0" : String.valueOf((long) index + 1);
   }
 
+  /**
+   * Parses numeric literal arithmetic, evaluating it like JUEL (long, or double for decimals and
+   * /).
+   */
   private static final class NumericExpressionParser {
     private final String expression;
     private int index;
-    private boolean hasBinaryOperator;
+    private boolean overflow;
 
     private NumericExpressionParser(String expression) {
       this.expression = expression;
     }
 
-    private boolean isArithmetic() {
-      skipWhitespace();
-      boolean valid = parseAdditive() && atEnd();
-      return valid && hasBinaryOperator;
+    private Number evaluate() {
+      Number value = parseAdditive();
+      return value != null && atEnd() ? value : null;
     }
 
-    private boolean parseAdditive() {
-      if (!parseMultiplicative()) {
-        return false;
-      }
-      while (consume('+') || consume('-')) {
-        hasBinaryOperator = true;
-        if (!parseMultiplicative()) {
-          return false;
+    private Number parseAdditive() {
+      Number value = parseMultiplicative();
+      while (value != null) {
+        if (consume('+')) {
+          value = apply(value, parseMultiplicative(), '+');
+        } else if (consume('-')) {
+          value = apply(value, parseMultiplicative(), '-');
+        } else {
+          break;
         }
       }
-      return true;
+      return value;
     }
 
-    private boolean parseMultiplicative() {
-      if (!parseUnary()) {
-        return false;
-      }
-      while (consume('*') || consume('/')) {
-        hasBinaryOperator = true;
-        if (!parseUnary()) {
-          return false;
+    private Number parseMultiplicative() {
+      Number value = parseUnary();
+      while (value != null) {
+        if (consume('*')) {
+          value = apply(value, parseUnary(), '*');
+        } else if (consume('/')) {
+          value = apply(value, parseUnary(), '/');
+        } else {
+          break;
         }
       }
-      return true;
+      return value;
     }
 
-    private boolean parseUnary() {
-      if (consume('+') || consume('-')) {
+    private Number apply(Number left, Number right, char operator) {
+      if (right == null) {
+        return null;
+      }
+      if (operator == '/' || left instanceof Double || right instanceof Double) {
+        double l = left.doubleValue();
+        double r = right.doubleValue();
+        return switch (operator) {
+          case '+' -> l + r;
+          case '-' -> l - r;
+          case '*' -> l * r;
+          default -> l / r;
+        };
+      }
+      long l = left.longValue();
+      long r = right.longValue();
+      try {
+        return switch (operator) {
+          case '+' -> Math.addExact(l, r);
+          case '-' -> Math.subtractExact(l, r);
+          default -> Math.multiplyExact(l, r);
+        };
+      } catch (ArithmeticException e) {
+        overflow = true;
+        return 0L;
+      }
+    }
+
+    private Number parseUnary() {
+      if (consume('+')) {
         return parseUnary();
+      }
+      if (consume('-')) {
+        Number value = parseUnary();
+        if (value instanceof Long l) {
+          return -l;
+        }
+        return value == null ? null : -value.doubleValue();
       }
       return parsePrimary();
     }
 
-    private boolean parsePrimary() {
-      skipWhitespace();
+    private Number parsePrimary() {
       if (consume('(')) {
-        if (!parseAdditive() || !consume(')')) {
-          return false;
-        }
-        return true;
+        Number value = parseAdditive();
+        return value != null && consume(')') ? value : null;
       }
       return parseNumber();
     }
 
-    private boolean parseNumber() {
+    private Number parseNumber() {
       skipWhitespace();
       int numberStart = index;
       boolean hasDigits = consumeDigits();
-      if (consume('.')) {
+      boolean decimal = false;
+      if (index < expression.length() && expression.charAt(index) == '.') {
+        index++;
+        decimal = true;
         hasDigits |= consumeDigits();
       }
       if (!hasDigits) {
-        index = numberStart;
-        return false;
+        return null;
       }
-      if (consume('e') || consume('E')) {
-        if (consume('+') || consume('-')) {
-          // The exponent sign is part of the numeric literal.
+      if (index < expression.length()
+          && (expression.charAt(index) == 'e' || expression.charAt(index) == 'E')) {
+        decimal = true;
+        index++;
+        if (index < expression.length()
+            && (expression.charAt(index) == '+' || expression.charAt(index) == '-')) {
+          index++;
         }
         if (!consumeDigits()) {
-          return false;
+          return null;
         }
       }
-      return true;
+      String literal = expression.substring(numberStart, index);
+      if (decimal) {
+        return Double.parseDouble(literal);
+      }
+      try {
+        return Long.parseLong(literal);
+      } catch (NumberFormatException e) {
+        overflow = true;
+        return 0L;
+      }
     }
 
     private boolean consumeDigits() {

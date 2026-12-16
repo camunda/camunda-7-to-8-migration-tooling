@@ -3,3 +3,8 @@ nested|true|false|nested-false
 nested|false|true|outer-false
 index|true|false|third
 index|false|false|first
+negative-index|true|false|
+negative-index|false|false|first
+negated-group|true|true|no
+negated-group|true|false|yes
+negated-group|false|true|yes

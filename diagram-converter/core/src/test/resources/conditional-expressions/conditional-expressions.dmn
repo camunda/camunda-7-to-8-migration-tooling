@@ -17,6 +17,18 @@
       <text>${items[flag ? (1 + 1) : 0]}</text>
     </literalExpression>
   </decision>
+  <decision id="negative-index" name="Conditional negative list index">
+    <variable id="negative-index-variable" name="result" typeRef="string"/>
+    <literalExpression id="negative-index-expression" expressionLanguage="juel">
+      <text>${items[flag ? (1 - 3) : 0]}</text>
+    </literalExpression>
+  </decision>
+  <decision id="negated-group" name="Negated nested group">
+    <variable id="negated-group-variable" name="result" typeRef="string"/>
+    <literalExpression id="negated-group-expression" expressionLanguage="juel">
+      <text>${!(flag ? (innerFlag) : false) ? "yes" : "no"}</text>
+    </literalExpression>
+  </decision>
   <decision id="concat" name="Conditional concatenation">
     <variable id="concat-variable" name="result" typeRef="string"/>
     <literalExpression id="concat-expression" expressionLanguage="juel">
