@@ -53,7 +53,7 @@
     <version.httpclient5>5.7</version.httpclient5>
     <version.json-smart>2.6.1</version.json-smart>
     <!-- CVE-2026-113730: MyBatis embeds OGNL; 3.5.20 embeds the fixed OGNL 3.4.18. -->
-    <version.mybatis>3.5.20</version.mybatis>
+    <version.mybatis>3.6.0</version.mybatis>
     <plugin.version.compiler>3.16.0</plugin.version.compiler>
     <plugin.version.nexus-staging>1.7.0</plugin.version.nexus-staging>
     <plugin.version.central-publishing>0.12.0</plugin.version.central-publishing>
