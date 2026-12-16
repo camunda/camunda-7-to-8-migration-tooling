@@ -1269,6 +1269,74 @@ categories:
           <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="REVIEW">Script resource 'scripts/calculate.GROOVY' was mapped to connector input 'script.resource' as 'classpath:scripts/calculate.GROOVY'. Make the script available on the classpath of the connector runtime.</conversion:message>
           <conversion:message severity="TASK">Script resource 'scripts/calculate.GROOVY' declares script format 'groovy', but the script connector derives the language from the file suffix and does not support this suffix (supported: '.js', '.groovy', '.gvy', '.gy', '.gsh', '.kt', '.mustache'). Rename the resource with a suffix matching the script format or embed the script.</conversion:message>
+      - name: Report external script without script format and an unsupported suffix
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="External" camunda:resource="scripts/job.py">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="External" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="resource" target="script.type"/>
+                <zeebe:input source="=&quot;classpath:scripts/job.py&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script resource 'scripts/job.py' was mapped to connector input 'script.resource' as 'classpath:scripts/job.py'. Make the script available on the classpath of the connector runtime.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/job.py' has no script format, and the script connector derives the language from the file suffix but does not support this suffix (supported: '.js', '.groovy', '.gvy', '.gy', '.gsh', '.kt', '.mustache'). Rename the resource with a supported suffix or embed the script.</conversion:message>
+      - name: Report external script without script format and a suffix
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="External" camunda:resource="scripts/job">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="External" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="resource" target="script.type"/>
+                <zeebe:input source="=&quot;classpath:scripts/job&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script resource 'scripts/job' was mapped to connector input 'script.resource' as 'classpath:scripts/job'. Make the script available on the classpath of the connector runtime.</conversion:message>
+          <conversion:message severity="TASK">Script resource 'scripts/job' has no script format, and the script connector derives the language from the file suffix but does not support this suffix (supported: '.js', '.groovy', '.gvy', '.gy', '.gsh', '.kt', '.mustache'). Rename the resource with a supported suffix or embed the script.</conversion:message>
+      - name: Accept external script without script format and a supported suffix
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="External" camunda:resource="scripts/job.groovy">
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="External" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="resource" target="script.type"/>
+                <zeebe:input source="=&quot;classpath:scripts/job.groovy&quot;" target="script.resource"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Script resource 'scripts/job.groovy' was mapped to connector input 'script.resource' as 'classpath:scripts/job.groovy'. Make the script available on the classpath of the connector runtime.</conversion:message>
       - name: Report external script whose suffix selects another language
         givenBpmn: |
           <bpmn:scriptTask id="script1" name="External" scriptFormat="groovy" camunda:resource="scripts/calculate.js">

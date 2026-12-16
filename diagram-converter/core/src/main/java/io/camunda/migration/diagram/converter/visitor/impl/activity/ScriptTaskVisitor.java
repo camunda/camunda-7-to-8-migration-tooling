@@ -129,12 +129,16 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
               connectorResource == null
                   ? MessageFactory.scriptConnectorResourceManual(resource)
                   : MessageFactory.scriptConnectorResource(resource, connectorResource));
-          if (connectorResource != null && hasScriptFormat) {
+          if (connectorResource != null) {
             String resourceLanguage = connectorResourceLanguage(connectorResource);
             if (resourceLanguage == null) {
               context.addMessage(
-                  MessageFactory.scriptConnectorResourceUnknownLanguage(resource, scriptFormat));
-            } else if (!resourceLanguage.equals(normalizeScriptFormat(scriptFormat))) {
+                  hasScriptFormat
+                      ? MessageFactory.scriptConnectorResourceUnknownLanguage(
+                          resource, scriptFormat)
+                      : MessageFactory.scriptConnectorResourceUnsupportedLanguage(resource));
+            } else if (hasScriptFormat
+                && !resourceLanguage.equals(normalizeScriptFormat(scriptFormat))) {
               context.addMessage(
                   MessageFactory.scriptConnectorResourceLanguageMismatch(
                       resource, scriptFormat, resourceLanguage));

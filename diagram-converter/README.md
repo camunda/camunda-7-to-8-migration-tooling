@@ -117,8 +117,8 @@ when they match the converted value (`script.type` only as the static value the 
 dropdown expects, such as `embedded`); otherwise they are kept and reported as a task. The connector element template replaces any
 Camunda 7 `modelerTemplate`/`modelerTemplateVersion` on the task. The connector detects a resource's language from
 its file suffix (`.js`, `.groovy`, `.gvy`, `.gy`, `.gsh`, `.kt`, `.mustache`), so
-a resource whose suffix is missing or does not match `scriptFormat` is reported
-as a task. External script resources without a scheme or with `classpath://` are rewritten to
+a resource whose suffix is missing, unsupported (also when `scriptFormat` is absent) or does not match
+`scriptFormat` is reported as a task. External script resources without a scheme or with `classpath://` are rewritten to
 the connector's `classpath:` form, so the script must be on the connector runtime's
 classpath. `deployment://` resources, expressions and other schemes cannot be loaded
 by the connector and are reported as tasks for manual migration. FEEL scripts remain in-engine for

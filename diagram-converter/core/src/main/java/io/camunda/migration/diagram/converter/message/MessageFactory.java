@@ -174,6 +174,12 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message scriptConnectorResourceUnsupportedLanguage(String resource) {
+    return INSTANCE.composeMessage(
+        "script-connector-resource-unsupported-language",
+        ContextBuilder.builder().entry("resource", resource).build());
+  }
+
   public static Message scriptConnectorResourceLanguageMismatch(
       String resource, String scriptFormat, String resourceLanguage) {
     return INSTANCE.composeMessage(
