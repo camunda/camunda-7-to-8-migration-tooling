@@ -58,6 +58,7 @@ export const FINDINGS_TABLE_HEADER = [
   { key: 'elementName', header: 'Element name' },
   { key: 'severity', header: 'Severity' },
   { key: 'message', header: 'Message' },
+  { key: 'plannedTargetVersion', header: 'Planned target version' },
   { key: 'link', header: 'Link' },
 ];
 
@@ -163,6 +164,7 @@ export function buildFindingsRows(checkResponseJson) {
           elementName: element.elementName || '(unnamed)',
           severity: message.severity,
           message: message.message,
+          plannedTargetVersion: message.plannedTargetVersion || null,
           link: message.link || null,
         }];
       });

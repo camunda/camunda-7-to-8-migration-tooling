@@ -258,11 +258,13 @@ public class DiagramConverterTest {
     assertThat(forkGateway.getMessages().get(0).getMessage())
         .isEqualTo(
             "Element 'Inclusive Gateway' is not supported in Zeebe version '8.0.0'. It is available in version '8.1.0'.");
+    assertThat(forkGateway.getMessages().get(0).getPlannedTargetVersion()).isEqualTo("8.1.0");
     ElementCheckResult joinGateway = result.getResult("JoinGateway");
     assertThat(joinGateway.getMessages()).hasSize(1);
     assertThat(joinGateway.getMessages().get(0).getMessage())
         .isEqualTo(
             "Element 'Inclusive Gateway' is not supported in Zeebe version '8.0.0'. It is available in version '8.6.0'.");
+    assertThat(joinGateway.getMessages().get(0).getPlannedTargetVersion()).isEqualTo("8.6.0");
   }
 
   @Test
