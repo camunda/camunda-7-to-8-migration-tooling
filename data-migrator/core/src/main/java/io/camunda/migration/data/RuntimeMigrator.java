@@ -15,6 +15,7 @@ import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.RUNTIME_PROCESS_INSTANCE;
 
 import io.camunda.client.api.response.ActivatedJob;
+import io.camunda.migration.data.impl.BatchedTransaction;
 import io.camunda.migration.data.impl.DataSourceRegistry;
 import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.exception.VariableInterceptorException;
@@ -38,7 +39,8 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 public class RuntimeMigrator {
@@ -86,20 +88,21 @@ public class RuntimeMigrator {
   }
 
   protected void migrate() {
-    TransactionTemplate txTemplate = dataSourceRegistry.getMigratorTxTemplate();
-
-    fetchProcessInstancesToMigrate(c7ProcessInstance -> txTemplate.executeWithoutResult(status -> {
-      String c7ProcessInstanceId = c7ProcessInstance.getC7Id();
-      Date createTime = c7ProcessInstance.getCreateTime();
-      String skipReason = getSkipReason(c7ProcessInstanceId);
-      if (skipReason == null && shouldStartProcessInstance(c7ProcessInstanceId)) {
-        startProcessInstance(c7ProcessInstanceId, createTime);
-      } else if (isUnknown(c7ProcessInstanceId)) {
-        dbClient.insert(c7ProcessInstanceId, (Long) null, createTime, TYPE.RUNTIME_PROCESS_INSTANCE, skipReason);
-      } else {
-        dbClient.updateSkipReason(c7ProcessInstanceId, TYPE.RUNTIME_PROCESS_INSTANCE, skipReason);
-      }
-    }));
+    try (BatchedTransaction batch = dataSourceRegistry.createMigratorBatchedTransaction(migratorProperties.getBatchSize())) {
+      fetchProcessInstancesToMigrate(c7ProcessInstance -> batch.execute(() -> {
+        String c7ProcessInstanceId = c7ProcessInstance.getC7Id();
+        Date createTime = c7ProcessInstance.getCreateTime();
+        String skipReason = getSkipReason(c7ProcessInstanceId);
+        if (skipReason == null && shouldStartProcessInstance(c7ProcessInstanceId)) {
+          startProcessInstance(c7ProcessInstanceId, createTime);
+        } else if (isUnknown(c7ProcessInstanceId)) {
+          dbClient.insert(c7ProcessInstanceId, (Long) null, createTime, TYPE.RUNTIME_PROCESS_INSTANCE, skipReason);
+        } else {
+          dbClient.updateSkipReason(c7ProcessInstanceId, TYPE.RUNTIME_PROCESS_INSTANCE, skipReason);
+        }
+      }));
+      batch.commit();
+    }
 
     activateMigratorJobs();
   }
@@ -130,10 +133,44 @@ public class RuntimeMigrator {
       RuntimeMigratorLogs.startedC8ProcessInstance(processInstanceKey);
 
       if (processInstanceKey != null) {
+        cancelOnRollback(c7ProcessInstanceId, processInstanceKey);
         saveRecord(c7ProcessInstanceId, createTime, processInstanceKey);
       }
     } catch (VariableInterceptorException e) {
       handleVariableInterceptorException(e, c7ProcessInstanceId, createTime);
+    }
+  }
+
+  /**
+   * Creating a C8 process instance is not part of the migrator transaction. When the transaction that
+   * should store the mapping is rolled back, the C8 process instance is canceled so that the C7 process
+   * instance can be migrated again without creating a duplicate. When the outcome of the transaction is
+   * unknown, the affected instance is reported for manual reconciliation instead.
+   */
+  protected void cancelOnRollback(String c7ProcessInstanceId, Long processInstanceKey) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      return;
+    }
+
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCompletion(int status) {
+        if (status == STATUS_ROLLED_BACK) {
+          cancelProcessInstance(c7ProcessInstanceId, processInstanceKey);
+        } else if (status != STATUS_COMMITTED) {
+          // the mapping may or may not have been stored, so canceling could revert a successful migration
+          RuntimeMigratorLogs.unknownTransactionOutcome(processInstanceKey, c7ProcessInstanceId);
+        }
+      }
+    });
+  }
+
+  protected void cancelProcessInstance(String c7ProcessInstanceId, Long processInstanceKey) {
+    RuntimeMigratorLogs.cancelingProcessInstanceAfterRollback(processInstanceKey, c7ProcessInstanceId);
+    try {
+      c8Client.cancelProcessInstance(processInstanceKey);
+    } catch (RuntimeException e) {
+      RuntimeMigratorLogs.failedToCancelProcessInstanceAfterRollback(processInstanceKey, c7ProcessInstanceId, e);
     }
   }
 

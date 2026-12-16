@@ -11,6 +11,7 @@ import static io.camunda.migration.data.impl.logging.ConfigurationLogs.INVALID_I
 
 import io.camunda.migration.data.config.property.history.HistoryProperties;
 import io.camunda.migration.data.impl.logging.ConfigurationLogs;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -29,10 +30,18 @@ import org.springframework.validation.annotation.Validated;
 public class MigratorProperties implements Validator {
 
   public static final int DEFAULT_PAGE_SIZE = 100;
+  public static final int DEFAULT_BATCH_SIZE = 100;
   public static final String PREFIX = "camunda.migrator";
   public static final String DEFAULT_JOB_TYPE = "migrator";
 
   protected Integer pageSize = DEFAULT_PAGE_SIZE;
+
+  /**
+   * Maximum number of entities migrated within a single migrator database transaction.
+   */
+  @Min(1)
+  protected int batchSize = DEFAULT_BATCH_SIZE;
+
   protected String jobType = DEFAULT_JOB_TYPE;
   protected String validationJobType;
   protected Set<String> tenantIds;
@@ -55,6 +64,14 @@ public class MigratorProperties implements Validator {
 
   public void setPageSize(int pageSize) {
     this.pageSize = pageSize;
+  }
+
+  public int getBatchSize() {
+    return batchSize;
+  }
+
+  public void setBatchSize(int batchSize) {
+    this.batchSize = batchSize;
   }
 
   public C7Properties getC7() {
