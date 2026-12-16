@@ -114,7 +114,9 @@ The converter adds an empty `context` only when no existing Zeebe or Camunda inp
 mapping already targets `context` or one of its fields (such as `context.order`). Existing
 inputs for `script.type`, `script.language`, `script.resource` or `script.embedded` are reused
 when they match the converted value (`script.type` only as the static value the template's
-dropdown expects, such as `embedded`); otherwise they are kept and reported as a task. The connector element template replaces any
+dropdown expects, such as `embedded`); otherwise they are kept and reported as a task. An existing
+input for the whole `script` object is kept as well: the converter then adds no `script.*` inputs
+and reports each one it skipped as a task. The connector element template replaces any
 Camunda 7 `modelerTemplate`/`modelerTemplateVersion` on the task. The connector detects a resource's language from
 its file suffix (`.js`, `.groovy`, `.gvy`, `.gy`, `.gsh`, `.kt`, `.mustache`), so
 a resource whose suffix is missing, unsupported (also when `scriptFormat` is absent) or does not match

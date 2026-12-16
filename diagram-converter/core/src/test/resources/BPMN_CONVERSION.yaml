@@ -1701,6 +1701,63 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="TASK">Script task already defines an input mapping for connector input 'script.resource' that differs from the converted script configuration. The existing mapping was kept; make sure it matches the script.</conversion:message>
+      - name: Keep an existing script connector configuration input for an embedded script
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Prepared" scriptFormat="groovy">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:input source="=preparedScript" target="script"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+            <bpmn:script>print("hi")</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Prepared" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=preparedScript" target="script"/>
+                <zeebe:input source="= {}" target="context"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.type'. The existing mapping was kept and 'script.type' was not added; make sure it matches the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.language'. The existing mapping was kept and 'script.language' was not added; make sure it matches the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.embedded'. The existing mapping was kept and 'script.embedded' was not added; make sure it matches the script.</conversion:message>
+      - name: Keep an existing script connector configuration input parameter for a resource script
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Prepared" scriptFormat="groovy" camunda:resource="scripts/calculate.groovy">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="script">${preparedScript}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Prepared" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="= {}" target="context"/>
+                <zeebe:input source="=preparedScript" target="script"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector. Its context defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.type'. The existing mapping was kept and 'script.type' was not added; make sure it matches the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.resource'. The existing mapping was kept and 'script.resource' was not added; make sure it matches the script.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'script': Please review transformed expression: '${preparedScript}' -&gt; '=preparedScript'.</conversion:message>
       - name: Preserve configured legacy script job type
         properties:
           scriptJobType: legacy-script

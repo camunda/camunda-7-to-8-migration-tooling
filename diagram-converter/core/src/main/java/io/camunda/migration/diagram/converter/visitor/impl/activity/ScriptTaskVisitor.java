@@ -249,14 +249,16 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
 
   /**
    * Adds the connector input {@code target} with {@code value}, unless the script task already maps
-   * that target. An existing mapping with the same value is reused; a different one is kept and
-   * reported, so the converted task never contains duplicate targets. For a static input, only the
-   * static form of {@code value} is reused, since the template's dropdowns do not recognize an
-   * equivalent FEEL expression.
+   * that target or one of its ancestors. An existing mapping of the same target with the same value
+   * is reused; a different one, or an ancestor mapping, is kept and reported, so the converted task
+   * never contains duplicate or overriding targets. For a static input, only the static form of
+   * {@code value} is reused, since the template's dropdowns do not recognize an equivalent FEEL
+   * expression.
    *
    * @param feel whether to write {@code value} as a FEEL string expression instead of a static
    *     value (the template's dropdowns only recognize static values)
-   * @return {@code false} if an existing mapping conflicts with {@code value}
+   * @return {@code false} if an existing mapping conflicts with {@code value} or maps an ancestor
+   *     of {@code target}
    */
   public static boolean addConnectorInput(
       DomElementVisitorContext context,
@@ -264,6 +266,11 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
       String target,
       String value,
       boolean feel) {
+    String mappedAncestor = mappedAncestorTarget(scriptTask, target);
+    if (mappedAncestor != null) {
+      context.addMessage(MessageFactory.scriptConnectorInputShadowed(target, mappedAncestor));
+      return false;
+    }
     String feelValue = InputOutputParameterVisitor.toFeelStringExpression(value);
     List<String> existing = existingInputSources(scriptTask, target::equals);
     if (existing.stream()
@@ -278,6 +285,21 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
           convertible -> convertible.addZeebeIoMapping(MappingDirection.INPUT, source, target));
     }
     return true;
+  }
+
+  /**
+   * Returns the outermost ancestor of {@code target} (such as {@code script} for {@code
+   * script.type}) that the script task already maps, or {@code null}. Adding {@code target} next to
+   * such a mapping would silently override the configuration the ancestor mapping provides.
+   */
+  private static String mappedAncestorTarget(DomElement scriptTask, String target) {
+    for (int dot = target.indexOf('.'); dot > 0; dot = target.indexOf('.', dot + 1)) {
+      String ancestor = target.substring(0, dot);
+      if (!existingInputSources(scriptTask, ancestor::equals).isEmpty()) {
+        return ancestor;
+      }
+    }
+    return null;
   }
 
   /**

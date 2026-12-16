@@ -155,6 +155,12 @@ public class MessageFactory {
         "script-connector-input-conflict", ContextBuilder.builder().entry("input", input).build());
   }
 
+  public static Message scriptConnectorInputShadowed(String input, String ancestor) {
+    return INSTANCE.composeMessage(
+        "script-connector-input-shadowed",
+        ContextBuilder.builder().entry("input", input).entry("ancestor", ancestor).build());
+  }
+
   public static Message scriptConnectorModelerTemplate(String attributeName, String value) {
     return INSTANCE.composeMessage(
         "script-connector-modeler-template",
