@@ -247,11 +247,16 @@ public class ExpressionTransformer {
       return removeStringLiterals(removeExecutionGetVariableCalls(expression), false);
     }
     StringBuilder expressionWithoutStringLiterals = new StringBuilder(expression.length());
+    boolean firstSegment = true;
     for (ExpressionSegment segment : segments) {
+      if (!firstSegment) {
+        expressionWithoutStringLiterals.append(' ');
+      }
       expressionWithoutStringLiterals.append(
           segment.expression()
               ? removeStringLiterals(removeExecutionGetVariableCalls(segment.value()), false)
               : " ".repeat(segment.value().length()));
+      firstSegment = false;
     }
     return expressionWithoutStringLiterals.toString();
   }
@@ -515,18 +520,7 @@ public class ExpressionTransformer {
       if (!expression.contains(access)) {
         continue;
       }
-      String feelName;
-      try {
-        feelName = toFeelName(stringLiteral.value());
-      } catch (UnconvertibleExpressionException exception) {
-        if (stringLiteral.quote() == '"'
-            && stringLiteral.value() != null
-            && stringLiteral.value().contains("`")
-            && isFeelRepresentable(stringLiteral.value())) {
-          continue;
-        }
-        throw exception;
-      }
+      String feelName = toFeelName(stringLiteral.value());
       // Keep the placeholder until the end so operator rewrites cannot touch the key text.
       expression = expression.replace(access, "." + stringLiteral.placeholder());
       stringLiterals.set(index, stringLiteral.withFeelValue(feelName));
@@ -617,11 +611,6 @@ public class ExpressionTransformer {
     String protectedExpression = maskStringLiterals(expression, stringLiterals);
     protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     for (JuelStringLiteral stringLiteral : stringLiterals) {
-      try {
-        toFeelVariableName(stringLiteral.value());
-      } catch (UnconvertibleExpressionException exception) {
-        continue;
-      }
       protectedExpression =
           executionGetVariableCall(stringLiteral.placeholder())
               .matcher(protectedExpression)

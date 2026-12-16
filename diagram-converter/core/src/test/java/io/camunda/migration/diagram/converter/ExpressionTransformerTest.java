@@ -391,7 +391,9 @@ public class ExpressionTransformerTest {
             expressionToFeel("${x[\"a eq b == c ne d gt e lt f && g || h\"]}")
                 .isMappedTo("=x.`a eq b == c ne d gt e lt f && g || h`"),
             expressionToFeel("${x[\"\uE00042\uE001\"]}").isMappedTo("=x.`\uE00042\uE001`"),
-            expressionToFeel("${x[\"a`b\"]}").isMappedTo("=x[\"a`b\"]"),
+            expressionToFeel("${x[\"a`b\"]}")
+                .isMappedTo("${x[\"a`b\"]}")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("${x[\"O'Reilly\"]}")
                 .isMappedTo("=x.`O'Reilly`")
                 .hasMethodInvocation(false),
