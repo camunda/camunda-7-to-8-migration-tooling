@@ -11,7 +11,6 @@ import static io.camunda.migration.data.qa.extension.HistoryMigrationExtension.U
 
 import io.camunda.db.rdbms.RdbmsService;
 import io.camunda.db.rdbms.config.VendorDatabaseProperties;
-import io.camunda.db.rdbms.sql.PurgeMapper;
 import io.camunda.db.rdbms.write.service.RdbmsPurger;
 import io.camunda.migration.data.HistoryMigrator;
 import io.camunda.migration.data.MigratorMode;
@@ -41,11 +40,13 @@ import io.camunda.search.query.UserTaskQuery;
 import io.camunda.search.query.VariableQuery;
 import io.camunda.search.result.DecisionInstanceQueryResultConfig;
 import java.util.List;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.camunda.bpm.engine.HistoryService;
 import org.camunda.bpm.engine.impl.util.ClockUtil;
 import org.camunda.bpm.engine.task.Task;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -175,9 +176,9 @@ public abstract class HistoryMigrationAbstractTest extends AbstractMigratorTest 
     @Bean
     @Conditional(C8DataSourceConfigured.class)
     public RdbmsPurger rdbmsPurger(
-        PurgeMapper purgeMapper,
+        @Qualifier("c8SqlSessionFactory") SqlSessionFactory sqlSessionFactory,
         VendorDatabaseProperties vendorDatabaseProperties) {
-      return new RdbmsPurger(purgeMapper, vendorDatabaseProperties);
+      return new RdbmsPurger(sqlSessionFactory, vendorDatabaseProperties);
     }
 
   }
