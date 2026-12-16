@@ -1650,6 +1650,9 @@ jobs:
       - it-history-h2-windows
       - it-identity-h2
       - e2e
+      - it-runtime-db
+      - it-history-db
+      - it-identity-db
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -1668,6 +1671,9 @@ jobs:
       EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
       EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
+      EXPECT_RUNTIME_DB: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (needs.detect-changes.outputs.run-db-default == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') || contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') || contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') || contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') || contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') || contains(github.event.pull_request.labels.*.name, 'ci:db:all'))) }}
+      EXPECT_HISTORY_DB: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (needs.detect-changes.outputs.run-db-default == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') || contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') || contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') || contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') || contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') || contains(github.event.pull_request.labels.*.name, 'ci:db:all'))) }}
+      EXPECT_IDENTITY_DB: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (needs.detect-changes.outputs.run-db-default == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') || contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') || contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') || contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') || contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') || contains(github.event.pull_request.labels.*.name, 'ci:db:all'))) }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
       CACHE_CODE_CONVERSION: ${{ needs.code-conversion.outputs.maven-cache-hit }}
       CACHE_CODE_CONVERSION_WINDOWS: ${{ needs.code-conversion-windows.outputs.maven-cache-hit }}
@@ -1710,6 +1716,9 @@ jobs:
               { key: "it-history-h2-windows", label: "it-history-h2-windows", expected: parseBool(process.env.EXPECT_HISTORY_H2_WINDOWS) },
               { key: "it-identity-h2", label: "it-identity-h2", expected: parseBool(process.env.EXPECT_IDENTITY_H2) },
               { key: "e2e", label: "e2e", expected: parseBool(process.env.EXPECT_E2E) },
+              { key: "it-runtime-db", label: "it-runtime-db", expected: parseBool(process.env.EXPECT_RUNTIME_DB) },
+              { key: "it-history-db", label: "it-history-db", expected: parseBool(process.env.EXPECT_HISTORY_DB) },
+              { key: "it-identity-db", label: "it-identity-db", expected: parseBool(process.env.EXPECT_IDENTITY_DB) },
             ];
 
             const failing = [];
@@ -1802,7 +1811,7 @@ jobs:
 
             await core.summary
               .addHeading("CI summary gate")
-              .addRaw("Blocking checks are validated here. Broad compatibility jobs stay asynchronous.\n\n")
+              .addRaw("Applicable single-vendor database matrix jobs gate merges. Opt-in cross-vendor and database/Camunda-version compatibility jobs, plus previous-version checks, stay asynchronous.\n\n")
               .addTable([
                 [{ data: "Check", header: true }, { data: "Expected", header: true }, { data: "Result", header: true }],
                 ...rows.map((row) => [row.check, row.expected, row.result]),

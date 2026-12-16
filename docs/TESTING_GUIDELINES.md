@@ -20,8 +20,9 @@ This document provides comprehensive guidance for writing tests in the Camunda 7
 9. [Common Pitfalls](#common-pitfalls)
 10. [Architecture Test Enforcement](#architecture-test-enforcement)
 11. [Migration Guide](#migration-guide)
-12. [Summary of Testing Rules](#summary-of-testing-rules)
-13. [Summary Checklist](#summary-checklist)
+12. [CI Merge Gates](#ci-merge-gates)
+13. [Summary of Testing Rules](#summary-of-testing-rules)
+14. [Summary Checklist](#summary-checklist)
 
 ---
 
@@ -638,6 +639,14 @@ Remove imports of `DbClient`, `IdKeyMapper`, and other `..impl..` classes.
 - **Architecture Rules:** See [ARCHITECTURE_RULES.md](ARCHITECTURE_RULES.md) for enforced constraints
 - **Code Review:** See [CODE_REVIEW_CHECKLIST.md](CODE_REVIEW_CHECKLIST.md) for review guidelines
 - **Questions:** Ask in team channels or create a discussion issue
+
+---
+
+## CI Merge Gates
+
+`CI Summary Gate` (`ci-summary`) is the merge-blocking aggregate for pull requests. It requires the main build/test jobs, including the H2 integration jobs, and all applicable single-vendor database matrix jobs (`it-runtime-db`, `it-history-db`, and `it-identity-db`). Data-migrator or shared/build changes run the PostgreSQL matrix by default; `ci:db:postgresql`, `ci:db:oracle`, `ci:db:mysql`, `ci:db:mariadb`, `ci:db:sqlserver`, and `ci:db:all` select database runs. If a matrix is selected, all of its applicable results must pass. Path-filtered skips are expected only when the corresponding tests are not selected.
+
+The cross-vendor history job (`ci:db:cross-vendor`), database/Camunda-version compatibility matrix, and previous-Camunda-version jobs (`ci:previous-c8-version`) are opt-in, scheduled, or manually dispatched and remain asynchronous; they do not gate pull-request merges. The default database selection runs alongside the other tests rather than serially. Individual database jobs retain their existing 70-minute timeout; broad multi-database selections can add substantial PR feedback time, so they remain opt-in.
 
 ---
 
