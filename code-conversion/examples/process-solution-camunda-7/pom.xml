@@ -17,7 +17,22 @@
 
   <properties>
     <maven.compiler.release>${version.java}</maven.compiler.release>
+    <version.spring-boot>4.0.10</version.spring-boot>
+    <!-- Match the Spring Framework line selected by the Spring Boot BOM. -->
+    <version.spring-framework>7.0.11</version.spring-framework>
   </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-dependencies</artifactId>
+        <version>${version.spring-boot}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
 <!-- Camunda 8 dependencies -->
@@ -89,6 +104,12 @@
         <configuration>
           <parameters>true</parameters>
         </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${version.spring-boot}</version>
       </plugin>
 
       <!-- OpenRewrite Maven plugin to apply recipes from the recipes module -->
