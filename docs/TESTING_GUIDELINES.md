@@ -20,9 +20,10 @@ This document provides comprehensive guidance for writing tests in the Camunda 7
 9. [Common Pitfalls](#common-pitfalls)
 10. [CI Matrix and Pull Request Labels](#ci-matrix-and-pull-request-labels)
 11. [Architecture Test Enforcement](#architecture-test-enforcement)
-12. [Migration Guide](#migration-guide)
-13. [Summary of Testing Rules](#summary-of-testing-rules)
-14. [Summary Checklist](#summary-checklist)
+12. [Nightly CI Failures](#nightly-ci-failures)
+13. [Migration Guide](#migration-guide)
+14. [Summary of Testing Rules](#summary-of-testing-rules)
+15. [Summary Checklist](#summary-checklist)
 
 ---
 
@@ -627,6 +628,17 @@ Run architecture tests:
 mvn install -DskipTests -pl data-migrator/distro -am && \
   mvn test -Pintegration -pl data-migrator/qa/integration-tests -Dtest=ArchitectureTest
 ```
+
+---
+
+## Nightly CI Failures
+
+The `CI` workflow also runs every night on `main`. When that scheduled run is red (`failure`, `timed_out` or `cancelled`), the `Nightly report` workflow (`.github/workflows/nightly-report.yml`) opens an issue titled `Nightly CI red: <date>` with the label `nightly-red`. The issue lists the failed jobs grouped by job family, each with a link and the failed step.
+
+- While the issue is open, every further red night adds a comment with the failed jobs and what is new, still failing, or no longer failing since the previous report.
+- The first green night adds a comment and closes the issue.
+- Investigate a failure and fix its cause; do not close the issue by hand, and do not dismiss a failure without confirming the cause.
+- To preview the report for an existing nightly run without writing anything, run the `Nightly report` workflow manually from `main` with the run id and `dry_run` left on; the rendered report appears in the job summary.
 
 ---
 
