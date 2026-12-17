@@ -8,7 +8,8 @@ would silently stop running in CI, and a class that two shards select would run 
 
 The script reads the profiles, applies the patterns to every test class under src/test/java the
 way Surefire does (an exclude wins over an include) and fails when a class of the runtime suite
-is selected by no shard or by more than one. ArchitectureTest runs in every shard on purpose.
+is selected by no shard or by more than one. Runtime-only is the canonical inventory, so a class that a
+shard selects must also be selected by runtime-only. ArchitectureTest runs in every shard on purpose.
 
 Usage: check_runtime_shards.py [repository-root]
 """
@@ -105,6 +106,11 @@ def check(root):
             errors.append(f"{class_path} runs in several shards: {selected}")
         elif in_suite and not selected:
             errors.append(f"{class_path} is part of runtime-only but no shard runs it")
+        elif selected and not in_suite:
+            errors.append(
+                f"{class_path} runs in {selected[0]} but is missing from runtime-only, "
+                "so the check could not notice if the shard stopped running it"
+            )
     return errors
 
 

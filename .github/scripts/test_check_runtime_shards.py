@@ -101,6 +101,28 @@ class SyntheticRepositoryTest(unittest.TestCase):
         errors = shards.check(self.tmp)
         self.assertTrue(any("ArchitectureTest" in e and "every shard" in e for e in errors), errors)
 
+    def test_removing_the_core_include_of_cluster_health_check_test_is_reported(self):
+        pom = self.tmp / POM
+        text = pom.read_text()
+        include = "<include>**/qa/util/CamundaClusterHealthCheckTest.java</include>"
+        start = text.index("<id>runtime-core</id>")
+        end = text.index("</profile>", start)
+        self.assertIn(include, text[start:end])
+        pom.write_text(text[:start] + text[start:end].replace(include, "", 1) + text[end:])
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("CamundaClusterHealthCheckTest" in e and "no shard runs it" in e for e in errors), errors)
+
+    def test_class_run_by_a_shard_but_missing_from_runtime_only_is_reported(self):
+        pom = self.tmp / POM
+        text = pom.read_text()
+        start = text.index("<id>runtime-only</id>")
+        end = text.index("</profile>", start)
+        include = "<include>**/util/MultiDbExtensionTest.java</include>"
+        self.assertIn(include, text[start:end])
+        pom.write_text(text[:start] + text[start:end].replace(include, "", 1) + text[end:])
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("MultiDbExtensionTest" in e and "missing from runtime-only" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()
