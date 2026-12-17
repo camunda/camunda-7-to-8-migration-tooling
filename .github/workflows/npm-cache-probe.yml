@@ -19,14 +19,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
+      - shell: bash
+        run: |
+          npm_cache="$HOME/.npm"
+          if command -v cygpath >/dev/null 2>&1; then npm_cache="$(cygpath -m "$npm_cache")"; fi
+          echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
       - id: dir
         shell: bash
         run: echo "::notice title=npm-cache-dir::$(npm config get cache) | HOME=$HOME | os=$RUNNER_OS"
       - id: c
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.os == 'Windows' && '~/AppData/Local/npm-cache' || '~/.npm' }}
-          key: probe-${{ runner.os }}-${{ hashFiles('diagram-converter/webapp/src/main/javascript/package-lock.json') }}
+          path: ~/.npm
+          key: probe2-${{ runner.os }}-${{ hashFiles('diagram-converter/webapp/src/main/javascript/package-lock.json') }}
       - shell: bash
         run: echo "::notice title=cache-hit::${{ matrix.os }} cache-hit=${{ steps.c.outputs.cache-hit }}"
       - shell: bash

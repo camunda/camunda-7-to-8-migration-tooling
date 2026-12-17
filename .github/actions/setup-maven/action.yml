@@ -94,6 +94,16 @@ runs:
     with:
       java-version: ${{ inputs.java-version }}
       distribution: ${{ inputs.distribution }}
+  # GitHub-hosted Windows runners preconfigure npm's cache as C:\npm\cache (seen with
+  # `npm config get cache` in a probe run), not ~/.npm. Point npm at ~/.npm on every OS, so that
+  # it is the directory the cache steps below restore and save.
+  - name: Use ~/.npm as the npm cache directory
+    if: inputs.cache == 'maven'
+    shell: bash
+    run: |
+      npm_cache="$HOME/.npm"
+      if command -v cygpath >/dev/null 2>&1; then npm_cache="$(cygpath -m "$npm_cache")"; fi
+      echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
   # setup-java's built-in cache has no restore-keys, so a pull request that edits any pom.xml
   # starts with an empty Maven repository. This cache falls back to the most recent earlier one.
   # Only non-pull-request runs (nightly schedule, workflow_dispatch) save it, so that runs on the
@@ -108,7 +118,7 @@ runs:
     with:
       path: |
         ~/.m2/repository
-        ${{ runner.os == 'Windows' && '~/AppData/Local/npm-cache' || '~/.npm' }}
+        ~/.npm
         ${{ inputs.gradle-cache == 'true' && '~/.gradle/wrapper/dists' || '' }}
         ${{ inputs.gradle-cache == 'true' && '~/.gradle/caches/modules-2' || '' }}
       key: deps-${{ runner.os }}-${{ runner.arch }}-${{ inputs.gradle-cache == 'true' && 'gradle' || 'base' }}-${{ hashFiles('**/pom.xml', '**/package-lock.json') }}
@@ -123,7 +133,7 @@ runs:
     with:
       path: |
         ~/.m2/repository
-        ${{ runner.os == 'Windows' && '~/AppData/Local/npm-cache' || '~/.npm' }}
+        ~/.npm
         ${{ inputs.gradle-cache == 'true' && '~/.gradle/wrapper/dists' || '' }}
         ${{ inputs.gradle-cache == 'true' && '~/.gradle/caches/modules-2' || '' }}
       key: deps-${{ runner.os }}-${{ runner.arch }}-${{ inputs.gradle-cache == 'true' && 'gradle' || 'base' }}-${{ hashFiles('**/pom.xml', '**/package-lock.json') }}
