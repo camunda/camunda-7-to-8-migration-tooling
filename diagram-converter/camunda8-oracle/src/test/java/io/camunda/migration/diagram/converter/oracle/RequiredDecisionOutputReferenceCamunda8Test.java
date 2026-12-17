@@ -54,7 +54,9 @@ class RequiredDecisionOutputReferenceCamunda8Test {
           "items",
           List.of(-1, 2),
           "contextItems",
-          List.of(Map.of("limit", -1), Map.of("limit", 2)));
+          List.of(Map.of("limit", -1), Map.of("limit", 2)),
+          "labeledItems",
+          List.of(Map.of("label", "x"), Map.of("label", "y")));
 
   private static DmnEngine camunda8;
 
@@ -98,6 +100,10 @@ class RequiredDecisionOutputReferenceCamunda8Test {
       assertThat(conversion.findingsOn(decisionId))
           .as("a finding would be a false positive")
           .isEmpty();
+    } else if ("rewrite".equals(marker)) {
+      assertThat(conversion.findingsOn(decisionId))
+          .as("the expression must report its required-decision rewrite")
+          .anyMatch(m -> m.contains("the reference was rewritten to 'Base'."));
     } else {
       assertThat(conversion.reviewFindings())
           .as("the conversion must report what it rewrote")
