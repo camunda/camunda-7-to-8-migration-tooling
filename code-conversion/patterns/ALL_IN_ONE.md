@@ -201,11 +201,45 @@ In Camunda 8, all common value types are stored in JSON representation. This sim
 
 The code conversion examples cover both Camunda 7 approaches to handle process variables. Naturally, both approaches are converted into the simplified JSON representation approach in Camunda 8.
 
+###### Local variables
+
+Camunda 7 code chooses the variable scope. Methods such as `setVariable` and `setVariableLocal`, or the local-variables
+argument of `ExternalTaskService#complete`, decide whether a variable is written to the current execution or to a
+higher scope.
+
+Camunda 8 job workers can't choose the scope. A job result has no separate local and process variable maps. The engine
+merges the result into the process instance by applying [variable propagation](https://docs.camunda.io/docs/components/concepts/variables/#variable-propagation):
+
+1. The engine merges each result variable into the scope of the task first.
+2. If the task scope defines a variable with the same name, for example through an input mapping, the engine updates that
+   local variable.
+3. If not, the variable propagates to higher scopes, such as an embedded subprocess or the process instance. It updates the
+   first scope that defines a variable with this name.
+4. If no scope defines the variable, the engine creates it in the root scope of the process instance.
+
+If the task has output mappings, the engine creates the job result variables as local variables of the task. Only the
+mapped variables propagate to higher scopes.
+
+The BPMN model controls variable scope in Camunda 8:
+
+* Add an [input mapping](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings) to
+  define a local variable on a task, subprocess, or call activity. A worker result with this name then updates the local
+  variable instead of a process variable.
+* Add output mappings to keep job result variables local to the task and propagate only selected variables.
+
+Client code that sets variables directly on an element instance can still create local variables. Use
+`newSetVariablesCommand(elementInstanceKey).variables(variables).local(true)`.
+
+As a result, migrating `setVariableLocal` to a plain worker result changes behavior unless the BPMN model has a matching
+input or output mapping. Without a mapping, the variable can overwrite a variable with the same name in a higher scope,
+or become visible to the whole process instance. For each local variable, check its readers and any variable with the same
+name in a higher scope. Then add the input or output mapping that keeps the variable in the scope the readers expect.
+
 See the detailed patterns:
 
-* [Process variables in client code](../20-client-code/10-process-engine/handle-process-variables.md)
-* [Process variables in glue code (Java Delegate)](../30-glue-code/10-java-spring-delegate/handling-process-variables.md)
-* [Process variables in glue code (External Task Worker)](../30-glue-code/20-java-spring-external-task-worker/handling-process-variables.md)
+* [Process variables in client code](20-client-code/10-process-engine/handle-process-variables.md)
+* [Process variables in glue code (Java Delegate)](30-glue-code/10-java-spring-delegate/handling-process-variables.md)
+* [Process variables in glue code (External Task Worker)](30-glue-code/20-java-spring-external-task-worker/handling-process-variables.md)
 
 ---
 
@@ -233,8 +267,8 @@ The different methods of these services are grouped into separated .md files by 
 
 ###### OpenRewrite recipe (WIP)
 
--   [Recipe "AllClientRecipes"](../../../recipes/src/main/resources/META-INF/rewrite/clientRecipes.yml)
--   [Learn how to apply recipes](../../../recipes/README.md)
+-   [Recipe "AllClientRecipes"](../recipes/src/main/resources/META-INF/rewrite/clientRecipes.yml)
+-   [Learn how to apply recipes](../recipes/README.md)
 
 
 #### Class-level Changes
@@ -674,7 +708,7 @@ Do not use `items().size()` or `items().stream().count()` for a complete result 
 The `items()` list contains only the current page and can be limited by the configured page size.
 The migration recipe converts only complete, inline `.active()` counts with no additional filter
 or a single `processDefinitionKey(...)`. It flags other process-instance queries for manual migration;
-see [Search Process Instances](search-process-instances.md).
+see [Search Process Instances](20-client-code/10-process-engine/search-process-instances.md).
 
 ---
 
@@ -915,6 +949,9 @@ The following patterns focus on methods how to handle variables in Camunda 7 and
 
 -   only one element instance can be updates at a time
 -   _elementInstanceKey_ can describe any process instance, scope or activity
+-   by default, the variables propagate to higher scopes like job results. Use _.local(true)_ to set them only in the given
+    scope, which matches Camunda 7 `setVariableLocal` and `setVariablesLocal`. See
+    [local variables](10-general/process-variables.md#local-variables)
 
 ###### Setting and Getting a Custom Object
 
@@ -1297,7 +1334,7 @@ The following patterns focus on methods how to raise incidents in Camunda 7 and 
     }
 ```
 
--   incidents should be raised in the context of a [JavaDelegate](../../30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](../../30-glue-code/20-java-spring-external-task-worker/README.md)
+-   incidents should be raised in the context of a [JavaDelegate](30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](30-glue-code/20-java-spring-external-task-worker/README.md)
 
 ###### CamundaClient (Camunda 8)
 
@@ -1312,7 +1349,7 @@ The following patterns focus on methods how to raise incidents in Camunda 7 and 
     }
 ```
 
--   incidents should be raised in the context of a job worker, see code conversion examples for a [JavaDelegate](../../30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](../../30-glue-code/20-java-spring-external-task-worker/README.md)
+-   incidents should be raised in the context of a job worker, see code conversion examples for a [JavaDelegate](30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](30-glue-code/20-java-spring-external-task-worker/README.md)
 
 ---
 
@@ -1458,7 +1495,7 @@ The following patterns focus on various methods to start process instances in Ca
 -   C7 `businessKey` maps to C8 `businessId` (available since Camunda 8.9) — set via `.businessId()` on the create instance command
 -   `businessId` is immutable after creation and propagates to child instances created through call activities
 -   uniqueness enforcement is optional and configurable per cluster; when enabled, duplicate businessId for the same process definition is rejected with a conflict error
--   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](business-key-and-tags.md)
+-   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](20-client-code/10-process-engine/business-key-and-tags.md)
 -   if you need a bounded wait for the command response, apply a timeout to the returned future (e.g. `send().orTimeout(...).join()` or `send().get(timeout, unit)`); `send()` itself does **not** wait for the process instance to complete
 -   if your app also uses `@Deployment`, do not start instances from `@PostConstruct`; use `@EventListener(CamundaPostDeploymentEvent.class)` so startup runs after deployment completes
 
@@ -1510,7 +1547,7 @@ The following patterns focus on various methods to start process instances in Ca
     }
 ```
 -   C7 `businessKey` maps to C8 `businessId` (available since Camunda 8.9) — set via `.businessId()` on the create instance command
--   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](business-key-and-tags.md)
+-   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](20-client-code/10-process-engine/business-key-and-tags.md)
 -   if you need a bounded wait for the command response, apply a timeout to the returned future (e.g. `send().orTimeout(...).join()` or `send().get(timeout, unit)`); `send()` itself does **not** wait for the process instance to complete
 
 ###### By Message (And ProcessDefinitionId)
@@ -1551,7 +1588,7 @@ The following patterns focus on various methods to start process instances in Ca
 -   when the C7 `businessKey` is non-null, mark this mapping for manual redesign
 -   for more information, see [the docs on messages](https://docs.camunda.io/docs/next/components/concepts/messages/#message-correlation-overview)
 -   C8 message correlation cannot set a `businessId`
--   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](business-key-and-tags.md)
+-   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](20-client-code/10-process-engine/business-key-and-tags.md)
 -   it is also possible to publish a message with a time to live
 
 ---
@@ -1568,9 +1605,9 @@ The glue code patterns look into the different scenarios and proposes code conve
 
 | Camunda 7 Implementation           | Example                                         | Camunda 8 Job Type        | Notes                                                                 | Link |
 |-----------------------------------|-------------------------------------------------|----------------------------|-----------------------------------------------------------------------|------|
-| `camunda:class`                   | `camunda:class="com.example.MyDelegate"`        | `myDelegate`               | Class name is converted to camelCase; assumes a `@JobWorker` Spring bean | [JavaDelegate &#8594; Job Worker (Spring)](10-java-spring-delegate/) |
-| `camunda:delegateExpression`      | `camunda:delegateExpression="${myBean}"`        | `myBean`                   | Bean name is used directly; assumes a `@JobWorker`-annotated method   | [JavaDelegate &#8594; Job Worker (Spring)](10-java-spring-delegate/) |
-| `camunda:expression`             | `camunda:expression="${someBean.doStuff()}"`    | `someBeanDoStuff`                  | Method name used as job type; original expression saved as header so you can have your own worker evaluating the original expression     | [Java Expression](15-java-expression/README.md) |
+| `camunda:class`                   | `camunda:class="com.example.MyDelegate"`        | `myDelegate`               | Class name is converted to camelCase; assumes a `@JobWorker` Spring bean | [JavaDelegate &#8594; Job Worker (Spring)](30-glue-code/10-java-spring-delegate) |
+| `camunda:delegateExpression`      | `camunda:delegateExpression="${myBean}"`        | `myBean`                   | Bean name is used directly; assumes a `@JobWorker`-annotated method   | [JavaDelegate &#8594; Job Worker (Spring)](30-glue-code/10-java-spring-delegate) |
+| `camunda:expression`             | `camunda:expression="${someBean.doStuff()}"`    | `someBeanDoStuff`                  | Method name used as job type; original expression saved as header so you can have your own worker evaluating the original expression     | [Java Expression](30-glue-code/15-java-expression/README.md) |
 | No implementation / fallback     | *(none or unsupported type)*                    | `defaultJobType`           | Uses configured fallback (`"camunda-7-job"` by default)               | — |
 
 
@@ -1813,7 +1850,7 @@ For more information, check [the docs](https://docs.camunda.io/docs/apis-tools/c
 
 This example focuses on throwing a BPMN error from a JavaDelegate and job worker. A BPMN error is thrown for a task or listener and caught by a BPMN catch event in the BPMN model. The BPMN error is used for business errors that require a change in the process flow, not for technical errors.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -1879,7 +1916,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 Execution code can fail, promting the engine to try again or raise an incident if no retries are left. This example focuses on throwing an exception from a JavaDelegate vs. throwing an exception from a job worker.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### Transaction boundary
 
@@ -1981,7 +2018,7 @@ Do not describe the same Java body in a worker as equivalent synchronous behavio
 
 If an execution code failure cannot be solved via retries, or if all retries are exhausted, an incident can be raised. This incident is visible in Cockpit (Camunda 7) and Operate (Camunda 8). It can be retried once the underlying cause of failure is solved.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2063,7 +2100,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 The basic interaction of execution code and a running process instance is getting and setting process variables.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2166,6 +2203,49 @@ TODO because dropping that metadata can change persistence behavior.
 -   without _.join()_, the method _.send()_ returns a non-blocking _CamundaFuture_. With _thenApply()_ and _exceptionally()_ the response can be processed
 -   this non-blocking programming style is **recommended** by Camunda
 
+###### Local variables
+
+###### JavaDelegate (Spring) - (Camunda 7)
+
+```java
+    @Override
+    public void execute(DelegateExecution execution) {
+        String customerId = (String) execution.getVariableLocal("customerId");
+        // do something...
+        execution.setVariableLocal("riskScore", 42);
+    }
+```
+
+###### Job Worker (Spring) - (Camunda 8)
+
+```java
+    @JobWorker(type = "assessRisk", fetchVariables = {"customerId"})
+    public Map<String, Object> handleJob(ActivatedJob job) {
+        String customerId = (String) job.getVariablesAsMap().get("customerId");
+        // do something...
+        return Map.of("riskScore", 42);
+    }
+```
+
+-   Camunda 8 doesn't distinguish local and process variables in a job worker. `ActivatedJob` exposes all
+    variables visible to the task, and the job result has a single map. The recipe converts `getVariableLocal` to
+    `job.getVariable` and `setVariableLocal` to a result-map entry, the same as `setVariable`.
+-   C7 `getVariableLocal` reads only the current execution and returns `null` when the local variable is absent. A C8
+    job can also receive an inherited variable with the same name. To preserve local-read behavior, define an input
+    mapping that exposes the intended local value in the task scope and include it in `fetchVariables`; do not map
+    from an ancestor when no local C7 value exists. If the local value is absent but an ancestor defines
+    `customerId`, add an input mapping with target `customerId` and no source. This creates a task-local `null` that
+    shadows the inherited value; omitting the mapping leaves the ancestor value visible to the worker. See
+    [input/output variable mappings](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings).
+-   For an optional local read, use `job.getVariablesAsMap().get("customerId")`, which returns `null` when the key is
+    missing. `job.getVariable("customerId")` throws when the variable is absent.
+-   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
+    through an input mapping, it propagates to higher scopes. It updates the first scope that defines the variable, or it
+    creates the variable in the process instance root scope.
+-   To keep `riskScore` local to the task, define it with an input mapping on the task, or use output mappings that don't
+    propagate it. Otherwise, it can overwrite a variable with the same name in a higher scope.
+-   See [local variables](10-general/process-variables.md#local-variables) for the full explanation.
+
 ---
 
 ### Expression &#8594; Job Worker (Spring)
@@ -2241,8 +2321,8 @@ There are often multiple methods that achieve the same result. The patterns try 
 
 ###### OpenRewrite recipe (WIP)
 
--   [Recipe "AllExternalWorkerRecipes"](../../../recipes/src/main/resources/META-INF/rewrite/externalWorkerRecipes.yml)
--   [Learn how to apply recipes](../../../recipes/README.md)
+-   [Recipe "AllExternalWorkerRecipes"](../recipes/src/main/resources/META-INF/rewrite/externalWorkerRecipes.yml)
+-   [Learn how to apply recipes](../recipes/README.md)
 
 
 #### Class-level Changes
@@ -2307,7 +2387,7 @@ The code conversion patterns will not cover the above class-level changes betwee
 
 This example focuses on throwing a BPMN error from a JavaDelegate and job worker. A BPMN error is thrown for a task or listener and caught by a BPMN catch event in the BPMN model. The BPMN error is used for business errors that require a change in the process flow, not for technical errors.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### External Task Worker (Spring) - (Camunda 7)
 
@@ -2388,7 +2468,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 Execution code can fail, promting the engine to try again or raise an incident if no retries are left. This example focuses on throwing an exception from an external task worker vs. throwing an exception from a job worker.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### External Task Worker (Spring) - (Camunda 7)
 
@@ -2482,7 +2562,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 If an execution code failure cannot be solved via retries, or if all retries are exhausted, an incident can be raised. This incident is visible in Cockpit (Camunda 7) and Operate (Camunda 8). It can be retried once the underlying cause of failure is solved.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2570,7 +2650,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 The basic interaction of execution code and a running process instance is getting and setting process variables.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2675,7 +2755,8 @@ Inspect each call, its branch conditions, and downstream reads.
 
 Camunda 8 completion accepts one result map. [BPMN mappings](https://docs.camunda.io/docs/components/modeler/bpmn/data-handling/)
 control the variables' [scope and propagation](https://docs.camunda.io/docs/components/concepts/variables/).
-A worker result alone cannot preserve the separate C7 scopes.
+A worker result alone cannot preserve the separate C7 scopes. See
+[local variables](10-general/process-variables.md#local-variables) for how Camunda 8 propagates result variables.
 
 Test each branch's process and local visibility and its downstream consumers. If no faithful mapping
 exists, then ask the user for a BPMN/worker-scoping decision. Never discard a branch and claim
@@ -2884,11 +2965,11 @@ A typical test case includes:
   - Validating variable values
   - Simulating timers
 
-Note: Distinguish between tests that rely on job workers and those that do not. See our [testing best practices](https://docs.camunda.io/docs/next/components/best-practices/development/testing-process-definitions/) for more context and [Job Execution in Test Cases](./60-job.md) for details.
+Note: Distinguish between tests that rely on job workers and those that do not. See our [testing best practices](https://docs.camunda.io/docs/next/components/best-practices/development/testing-process-definitions/) for more context and [Job Execution in Test Cases](40-test-assertions/10-assertions/60-job.md) for details.
 
 In this pattern you see a full sample test case for the following process for Camunda 7 and 8:
 
-![Sample process](sample-process.png)
+![Sample process](40-test-assertions/10-assertions/sample-process.png)
 
 The test cases starts a process instance and either wait for a user task or a timer to complete, and validate the result. See the various other patterns for details.
 
