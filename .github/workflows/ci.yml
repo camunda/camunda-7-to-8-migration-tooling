@@ -7,6 +7,17 @@ on:
     - cron: "0 5 * * *"  # Daily mornings for general CI
   workflow_call:
 
+# A new push to a pull request cancels the superseded run; no other event cancels anything.
+# - Push runs (opened/synchronize/reopened) share the group `ci-<PR number>`.
+# - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
+# - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
+#   a group per run id and never cancel or get cancelled. The regular push run produces the required
+#   `CI Summary Gate` check; a label run must not cancel it, and a cancelled label run would only leave a
+#   red `CI label escalation / CI Summary Gate` check on the head.
+concurrency:
+  group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+
 jobs:
   # Read Camunda 8 versions from pom.xml to avoid hard-coding in CI
   read-versions:
@@ -348,10 +359,17 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.code-conversion == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.code-conversion == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -485,10 +503,17 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.diagram-converter == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.diagram-converter == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -927,17 +952,21 @@ jobs:
     timeout-minutes: 70
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
-      github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
-      (github.event_name == 'pull_request' && (
-        contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
         (
-          needs.detect-changes.outputs.run-history == 'true' &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+          (
+            needs.detect-changes.outputs.run-history == 'true' &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          )
         )
-      ))
+      )
     steps:
       - name: Enable long paths for Git on Windows
         if: runner.os == 'Windows'
@@ -1469,14 +1498,14 @@ jobs:
     env:
       EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_CODE_CONVERSION: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_DIAGRAM_CONVERTER: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_DIAGRAM_CONVERTER_FRONTEND: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter-frontend == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_COMPILE_PREVIOUS: ${{ github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run-compile-previous-version == 'true' }}
       EXPECT_RUNTIME_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || (needs.detect-changes.outputs.run-runtime == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:history') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
       EXPECT_HISTORY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
-      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
+      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')))) }}
       EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
@@ -1560,7 +1589,8 @@ jobs:
             });
             const runs = runsResponse.data.workflow_runs ?? [];
 
-            const completedRuns = runs.filter((run) => run.created_at && run.updated_at);
+            // Runs cancelled because a newer push superseded them end early and would skew the budgets.
+            const completedRuns = runs.filter((run) => run.created_at && run.updated_at && run.conclusion !== "cancelled");
             const feedbackDurations = completedRuns.map((run) => durationMinutes(run.created_at, run.updated_at));
 
             const run = await github.rest.actions.getWorkflowRun({
@@ -1651,7 +1681,7 @@ jobs:
       - it-history-h2-windows
       - it-identity-h2
       - e2e
-    if: failure() && fromJSON(github.run_attempt) < 3
+    if: failure() && !cancelled() && fromJSON(github.run_attempt) < 3
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
