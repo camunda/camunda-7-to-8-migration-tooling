@@ -31,16 +31,20 @@ permissions:
   contents: read
   issues: write
 
-# Serialize reports so that two finishing nights cannot open duplicate issues.
-concurrency:
-  group: nightly-report
-  cancel-in-progress: false
-
 jobs:
   report:
     name: Report nightly result
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Serialize reports so that two finishing nights cannot open duplicate issues.
+    # Set on the job, not the workflow: workflow-level concurrency would also be
+    # entered by every CI workflow_run that the `if` below filters out, and by
+    # default a newly queued run replaces the pending one. `queue: max` keeps
+    # every pending report (same as dependency-bump.yml).
+    concurrency:
+      group: nightly-report
+      cancel-in-progress: false
+      queue: max
     # For workflow_run, only scheduled runs on the default branch are reported.
     # The script validates the same conditions again against the API.
     if: >-
