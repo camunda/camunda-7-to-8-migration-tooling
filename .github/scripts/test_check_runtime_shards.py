@@ -11,6 +11,7 @@ import check_runtime_shards as shards  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 POM = shards.POM
+CI = shards.CI
 TEST_ROOT = shards.TEST_ROOT
 QA = "io/camunda/migration/data/qa"
 
@@ -49,6 +50,8 @@ class SyntheticRepositoryTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         (self.tmp / POM).parent.mkdir(parents=True)
         shutil.copy(REPO / POM, self.tmp / POM)
+        (self.tmp / CI).parent.mkdir(parents=True)
+        shutil.copy(REPO / CI, self.tmp / CI)
         for path in (REPO / TEST_ROOT).rglob("*Test.java"):
             target = self.tmp / TEST_ROOT / path.relative_to(REPO / TEST_ROOT)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -122,6 +125,59 @@ class SyntheticRepositoryTest(unittest.TestCase):
         pom.write_text(text[:start] + text[start:end].replace(include, "", 1) + text[end:])
         errors = shards.check(self.tmp)
         self.assertTrue(any("MultiDbExtensionTest" in e and "missing from runtime-only" in e for e in errors), errors)
+
+    def test_shard_missing_from_the_h2_matrix_is_reported(self):
+        ci = self.tmp / CI
+        text = ci.read_text()
+        line = "          - tenant        # runtime.tenant\n"
+        self.assertIn(line, text)
+        ci.write_text(text.replace(line, "", 1))
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("runtime-tenant" in e and "it-runtime-h2" in e for e in errors), errors)
+
+    def test_shard_missing_from_the_database_matrix_is_reported(self):
+        ci = self.tmp / CI
+        text = ci.read_text()
+        old = "suite: [core, element, jobtype, variables, tenant, interceptor]"
+        self.assertIn(old, text)
+        ci.write_text(text.replace(old, "suite: [core, element, jobtype, variables, tenant]", 1))
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("runtime-interceptor" in e and "it-runtime-db" in e for e in errors), errors)
+
+    def test_shard_missing_from_the_nightly_matrix_is_reported(self):
+        ci = self.tmp / CI
+        text = ci.read_text()
+        old = "runtime-tenant, runtime-interceptor, history-only"
+        self.assertIn(old, text)
+        ci.write_text(text.replace(old, "runtime-interceptor, history-only", 1))
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("runtime-tenant" in e and "it-database-camunda-matrix" in e for e in errors), errors)
+
+    def test_profile_that_ci_never_schedules_is_reported(self):
+        pom = self.tmp / POM
+        text = pom.read_text()
+        profile = """    <profile>
+      <id>runtime-unscheduled</id>
+      <build><plugins><plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration><includes><include>**/runtime/brandnew/**/*Test.java</include><include>**/ArchitectureTest.java</include></includes></configuration>
+      </plugin></plugins></build>
+    </profile>
+"""
+        marker = "    <profile>\n      <id>history-only</id>"
+        self.assertIn(marker, text)
+        pom.write_text(text.replace(marker, profile + marker, 1))
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("runtime-unscheduled" in e and "not scheduled" in e for e in errors), errors)
+
+    def test_matrix_entry_without_a_profile_is_reported(self):
+        ci = self.tmp / CI
+        text = ci.read_text()
+        old = "          - interceptor   # runtime.variables.interceptor\n"
+        self.assertIn(old, text)
+        ci.write_text(text.replace(old, old + "          - ghost         # no such profile\n", 1))
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("ghost" in e and "no profile" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

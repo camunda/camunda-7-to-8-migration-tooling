@@ -11,6 +11,10 @@ way Surefire does (an exclude wins over an include) and fails when a class of th
 is selected by no shard or by more than one. Runtime-only is the canonical inventory, so a class that a
 shard selects must also be selected by runtime-only. ArchitectureTest runs in every shard on purpose.
 
+A profile that ci.yml never schedules would never run either, so the script also checks that the
+shard lists of the it-runtime-h2 and it-runtime-db jobs and the suite list of the nightly
+it-database-camunda-matrix job name exactly the runtime-<shard> profiles of the pom.
+
 Usage: check_runtime_shards.py [repository-root]
 """
 import re
@@ -20,6 +24,7 @@ from pathlib import Path
 
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 POM = "data-migrator/qa/integration-tests/pom.xml"
+CI = ".github/workflows/ci.yml"
 TEST_ROOT = "data-migrator/qa/integration-tests/src/test/java"
 ALL_SHARDS_CLASS = "ArchitectureTest"
 
@@ -67,6 +72,56 @@ def profile_patterns(pom_path):
     return result
 
 
+def job_block(ci_text, job):
+    """Text of one top-level job of ci.yml (up to the next top-level job)."""
+    match = re.search(rf"^  {re.escape(job)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)", ci_text, re.S | re.M)
+    return match.group(1) if match else None
+
+
+def scheduled_shards(ci_text):
+    """{job: set of shard names} that the CI matrices run, as profile suffixes (core, element, ...)."""
+    result = {}
+    block = job_block(ci_text, "it-runtime-h2")
+    if block is not None:
+        match = re.search(r"^\s+shard:\s*\n((?:\s+- [^\n]*\n)+)", block, re.M)
+        if match:
+            result["it-runtime-h2"] = {
+                line.strip()[2:].split("#")[0].strip() for line in match.group(1).splitlines() if line.strip()
+            }
+    block = job_block(ci_text, "it-runtime-db")
+    if block is not None:
+        match = re.search(r"^\s+suite:\s*\[([^\]]*)\]", block, re.M)
+        if match:
+            result["it-runtime-db"] = {name.strip() for name in match.group(1).split(",") if name.strip()}
+    block = job_block(ci_text, "it-database-camunda-matrix")
+    if block is not None:
+        match = re.search(r"^\s+suite:\s*\[([^\]]*)\]", block, re.M)
+        if match:
+            result["it-database-camunda-matrix"] = {
+                name.strip()[len("runtime-"):]
+                for name in match.group(1).split(",")
+                if name.strip().startswith("runtime-")
+            }
+    return result
+
+
+def check_matrices(root, shard_names):
+    errors = []
+    ci_path = Path(root) / CI
+    if not ci_path.exists():
+        return [f"{CI} not found"]
+    scheduled = scheduled_shards(ci_path.read_text())
+    for job in ("it-runtime-h2", "it-runtime-db", "it-database-camunda-matrix"):
+        if job not in scheduled:
+            errors.append(f"could not read the runtime shard list of job {job} in {CI}")
+            continue
+        for name in sorted(shard_names - scheduled[job]):
+            errors.append(f"profile runtime-{name} is not scheduled in job {job} of {CI}, so its tests would never run")
+        for name in sorted(scheduled[job] - shard_names):
+            errors.append(f"job {job} of {CI} runs shard {name} but the pom has no profile runtime-{name}")
+    return errors
+
+
 def selects(patterns, class_path):
     includes, excludes = patterns
     if not any(glob_to_regex(p).match(class_path) for p in includes):
@@ -89,6 +144,7 @@ def check(root):
     errors = []
     if not shards:
         return ["no runtime-<shard> profile found in " + POM]
+    errors.extend(check_matrices(root, {name[len("runtime-"):] for name in shards}))
     if "runtime-only" not in profiles:
         return ["profile runtime-only not found in " + POM]
     for name, pats in sorted(shards.items()):
