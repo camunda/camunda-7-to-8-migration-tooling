@@ -9,7 +9,18 @@ tasks for manual migration. Schema versions and deprecated component properties 
 preserved because changing them without a schema-aware migration could alter
 form behavior. Forms can be opened as a read-only rendered preview from the
 results list. Preview dialogs let you move through the batch or jump directly
-to the next file with findings.
+to the next file with findings. In a BPMN preview, hover over an element with
+check results to show a link to its matching rows in the findings table. Focus
+an element with check results and press Enter or Space, or click or tap it, to
+select the element and jump to those results.
+
+If the converter fails while analyzing an element, the analysis continues and
+the error is reported alongside the findings: the results list and findings
+summary flag the affected files, and the preview lists each failed element with
+its error message and technical details. The findings for those elements may be
+incomplete, so review them manually. Diagrams that are already Camunda 8
+diagrams are rejected before analysis, and the error message is shown for the
+file.
 
 ## Rest API
 
@@ -50,6 +61,9 @@ server proxies API requests to `http://localhost:8080` and forwards the browser'
   - `200`: Everything fine. The body contains a
     [check results](https://github.com/camunda/camunda-7-to-8-migration-tooling/blob/main/diagram-converter/core/src/main/java/io/camunda/migration/diagram/converter/DiagramCheckResult.java),
     either in `application/json` format or flattened as `text/csv` or an XLSX file.
+    In `application/json`, each check result includes an `errors` array grouped by `bpmnElement`,
+    `elementTree`, and `visitorName`; each group's `details` contain the error `message` and
+    `stacktrace`.
 
 `POST /convert`: convert the provided BPMN, DMN or form model from Camunda 7 to 8
 
@@ -87,24 +101,3 @@ The optional `preserveOriginalFilename` form field has the same behavior as for
 `POST /convert`: when enabled, ZIP entries use each uploaded filename without its
 directory path or the `converted-c8-` prefix. Duplicate entry names are
 disambiguated by appending ` (1)`, ` (2)`, and so on before the extension.
-
-## Slack Notifications
-
-The app can be configured to notify people in the background via Slack.
-
-To use this feature, you need to configure the following:
-
-```yaml
-notification:
-  slack:
-    enabled: true
-    token: <YOUR_BOT_TOKEN>
-    channel-name: <NAME_OR_ID_OF_THE_CHANNEL>
-```
-
-In order to function, the slack app this notification service will be connected
-to needs these scopes: `channels:read`, `chat:write`, `chat:write.public` and
-`files:write`.
-
-Also, the Bot needs to be added to the channel it should send the notifications
-to. Otherwise, no stacktrace files will arrive.

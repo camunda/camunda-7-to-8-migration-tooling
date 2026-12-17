@@ -15,12 +15,38 @@ It defaults to Camunda 8.10, the latest stable target. Use 8.9 for the earlier
 stable version, 8.8 for the oldest supported version, or 8.11 for the next
 version.
 
+Choose the version where the converted model will run: `--platform-version`
+controls version-specific conversions and compatibility findings. For example,
+inclusive-gateway joins and execution listeners are available from 8.6, and
+job-priority definitions are supported from 8.10.
+
 The engine mode supports optional Basic authentication with `--username` and `--password`, and writes converted files plus optional analysis reports to the target directory. It does not provide direct database or OIDC acquisition.
 
 Use `--documentation` to append all findings to BPMN element documentation, or
 `--only-task-and-warning` to append only TASK and WARNING findings.
 
 > **Security note:** passing `--password` on the command line can expose the secret in shell history and OS process listings. Use a trusted environment and consider temporary or dedicated credentials.
+
+## Shell Completion
+
+Packaging the CLI embeds a Bash/Zsh completion script in the self-contained
+JAR as `camunda-7-to-8-diagram-converter-cli_completion.sh`. Extract the script
+and define a shell function with the command name it targets:
+
+```shell
+CLI_JAR="/path/to/camunda-7-to-8-diagram-converter-cli-<version>.jar"
+unzip -p "$CLI_JAR" camunda-7-to-8-diagram-converter-cli_completion.sh > "$HOME/camunda-7-to-8-diagram-converter-cli_completion.sh"
+camunda-7-to-8-diagram-converter-cli() {
+  java -Dfile.encoding=UTF-8 -jar "$CLI_JAR" "$@"
+}
+source "$HOME/camunda-7-to-8-diagram-converter-cli_completion.sh"
+```
+
+For permanent completion, keep the `CLI_JAR` assignment and command function
+from above in your shell startup file. In Bash, source the completion script
+there or install it in a Bash completion directory. In Zsh, source the script
+from your `.zshrc` instead of adding it to `$fpath`; the generated script
+initializes Bash completion compatibility when sourced.
 
 ## Developer Notes
 

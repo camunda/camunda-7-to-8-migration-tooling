@@ -21,10 +21,6 @@
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.slack.api</groupId>
-      <artifactId>slack-api-client</artifactId>
-    </dependency>
-    <dependency>
       <groupId>io.camunda</groupId>
       <artifactId>camunda-7-to-8-diagram-converter-core</artifactId>
     </dependency>

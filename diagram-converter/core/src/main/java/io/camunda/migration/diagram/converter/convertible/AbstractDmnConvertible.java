@@ -7,4 +7,21 @@
  */
 package io.camunda.migration.diagram.converter.convertible;
 
-public abstract class AbstractDmnConvertible implements Convertible {}
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+public abstract class AbstractDmnConvertible implements Convertible {
+  /**
+   * Decisions the enclosing decision must require so that rewritten references resolve on Camunda
+   * 8. Filled by visitors, applied by a conversion to the enclosing decision element.
+   */
+  private final Set<String> requirementsToAdd = new LinkedHashSet<>();
+
+  public Set<String> getRequirementsToAdd() {
+    return requirementsToAdd;
+  }
+
+  public void addRequirementToAdd(String decisionId) {
+    requirementsToAdd.add(decisionId);
+  }
+}

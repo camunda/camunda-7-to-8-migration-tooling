@@ -25,8 +25,9 @@ public class ConverterApplication {
   }
 
   @Bean
-  public DiagramConverter bpmnConverter(NotificationService notificationService) {
-    NotificationServiceFactory.getInstance().setInstance(notificationService);
+  public DiagramConverter bpmnConverter() {
+    NotificationServiceFactory.getInstance()
+        .setInstance(new NotificationService.NoopNotificationService());
     return DiagramConverterFactory.getInstance().get();
   }
 

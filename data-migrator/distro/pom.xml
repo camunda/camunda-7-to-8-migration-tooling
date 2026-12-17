@@ -72,6 +72,12 @@
         <artifactId>json-smart</artifactId>
         <version>${version.json-smart}</version>
       </dependency>
+      <!-- CVE-2026-113730: override the imported MyBatis version for the shipped distro. -->
+      <dependency>
+        <groupId>org.mybatis</groupId>
+        <artifactId>mybatis</artifactId>
+        <version>${version.mybatis}</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
