@@ -598,6 +598,8 @@ runtimeMigrator.start(); // Will skip
 
 A pull request runs the Linux jobs against the current Camunda 8 version by default. The previous-version compatibility test jobs are label-gated (`ci:previous-c8-version`), but `compile-previous-version` is not: it runs automatically when the pull request touches `data-migrator/`, `code-conversion/`, `diagram-converter/`, `.github/`, `.mvn/`, the Maven wrapper or the root `pom.xml`, and `ci-summary` requires it whenever it runs. The nightly `CI` run (`schedule`, 05:00 UTC) and manual `workflow_dispatch` runs execute the full matrix. The `CI Summary Gate` (`ci-summary`) is the merge-blocking aggregate: it fails when a job it expects to run is skipped or does not succeed, and it ignores jobs that are skipped by design.
 
+A new push to a pull request cancels the `CI` run still in progress for the previous commit, so only the newest commit holds a `CI Summary Gate` result. The cancelled run belongs to the old head and does not appear on the new one. Runs started by `schedule`, `workflow_dispatch` and `ci-label.yml` are never cancelled by a push; a label run is only superseded by a newer label run on the same pull request. Re-running an old `CI` run from the Actions tab while a newer push is in progress can cancel the newer run, so re-run only the latest run.
+
 Add a label to a pull request to opt in to more of the matrix. Adding or removing a `ci:` label re-runs CI through `ci-label.yml`. A label must exist in the repository before you can apply it; create it with the same colour as the other `ci:` labels if it is missing.
 
 | Label | Effect on the pull request |
