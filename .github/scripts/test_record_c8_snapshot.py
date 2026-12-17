@@ -193,6 +193,58 @@ class RecordC8SnapshotTest(unittest.TestCase):
         # A test-jar dependency is the jar with the tests classifier.
         self.assertEqual(rows["io.camunda:zeebe-test-container:tests"][2:4], ["20261216.200000", "99"])
 
+    def test_records_the_pom_build_of_a_dependency_when_it_differs_from_the_jar_build(self):
+        # Maven resolves the POM of every dependency to get its dependency graph, and the POM can be
+        # at another build than the jar, so a jar-only row hides the build that supplied the graph.
+        self._snapshot(
+            "camunda-db-rdbms",
+            "20261217.043012",
+            "322",
+            versions=[("jar", None, "20261217.043012-322"), ("pom", None, "20261217.041500-320")],
+        )
+        # Same build for jar and pom: one row is enough, the pom row would only repeat it.
+        self._snapshot(
+            "camunda-db-rdbms-schema",
+            "20261217.043012",
+            "322",
+            versions=[("jar", None, "20261217.043012-322"), ("pom", None, "20261217.043012-322")],
+        )
+        # A classifier jar and the main jar share one pom: it is recorded once.
+        self._snapshot(
+            "zeebe-test-container",
+            "20261217.043012",
+            "322",
+            versions=[
+                ("jar", None, "20261217.043012-322"),
+                ("jar", "tests", "20261216.200000-99"),
+                ("pom", None, "20261217.000000-321"),
+            ],
+        )
+        tree = (
+            "io.camunda:data-migrator-core:jar:8.11.0-SNAPSHOT\n"
+            "+- io.camunda:camunda-db-rdbms:jar:8.11.0-SNAPSHOT:compile\n"
+            "+- io.camunda:camunda-db-rdbms-schema:jar:8.11.0-SNAPSHOT:compile\n"
+            "+- io.camunda:zeebe-test-container:jar:8.11.0-SNAPSHOT:test\n"
+            "+- io.camunda:zeebe-test-container:jar:tests:8.11.0-SNAPSHOT:test\n"
+            "\\- org.mybatis:mybatis:jar:3.5.20:compile\n"
+        )
+        result = self._run(STUB_TREE=tree)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("::warning::", result.stdout)
+        lines = (self.record / "resolved-snapshots.txt").read_text().splitlines()[1:]
+        rows = [line.split("\t")[:4] for line in lines]
+        self.assertEqual(
+            sorted((label, ts, build) for label, _, ts, build in rows),
+            [
+                ("io.camunda:camunda-db-rdbms", "20261217.043012", "322"),
+                ("io.camunda:camunda-db-rdbms (pom)", "20261217.041500", "320"),
+                ("io.camunda:camunda-db-rdbms-schema", "20261217.043012", "322"),
+                ("io.camunda:zeebe-test-container", "20261217.043012", "322"),
+                ("io.camunda:zeebe-test-container (pom)", "20261217.000000", "321"),
+                ("io.camunda:zeebe-test-container:tests", "20261216.200000", "99"),
+            ],
+        )
+
     def test_missing_snapshot_version_for_the_resolved_file_is_not_attributed_to_another_build(self):
         self._snapshot(
             "camunda-db-rdbms", "20261217.043012", "322", versions=[("jar", None, "20261217.043012-322")]
