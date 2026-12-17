@@ -30,6 +30,10 @@ public class SharedMavenPomCacheListener implements LauncherSessionListener {
   public void launcherSessionOpened(LauncherSession session) {
     RewriteTest.defaultExecutionContextCustomizers.putIfAbsent(
         SharedMavenPomCacheListener.class,
-        ctx -> MavenExecutionContextView.view(ctx).setPomCache(SHARED_POM_CACHE));
+        ctx ->
+            MavenExecutionContextView.view(ctx)
+                .setPomCache(
+                    new PerContextMavenPomCache(
+                        new InMemoryMavenPomCache(), SHARED_POM_CACHE)));
   }
 }
