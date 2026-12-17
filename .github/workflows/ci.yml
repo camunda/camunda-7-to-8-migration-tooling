@@ -7,6 +7,17 @@ on:
     - cron: "0 5 * * *"  # Daily mornings for general CI
   workflow_call:
 
+# A new push to a pull request cancels the superseded run; no other event cancels anything.
+# - Push runs (opened/synchronize/reopened) share the group `ci-<PR number>`.
+# - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
+# - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
+#   a group per run id and never cancel or get cancelled. The regular push run produces the required
+#   `CI Summary Gate` check; a label run must not cancel it, and a cancelled label run would only leave a
+#   red `CI label escalation / CI Summary Gate` check on the head.
+concurrency:
+  group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+
 jobs:
   # Read Camunda 8 versions from pom.xml to avoid hard-coding in CI
   read-versions:
@@ -69,6 +80,7 @@ jobs:
       code-conversion: ${{ steps.filter.outputs.code-conversion }}
       diagram-converter: ${{ steps.filter.outputs.diagram-converter }}
       diagram-converter-frontend: ${{ steps.filter.outputs.diagram-converter-frontend }}
+      npm-deps: ${{ steps.filter.outputs.npm-deps }}
       shared: ${{ steps.filter.outputs.shared }}
       run-runtime: ${{ steps.filter.outputs.run-runtime }}
       run-history: ${{ steps.filter.outputs.run-history }}
@@ -93,6 +105,7 @@ jobs:
             echo "code-conversion=true" >> "$GITHUB_OUTPUT"
             echo "diagram-converter=true" >> "$GITHUB_OUTPUT"
             echo "diagram-converter-frontend=true" >> "$GITHUB_OUTPUT"
+            echo "npm-deps=true" >> "$GITHUB_OUTPUT"
             echo "shared=true" >> "$GITHUB_OUTPUT"
             echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
@@ -128,6 +141,13 @@ jobs:
             echo "diagram-converter-frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
+          # npm manifests of the projects audited by npm-audit (keep in sync with its steps)
+          if grep -qE '^(diagram-converter/webapp/src/main/javascript|data-migrator/plugins/cockpit/frontend|code-conversion/api-mapping|data-migrator/qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES"; then
+            echo "npm-deps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "npm-deps=false" >> "$GITHUB_OUTPUT"
+          fi
+
           if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "shared=true" >> "$GITHUB_OUTPUT"
           else
@@ -135,17 +155,26 @@ jobs:
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
-            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
-            echo "run-identity=true" >> "$GITHUB_OUTPUT"
             echo "run-e2e=true" >> "$GITHUB_OUTPUT"
             echo "run-db-default=true" >> "$GITHUB_OUTPUT"
           else
-            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
             echo "run-history=false" >> "$GITHUB_OUTPUT"
-            echo "run-identity=false" >> "$GITHUB_OUTPUT"
             echo "run-e2e=false" >> "$GITHUB_OUTPUT"
             echo "run-db-default=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # The runtime and identity integration tests depend on data-migrator/core only, not on the
+          # cockpit frontend or the e2e-tests npm projects. A change that only touches their npm
+          # manifests does not need these shards: `distro` still builds the cockpit frontend and `e2e`
+          # still runs the e2e-tests project.
+          BACKEND_CHANGED_FILES=$(grep -vE '^data-migrator/(plugins/cockpit/frontend|qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES" || true)
+          if grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)' <<< "$BACKEND_CHANGED_FILES"; then
+            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
+            echo "run-identity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
+            echo "run-identity=false" >> "$GITHUB_OUTPUT"
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|code-conversion/|diagram-converter/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
@@ -185,13 +214,19 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-          cache: ""
+          # Restore the shared cache, but never save the partial one that `mvn validate` resolves.
+          cache-save: "false"
 
       - name: Resolve dependencies
         if: env.RESOLVE_MAVEN == 'true'
         run: mvn validate --batch-mode -Pdistro,integration,e2e
 
+  # Advisories are published independently of a pull request's change, so a pull request is gated on
+  # npm-audit only when it changes an npm manifest. The nightly and manual runs always audit, and a
+  # finding is reported through the nightly-red issue. Keep in sync with EXPECT_NPM_AUDIT in ci-summary.
   npm-audit:
+    needs: [detect-changes]
+    if: github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -240,10 +275,19 @@ jobs:
     needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
     timeout-minutes: 70
+    # Also runs for the label-triggered runtime and database shards (like it-build), because it runs
+    # the core and Cockpit unit tests that those shards no longer run themselves.
     if: |
       github.event_name != 'pull_request' ||
       needs.detect-changes.outputs.data-migrator == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      needs.detect-changes.outputs.shared == 'true' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:runtime') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:all')
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -255,6 +299,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Test CI scripts
+        run: python3 .github/scripts/test_configure_registry_mirror.py
+
+      - name: Check runtime test shards
+        # Every runtime integration test class must run in exactly one shard.
+        run: |
+          python3 .github/scripts/test_check_runtime_shards.py
+          python3 .github/scripts/check_runtime_shards.py
 
       - name: Import secrets
         id: secrets
@@ -280,7 +333,8 @@ jobs:
 
       - name: Build data-migrator distribution
         working-directory: data-migrator
-        run: mvn clean install -Dmaven.test.skip --batch-mode
+        # Also runs the core and Cockpit unit tests once; the integration-test shards no longer repeat them.
+        run: mvn clean install --batch-mode
 
       - name: Upload distro
         uses: actions/upload-artifact@v7
@@ -324,6 +378,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -347,6 +405,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Login to Camunda Registry
         uses: docker/login-action@v4
@@ -412,10 +471,17 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.code-conversion == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.code-conversion == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -453,6 +519,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Build and test code-conversion module on Windows
         working-directory: code-conversion
@@ -491,6 +558,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -581,10 +652,17 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.diagram-converter == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.diagram-converter == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -699,14 +777,106 @@ jobs:
         with:
           build_status: ${{ job.status }}
 
-  it-runtime-h2:
+  # Builds the modules that the runtime integration-test shards depend on once and hands them over
+  # as an artifact, instead of every shard rebuilding core, distro and assembly (and the Cockpit npm
+  # build). The core and Cockpit unit tests run once in the distro job.
+  it-build:
     permissions:
       contents: read
       id-token: write
     needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    # Split the runtime suite into 4 parallel shards (was 1 serial job, ~53 min).
+    timeout-minutes: 30
+    # Must run whenever it-runtime-h2 or it-runtime-db runs; a skipped it-build skips the shards.
+    if: |
+      github.event_name != 'pull_request' ||
+      needs.detect-changes.outputs.run-runtime == 'true' ||
+      needs.detect-changes.outputs.run-db-default == 'true' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:runtime') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:all')
+    steps:
+      - name: Start build monitor
+        uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
+        continue-on-error: true
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Import secrets
+        id: secrets
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          role: ${{ secrets.VAULT_JWT_ROLE }}
+          path: ${{ secrets.VAULT_JWT_PATH }}
+          jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          secrets: |
+            secret/data/products/cambpm/ci/nexus USER | NEXUS_APP_CAMUNDA_COM_USR;
+            secret/data/products/cambpm/ci/nexus PASSWORD | NEXUS_APP_CAMUNDA_COM_PSW;
+
+      - name: Setup Maven
+        uses: ./.github/actions/setup-maven
+        with:
+          vault-address: ${{ secrets.VAULT_ADDR }}
+          vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Build core, distro and assembly
+        # The root POM is the parent of the data-migrator POM, so the shards need it in ~/.m2 too.
+        run: |
+          mvn -N install -Dmaven.test.skip --batch-mode
+          mvn -f data-migrator/pom.xml install -Dmaven.test.skip --batch-mode -pl assembly -am
+
+      - name: Package build outputs
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/it-build"
+          mkdir -p "$out"
+          # Project artifacts installed into ~/.m2 (without the unused tar.gz distribution).
+          (cd "$HOME" && tar --exclude='*.tar.gz' -cf "$out/m2.tar" \
+            .m2/repository/io/camunda/camunda-7-to-8-migration-tooling-root \
+            .m2/repository/io/camunda/camunda-7-to-8-data-migrator*)
+          # Files the integration tests read from the workspace (ArchitectureTest, DistributionSmokeTest).
+          (cd "$GITHUB_WORKSPACE" && tar -cf "$out/workspace.tar" \
+            data-migrator/distro/target/classes \
+            data-migrator/assembly/target/camunda-7-to-8-data-migrator-*.zip)
+          ls -lh "$out"
+
+      - name: Upload build outputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: it-build
+          path: ${{ runner.temp }}/it-build
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+      - name: Submit build status
+        if: always()
+        continue-on-error: true
+        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        with:
+          build_status: ${{ job.status }}
+
+  it-runtime-h2:
+    permissions:
+      contents: read
+      id-token: write
+    needs: [detect-changes, dependency-check, it-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Split the runtime suite into 6 parallel shards of about 14 to 15 min of test time each.
     # Each shard name matches its Maven profile (runtime-<shard>) and describes
     # the sub-set of test packages it covers.
     outputs:
@@ -717,8 +887,10 @@ jobs:
         shard:
           - core          # runtime root + persistence + distribution (catch-all for new packages)
           - element       # runtime.element + runtime.datasource
-          - jobtype       # runtime.jobtype + runtime.tenant
+          - jobtype       # runtime.jobtype
           - variables     # runtime.variables
+          - tenant        # runtime.tenant
+          - interceptor   # runtime.variables.interceptor
     if: |
       github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
@@ -743,6 +915,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -765,9 +944,21 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Restore build outputs
+        uses: ./.github/actions/restore-it-build
+
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.shard == 'core'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Pintegration,runtime-core
+          artifact-name: c8-snapshot-it-runtime-h2
+
       - name: Run ${{ matrix.shard }} runtime tests with H2
         working-directory: data-migrator
-        run: mvn verify -Pintegration,runtime-${{ matrix.shard }}
+        run: mvn verify -Pintegration,runtime-${{ matrix.shard }} -pl qa/integration-tests
 
       - name: Submit build status
         if: always()
@@ -806,6 +997,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -892,7 +1090,7 @@ jobs:
 
   # Runtime integration tests for non-H2 databases (label-gated on PRs)
   it-runtime-db:
-    needs: prepare-db-matrix
+    needs: [prepare-db-matrix, it-build]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions:
@@ -903,7 +1101,7 @@ jobs:
       matrix:
         database: ${{ fromJSON(needs.prepare-db-matrix.outputs.databases) }}
         # Keep every runtime test fork below Surefire's 65-minute timeout.
-        suite: [core, element, jobtype, variables]
+        suite: [core, element, jobtype, variables, tenant, interceptor]
     steps:
       - name: Start build monitor
         uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
@@ -913,6 +1111,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -935,9 +1140,12 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Restore build outputs
+        uses: ./.github/actions/restore-it-build
+
       - name: Run ${{ matrix.suite }} runtime tests with ${{ matrix.database }}
         working-directory: data-migrator
-        run: mvn verify -P${{ matrix.database }},integration,runtime-${{ matrix.suite }}
+        run: mvn verify -P${{ matrix.database }},integration,runtime-${{ matrix.suite }} -pl qa/integration-tests
 
       - name: Submit build status
         if: always()
@@ -968,6 +1176,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1028,6 +1243,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1069,17 +1291,21 @@ jobs:
     timeout-minutes: 70
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
-      github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
-      (github.event_name == 'pull_request' && (
-        contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
         (
-          needs.detect-changes.outputs.run-history == 'true' &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+          (
+            needs.detect-changes.outputs.run-history == 'true' &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          )
         )
-      ))
+      )
     steps:
       - name: Start build monitor
         uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
@@ -1157,6 +1383,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1178,6 +1411,15 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Pintegration,identity-only
+          artifact-name: c8-snapshot-it-identity-h2
 
       - name: Run identity tests with H2
         working-directory: data-migrator
@@ -1211,6 +1453,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1273,6 +1522,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1350,7 +1606,10 @@ jobs:
       id-token: write
     needs: [read-versions, dependency-check]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Mitigation, not a root-cause fix (#4444): 5 of 88 nightlies hit the old 30-minute limit while
+    # successful runs took 24.2 min (p50) to 29.3 min (p99). The variance is in the dependency
+    # resolving recipes tests, and whether the network or the runner causes it is not known.
+    timeout-minutes: 45
     if: |
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
@@ -1366,6 +1625,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -1389,6 +1652,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Login to Camunda Registry
         uses: docker/login-action@v4
@@ -1434,6 +1698,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -1493,6 +1761,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ needs.read-versions.outputs.camunda-8-previous-docker-image-version }}
 
       - name: Import secrets
         id: secrets
@@ -1577,7 +1852,7 @@ jobs:
         database: [postgresql, postgresql-15, oracle, oracle-19, mysql, mariadb, mariadb-10, sqlserver]
         camunda-version: ${{ fromJSON(needs.read-versions.outputs.camunda-versions) }}
         # Keep every test fork below Surefire's 65-minute hang detector.
-        suite: [runtime-core, runtime-element, runtime-jobtype, runtime-variables, history-only, identity-only]
+        suite: [runtime-core, runtime-element, runtime-jobtype, runtime-variables, runtime-tenant, runtime-interceptor, history-only, identity-only]
         include:
           - camunda-version: ${{ needs.read-versions.outputs.camunda-8-version }}
             camunda-docker-image-version: ${{ needs.read-versions.outputs.camunda-8-docker-image-version }}
@@ -1594,6 +1869,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ matrix.camunda-docker-image-version }}
 
       - name: Import secrets
         id: secrets
@@ -1615,6 +1897,15 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.database == 'postgresql' && matrix.suite == 'runtime-core'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Ppostgresql,integration,runtime-core -Dversion.camunda-8=${{ matrix.camunda-version }} -Dc8.api=${{ matrix.c8-api }}
+          artifact-name: c8-snapshot-matrix-${{ matrix.camunda-version }}
 
       - name: Run ${{ matrix.suite }} tests with ${{ matrix.database }} (Camunda ${{ matrix.camunda-version }})
         working-directory: data-migrator
@@ -1645,6 +1936,7 @@ jobs:
       - diagram-converter-frontend
       - diagram-converter-windows
       - compile-previous-version
+      - it-build
       - it-runtime-h2
       - it-history-h2
       - it-history-h2-windows
@@ -1656,16 +1948,17 @@ jobs:
       actions: read
       contents: read
     env:
-      EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_NPM_AUDIT: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true' }}
+      EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') || contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') || contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') || contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') || contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') || contains(github.event.pull_request.labels.*.name, 'ci:db:all') }}
       EXPECT_CODE_CONVERSION: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_DIAGRAM_CONVERTER: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_DIAGRAM_CONVERTER_FRONTEND: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter-frontend == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_COMPILE_PREVIOUS: ${{ github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run-compile-previous-version == 'true' }}
       EXPECT_RUNTIME_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || (needs.detect-changes.outputs.run-runtime == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:history') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
       EXPECT_HISTORY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
-      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
+      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')))) }}
       EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
@@ -1697,7 +1990,7 @@ jobs:
 
             const requiredChecks = [
               { key: "dependency-check", label: "dependency-check", expected: true },
-              { key: "npm-audit", label: "npm-audit", expected: true },
+              { key: "npm-audit", label: "npm-audit", expected: parseBool(process.env.EXPECT_NPM_AUDIT) },
               { key: "distro", label: "distro", expected: parseBool(process.env.EXPECT_DISTRO) },
               { key: "code-conversion", label: "code-conversion", expected: parseBool(process.env.EXPECT_CODE_CONVERSION) },
               { key: "code-conversion-windows", label: "code-conversion-windows", expected: parseBool(process.env.EXPECT_CODE_CONVERSION_WINDOWS) },
@@ -1705,6 +1998,7 @@ jobs:
               { key: "diagram-converter-frontend", label: "diagram-converter-frontend", expected: parseBool(process.env.EXPECT_DIAGRAM_CONVERTER_FRONTEND) },
               { key: "diagram-converter-windows", label: "diagram-converter-windows", expected: parseBool(process.env.EXPECT_DIAGRAM_CONVERTER_WINDOWS) },
               { key: "compile-previous-version", label: "compile-previous-version", expected: parseBool(process.env.EXPECT_COMPILE_PREVIOUS) },
+              { key: "it-build", label: "it-build", expected: parseBool(process.env.EXPECT_RUNTIME_H2), blockOnRed: true },
               { key: "it-runtime-h2", label: "it-runtime-h2", expected: parseBool(process.env.EXPECT_RUNTIME_H2) },
               { key: "it-history-h2", label: "it-history-h2", expected: parseBool(process.env.EXPECT_HISTORY_H2) },
               { key: "it-history-h2-windows", label: "it-history-h2-windows", expected: parseBool(process.env.EXPECT_HISTORY_H2_WINDOWS) },
@@ -1722,6 +2016,11 @@ jobs:
                 result,
               });
               if (!check.expected) {
+                // A shared build that failed blocks even when its consumers are not expected;
+                // an intentional skip does not.
+                if (check.blockOnRed && !["success", "skipped"].includes(result)) {
+                  failing.push(`${check.label} finished with '${result}'`);
+                }
                 continue;
               }
               if (result === "skipped") {
@@ -1750,7 +2049,8 @@ jobs:
             });
             const runs = runsResponse.data.workflow_runs ?? [];
 
-            const completedRuns = runs.filter((run) => run.created_at && run.updated_at);
+            // Runs cancelled because a newer push superseded them end early and would skew the budgets.
+            const completedRuns = runs.filter((run) => run.created_at && run.updated_at && run.conclusion !== "cancelled");
             const feedbackDurations = completedRuns.map((run) => durationMinutes(run.created_at, run.updated_at));
 
             const run = await github.rest.actions.getWorkflowRun({
@@ -1836,12 +2136,13 @@ jobs:
       - diagram-converter-frontend
       - compile-previous-version
       - diagram-converter-windows
+      - it-build
       - it-runtime-h2
       - it-history-h2
       - it-history-h2-windows
       - it-identity-h2
       - e2e
-    if: failure() && fromJSON(github.run_attempt) < 3
+    if: failure() && !cancelled() && fromJSON(github.run_attempt) < 3
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
