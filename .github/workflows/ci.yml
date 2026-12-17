@@ -265,6 +265,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check runtime test shards
+        # Every runtime integration test class must run in exactly one shard.
+        run: |
+          python3 .github/scripts/test_check_runtime_shards.py
+          python3 .github/scripts/check_runtime_shards.py
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -743,7 +749,7 @@ jobs:
     needs: [detect-changes, it-build]
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Split the runtime suite into 4 parallel shards (was 1 serial job, ~53 min).
+    # Split the runtime suite into 6 parallel shards of about 14 to 15 min of test time each.
     # Each shard name matches its Maven profile (runtime-<shard>) and describes
     # the sub-set of test packages it covers.
     outputs:
@@ -754,8 +760,10 @@ jobs:
         shard:
           - core          # runtime root + persistence + distribution (catch-all for new packages)
           - element       # runtime.element + runtime.datasource
-          - jobtype       # runtime.jobtype + runtime.tenant
+          - jobtype       # runtime.jobtype
           - variables     # runtime.variables
+          - tenant        # runtime.tenant
+          - interceptor   # runtime.variables.interceptor
     if: |
       github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
@@ -928,7 +936,8 @@ jobs:
       fail-fast: false
       matrix:
         database: ${{ fromJSON(needs.prepare-db-matrix.outputs.databases) }}
-        suite: [core, element, jobtype, variables]
+        # Keep every runtime test fork below Surefire's 65-minute timeout.
+        suite: [core, element, jobtype, variables, tenant, interceptor]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1509,7 +1518,7 @@ jobs:
         database: [postgresql, postgresql-15, oracle, oracle-19, mysql, mariadb, mariadb-10, sqlserver]
         camunda-version: ${{ fromJSON(needs.read-versions.outputs.camunda-versions) }}
         # Keep every test fork below Surefire's 65-minute hang detector.
-        suite: [runtime-core, runtime-element, runtime-jobtype, runtime-variables, history-only, identity-only]
+        suite: [runtime-core, runtime-element, runtime-jobtype, runtime-variables, runtime-tenant, runtime-interceptor, history-only, identity-only]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
