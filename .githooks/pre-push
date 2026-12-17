@@ -1,0 +1,224 @@
+#!/bin/sh
+#
+# Versioned pre-push hook: catch format, compile and POM errors locally, so they do not cost a
+# ~25-minute CI run. Enable once per clone with:
+#
+#   git config core.hooksPath .githooks
+#
+# For every tool module touched by the commits being pushed it runs the fast tier, taken from the
+# AGENTS.md files and CI: format check and unit tests (diagram-converter), recipe unit tests
+# (code-conversion), compile plus the ArchUnit ArchitectureTest (data-migrator). The fast tier needs
+# no Docker, runs no integration profiles, and never modifies the working tree. PREPUSH_FULL=1 adds
+# the heavy Docker-based verification (see below).
+#
+# Environment:
+#   SKIP_PREPUSH=1     skip all checks (a warning is printed; CI still runs them)
+#   PREPUSH_DRY_RUN=1  print the detected modules and the commands that would run, run nothing
+#   PREPUSH_FULL=1     also run the Docker-based verification (code-conversion verify, data-migrator
+#                      verify -Pintegration); slow, opt-in, fails if Docker is unavailable
+#   PREPUSH_BASE=<rev> compare against <rev> instead of the pushed remote tip / upstream / origin/main
+#   PREPUSH_MVN=<cmd>  Maven executable to use (default: mvn)
+
+set -u
+
+ZERO=0000000000000000000000000000000000000000
+MVN=${PREPUSH_MVN:-mvn}
+DRY_RUN=${PREPUSH_DRY_RUN:-}
+[ "$DRY_RUN" = 0 ] && DRY_RUN=
+
+say() { printf 'pre-push: %s\n' "$*" >&2; }
+
+case "${SKIP_PREPUSH:-}" in
+  '' | 0) ;;
+  *)
+    say "WARNING: SKIP_PREPUSH is set, skipping ALL local format/compile checks."
+    say "WARNING: CI still runs them; a violation will cost a full CI run."
+    exit 0
+    ;;
+esac
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+cd "$ROOT" || exit 1
+
+# Resolve the revision the pushed commits are compared with.
+# Fast-forward push: the remote tip (exactly the new commits). Otherwise (new branch, force push):
+# the merge base with the upstream branch, falling back to origin/main.
+base_for() { # $1 = local sha, $2 = remote sha
+  if [ -n "${PREPUSH_BASE:-}" ]; then
+    git rev-parse --verify --quiet "${PREPUSH_BASE}^{commit}" && return 0
+    return 1
+  fi
+  if [ "$2" != "$ZERO" ] && git merge-base --is-ancestor "$2" "$1" 2>/dev/null; then
+    printf '%s\n' "$2"
+    return 0
+  fi
+  for ref in '@{upstream}' origin/main; do
+    if git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null; then
+      git merge-base "$1" "$ref" 2>/dev/null && return 0
+    fi
+  done
+  return 1
+}
+
+CHANGED=$(mktemp "${TMPDIR:-/tmp}/prepush.XXXXXX") || exit 1
+trap 'rm -f "$CHANGED"' EXIT HUP INT TERM
+ALL_MODULES=0
+
+collect() { # $1 = local sha, $2 = remote sha
+  if base=$(base_for "$1" "$2") && [ -n "$base" ]; then
+    git diff --name-only "$base" "$1" >>"$CHANGED"
+  else
+    say "WARNING: cannot determine a base revision (no upstream, no origin/main); checking all modules."
+    ALL_MODULES=1
+  fi
+}
+
+SAW_REF=0
+if [ -t 0 ]; then
+  : # run by hand without git feeding refs on stdin
+else
+  while read -r _ local_sha _ remote_sha; do
+    [ -n "${local_sha:-}" ] || continue
+    SAW_REF=1
+    [ "$local_sha" = "$ZERO" ] && continue # branch deletion: nothing to check
+    SAW_REF=2
+    collect "$local_sha" "$remote_sha"
+  done
+fi
+if [ "$SAW_REF" = 1 ]; then
+  say "only deleting refs; nothing to check."
+  exit 0
+fi
+if [ "$SAW_REF" = 0 ]; then
+  collect "$(git rev-parse HEAD)" "$ZERO"
+fi
+
+# A module needs checking when a file that influences its format or compilation changed.
+# Front-end sources are built by npm, which this hook deliberately does not run.
+# Markdown only matters for diagram-converter, the one module whose Spotless config formats it.
+relevant() { # $1 = module, $2 = path
+  case "$2" in
+    "$1"/*) ;;
+    *) return 1 ;;
+  esac
+  case "$2" in
+    */src/main/javascript/* | */node_modules/* | data-migrator/plugins/cockpit/frontend/* | code-conversion/api-mapping/*)
+      return 1
+      ;;
+  esac
+  case "$1:$2" in
+    diagram-converter:*) return 0 ;;
+    *:*.md) return 1 ;;
+  esac
+  return 0
+}
+
+MODULES=""
+for module in diagram-converter code-conversion data-migrator; do
+  hit=$ALL_MODULES
+  if [ "$hit" = 0 ]; then
+    while IFS= read -r path; do
+      if relevant "$module" "$path"; then
+        hit=1
+        break
+      fi
+    done <"$CHANGED"
+  fi
+  # A root POM or Maven config change can break every module.
+  if [ "$hit" = 0 ] && grep -qE '^(pom\.xml|\.mvn/)' "$CHANGED"; then
+    hit=1
+  fi
+  [ "$hit" = 1 ] && MODULES="$MODULES $module"
+done
+
+if [ -z "$MODULES" ]; then
+  say "no changes in diagram-converter, code-conversion or data-migrator; nothing to check."
+  exit 0
+fi
+say "modules to check:$MODULES"
+
+# Docker is only needed by diagram-converter's qa module (Testcontainers) and by the opt-in full tier.
+docker_available() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
+if [ -n "$DRY_RUN" ]; then HAVE_DOCKER=1; elif docker_available; then HAVE_DOCKER=1; else HAVE_DOCKER=0; fi
+
+FAILED=""
+run() { # $1 = module, rest = command
+  module=$1
+  shift
+  if [ -n "$DRY_RUN" ]; then
+    printf 'pre-push [dry-run] (%s): ' "$module" >&2
+    printf '%s ' "$@" >&2
+    printf '\n' >&2
+    return 0
+  fi
+  say "($module) $*"
+  if ! "$@"; then
+    FAILED="$FAILED $module"
+    say "FAILED ($module): $*"
+    return 1
+  fi
+}
+
+if [ -z "$DRY_RUN" ] && ! command -v "$MVN" >/dev/null 2>&1; then
+  say "ERROR: '$MVN' not found on PATH (Java 21 and Maven 3.6+ are required, see AGENTS.md)."
+  say "Install Maven, or skip once with: SKIP_PREPUSH=1 git push"
+  exit 1
+fi
+
+FULL=${PREPUSH_FULL:-}
+[ "$FULL" = 0 ] && FULL=
+if [ -n "$FULL" ] && [ "$HAVE_DOCKER" = 0 ]; then
+  say "ERROR: PREPUSH_FULL is set but Docker is not available (docker info failed)."
+  exit 1
+fi
+
+# Fast tier (default): the commands CI runs first for the module, minus anything that needs
+# Docker, so the common red causes (format, compile, unit-level test failures) are caught locally.
+# Full tier (PREPUSH_FULL=1): additionally the Docker-based verification CI runs; this takes long.
+for module in $MODULES; do
+  case "$module" in
+    diagram-converter)
+      # Same as the CI job: Spotless check (java, pom, markdown), compile, unit tests, license
+      # check. checkFormat fails instead of reformatting, so the working tree is never modified.
+      if [ "$HAVE_DOCKER" = 1 ]; then
+        run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat
+      else
+        say "WARNING: Docker not available, leaving out diagram-converter/qa (Testcontainers); CI still runs it."
+        run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat -pl '!qa'
+      fi
+      ;;
+    code-conversion)
+      # No formatter is configured here (see code-conversion/AGENTS.md): unit tests of the recipes.
+      run "$module" "$MVN" -B -q test -pl code-conversion/recipes -am
+      [ -n "$FULL" ] && run "$module" "$MVN" -f code-conversion/pom.xml -B verify
+      ;;
+    data-migrator)
+      # Compile main and test sources of every module except the cockpit plugin (needs Node.js)
+      # and assembly (packaging only), as the "previous Camunda 8 version" CI job does.
+      run "$module" "$MVN" -f data-migrator/pom.xml -B -q compile test-compile -pl '!plugins/cockpit,!assembly'
+      # ArchUnit rules, with the commands from .github/pull_request_template.md. The test needs the
+      # distro artifacts in the local Maven repository, but no Docker.
+      run "$module" "$MVN" -B -q install -DskipTests -pl data-migrator/distro -am &&
+        run "$module" "$MVN" -B -q test -Pintegration -pl data-migrator/qa/integration-tests -Dtest=ArchitectureTest
+      [ -n "$FULL" ] && run "$module" "$MVN" -f data-migrator/pom.xml -B verify -Pintegration
+      ;;
+  esac
+done
+
+if [ -n "$DRY_RUN" ]; then
+  say "dry run complete, nothing was executed."
+  exit 0
+fi
+
+if [ -n "$FAILED" ]; then
+  say "push blocked, failed modules:$FAILED"
+  case "$FAILED" in
+    *diagram-converter*)
+      say "hint: for a Spotless violation run 'mvn -f diagram-converter/pom.xml spotless:apply'"
+      ;;
+  esac
+  say "hint: fix the errors above and push again, or skip once with 'SKIP_PREPUSH=1 git push' (CI still runs the checks)."
+  exit 1
+fi
+say "all checks passed."
+exit 0
