@@ -58,6 +58,48 @@ public class ExpressionTransformerTest {
             expressionToFeel("${x}").isMappedTo("=x"),
             expressionToFeel("#{x>5}").isMappedTo("=x>5"),
             expressionToFeel("#{x gt 5}").isMappedTo("=x > 5"),
+            expressionToFeel(
+                    "${validation ? \"service_and_location_onboarding_dry_run\" : \"service_and_location_onboarding\"}")
+                .isMappedTo(
+                    "=if validation then \"service_and_location_onboarding_dry_run\" else \"service_and_location_onboarding\""),
+            expressionToFeel("${!flag?'a':'b'}").isMappedTo("=if not(flag) then \"a\" else \"b\""),
+            expressionToFeel("${x gt 5 && empty y ? 1 : 2}")
+                .isMappedTo("=if x > 5 and y=null then 1 else 2"),
+            expressionToFeel("${a ? 1 : b ? 2 : 3}")
+                .isMappedTo("=if a then 1 else if b then 2 else 3"),
+            expressionToFeel("${a ? b ? 1 : 2 : 3}")
+                .isMappedTo("=if a then if b then 1 else 2 else 3"),
+            expressionToFeel("${x ? 'a?b' : \"c:d\"}")
+                .isMappedTo("=if x then \"a?b\" else \"c:d\""),
+            expressionToFeel("${x ? list[0] : map[\"k\"]}")
+                .isMappedTo("=if x then list[1] else map.k"),
+            expressionToFeel("${x ? a.foo() : b}")
+                .isMappedTo("${x ? a.foo() : b}")
+                .hasMethodInvocation(true),
+            expressionToFeel("${(x ? 1 : 2) + 3}")
+                .isMappedTo("${(x ? 1 : 2) + 3}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${items[x ? 0 : 1]}")
+                .isMappedTo("${items[x ? 0 : 1]}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${a ? b}").isMappedTo("${a ? b}").hasUnsupportedSyntax(true),
+            expressionToFeel("${'true' ? 1 : 2}")
+                .isMappedTo("${'true' ? 1 : 2}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${execution.getVariable('a') ? execution.getVariable('b') : 'c'}")
+                .isMappedTo("=if a then b else \"c\""),
+            expressionToFeel("${x ? 'true' ? 1 : 2 : 3}")
+                .isMappedTo("${x ? 'true' ? 1 : 2 : 3}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${a ? b : c : d}")
+                .isMappedTo("${a ? b : c : d}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("Mode: ${x ? 'a' : 'b'}")
+                .isMappedTo("Mode: ${x ? 'a' : 'b'}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${" + "a ? 1 : ".repeat(101) + "2}")
+                .isMappedTo("${" + "a ? 1 : ".repeat(101) + "2}")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("#{x < 5}").isMappedTo("=x < 5"),
             expressionToFeel("#{x lt 5}").isMappedTo("=x < 5"),
             expressionToFeel("#{x==5}").isMappedTo("=x=5"),
@@ -432,6 +474,7 @@ public class ExpressionTransformerTest {
             expressionToFeelDmn("").isMappedTo(null),
             expressionToFeelDmn("${someVariable}").isMappedTo("someVariable"),
             expressionToFeelDmn("${execution.getVariable(\"a\")}").isMappedTo("a"),
+            expressionToFeelDmn("${x ? 1 : 2}").isMappedTo("if x then 1 else 2"),
             expressionToFeelDmn("${execution.getVariable(\"my var\")}").isMappedTo("`my var`"),
             expressionToFeelDmn("${execution.getVariable(\"a`b\")}")
                 .isMappedTo("${execution.getVariable(\"a`b\")}")
