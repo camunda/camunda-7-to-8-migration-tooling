@@ -375,7 +375,10 @@ public class ConverterControllerTest {
             .withCSVParser(new CSVParserBuilder().withSeparator(';').build())
             .build()) {
       List<String[]> all = reader.readAll();
-      assertThat(all).hasSize(2);
+      assertThat(all).hasSize(3);
+      assertThat(all.subList(1, all.size()))
+          .extracting(row -> row[5])
+          .containsExactlyInAnyOrder("synchronous-service-task", "delegate-expression-as-job-type");
     } catch (CsvException e) {
       throw new RuntimeException(e);
     }
@@ -484,13 +487,14 @@ public class ConverterControllerTest {
       XSSFSheet sheet = workbook.getSheet("AnalysisResults");
       assertThat(sheet).as("Sheet 'AnalysisResults' should exist").isNotNull();
 
-      // Collect values from rows 1 and 2, column 0
-      String filename1 = sheet.getRow(1).getCell(0).getStringCellValue();
-      String filename2 = sheet.getRow(2).getCell(0).getStringCellValue();
+      // Collect the filename column of all data rows
+      List<String> filenames = new ArrayList<>();
+      for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+        filenames.add(sheet.getRow(i).getCell(0).getStringCellValue());
+      }
 
       // Assert both expected filenames are present, order-independent
-      assertThat(List.of(filename1, filename2))
-          .containsExactlyInAnyOrder("example.bpmn", "example2.bpmn");
+      assertThat(filenames).contains("example.bpmn", "example2.bpmn");
     }
   }
 
