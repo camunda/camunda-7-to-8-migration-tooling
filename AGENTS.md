@@ -128,6 +128,46 @@ mvn -f diagram-converter/pom.xml verify -Pdistro,checkFormat
 mvn verify -pl code-conversion/recipes -am
 ```
 
+#### Pre-push checks
+
+The repository ships a versioned `pre-push` hook in `.githooks/` that catches
+format, compile and unit-test failures before they cost a CI run. Enable it once
+per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+For each of `diagram-converter`, `code-conversion` and `data-migrator` touched by
+the pushed commits, the hook runs a fast tier that needs no Docker and does not
+modify the working tree. It needs Java 21, Maven and a normal build's artifact
+access (the diagram-converter webapp also installs Node.js through Maven).
+
+Agents must run these checks before every push, for every module they changed.
+The hook runs exactly these commands (from the repository root), so run them by
+hand where the hook is not enabled:
+
+```bash
+# diagram-converter: same as CI; add -pl '!qa' when Docker is unavailable
+mvn -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat
+# code-conversion: recipe unit tests
+mvn -B -q test -pl code-conversion/recipes -am
+# data-migrator: compile, then the ArchUnit ArchitectureTest
+mvn -f data-migrator/pom.xml -B -q compile test-compile -pl '!plugins/cockpit,!assembly'
+mvn -B -q install -DskipTests -pl data-migrator/distro -am
+mvn -B -q test -Pintegration -pl data-migrator/qa/integration-tests -Dtest=ArchitectureTest
+```
+
+The fast tier catches about half of the first-attempt red PR jobs. The next tier,
+which needs Docker and runs the heavy `mvn verify -Pintegration` suites (and
+`mvn verify` for code-conversion), catches about 84% in total. It is opt-in
+because it takes long: `PREPUSH_FULL=1 git push`.
+
+`PREPUSH_DRY_RUN=1 git push` prints the detected modules and commands without
+running them. `SKIP_PREPUSH=1 git push` skips the checks with a printed warning;
+use it only when a check cannot run in your environment and say so in the PR,
+because CI still runs the full checks.
+
 ### Work tracking and change evidence
 
 Every implementation task must be linked to a GitHub issue or pull request before
