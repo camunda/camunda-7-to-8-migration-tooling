@@ -86,6 +86,8 @@ public class ExpressionTransformerTest {
             expressionToFeel("${'true' ? 1 : 2}")
                 .isMappedTo("${'true' ? 1 : 2}")
                 .hasUnsupportedSyntax(true),
+            expressionToFeel("${execution.getVariable('a') ? execution.getVariable('b') : 'c'}")
+                .isMappedTo("=if a then b else \"c\""),
             expressionToFeel("${x ? 'true' ? 1 : 2 : 3}")
                 .isMappedTo("${x ? 'true' ? 1 : 2 : 3}")
                 .hasUnsupportedSyntax(true),

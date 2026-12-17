@@ -395,6 +395,7 @@ public class ExpressionTransformer {
     }
     protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     protectedExpression = replaceQuotedPropertyAccesses(protectedExpression, stringLiterals);
+    protectedExpression = replaceExecutionGetVariableCalls(protectedExpression, stringLiterals);
     String replaced =
         protectedExpression.indexOf('?') < 0
             ? replaceOperators(protectedExpression, stringLiterals)
@@ -444,7 +445,10 @@ public class ExpressionTransformer {
       return replaceOperators(operand, stringLiterals);
     }
     // JUEL coerces a string condition to Boolean ('true' is true); FEEL takes the else branch.
-    if (stringLiterals.stream().anyMatch(literal -> literal.placeholder().equals(operand))) {
+    // A literal with a FEEL value is an execution.getVariable key, so it is a variable.
+    if (stringLiterals.stream()
+        .anyMatch(
+            literal -> literal.placeholder().equals(operand) && literal.feelValue() == null)) {
       throw new UnconvertibleExpressionException("string literal as condition");
     }
     String condition = replaceOperators(operand, stringLiterals);
@@ -477,7 +481,6 @@ public class ExpressionTransformer {
             .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
             .replaceAll(" \\|\\| ", " or ");
-    replaced = replaceExecutionGetVariableCalls(replaced, stringLiterals);
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
