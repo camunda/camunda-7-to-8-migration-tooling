@@ -106,6 +106,17 @@ listeners, both available from 8.6, and Camunda 8.10's
 `zeebe:jobPriorityDefinition` conversion. For example, a Camunda 7 job priority
 is reported as unsupported for an 8.9 target but is converted for an 8.10 target.
 
+By default, non-FEEL script tasks are converted to the community
+[Script Connector](https://github.com/camunda-community-hub/script-connector)
+(`io.camunda.community:script-connector:1`), configured like its element template.
+Install the connector in the target runtime and map the process variables the script
+needs into its `context` input, which the converter initializes to an empty map.
+External script resources without a scheme or with `classpath://` are rewritten to the
+connector's `classpath:` form; the connector derives their language from the file suffix.
+`deployment://` resources, expressions and other schemes are reported for manual migration.
+FEEL scripts remain in-engine for Camunda 8.2 and later; older targets, and a custom
+`zeebe-job-type.script`, keep the legacy script worker conversion.
+
 See it in action in the **[Camunda 7 to 8 Migration Example](https://github.com/camunda-community-hub/camunda-7-to-8-migration-example)**.
 
 ## Understanding Conversions

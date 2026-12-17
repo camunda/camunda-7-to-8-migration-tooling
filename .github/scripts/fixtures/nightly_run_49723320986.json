@@ -1,0 +1,12 @@
+{
+  "id": 49723320986,
+  "name": "CI",
+  "event": "schedule",
+  "head_branch": "main",
+  "head_sha": "ccafcb0680cad5018e88f76a1d42a1d7953a9fda",
+  "status": "completed",
+  "conclusion": "failure",
+  "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986",
+  "run_attempt": 1,
+  "run_started_at": "2026-12-16T05:04:16Z"
+}

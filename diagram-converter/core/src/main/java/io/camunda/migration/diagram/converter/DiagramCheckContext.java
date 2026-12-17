@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public class DiagramCheckContext {
@@ -23,6 +24,7 @@ public class DiagramCheckContext {
 
   private final Map<DomElement, Convertible> convertibles = new HashMap<>();
   private final Map<String, List<ElementCheckResult>> referencesToCreate = new HashMap<>();
+  private final Map<Object, Object> checkScopedValues = new HashMap<>();
 
   public Map<DomElement, Convertible> getConvertibles() {
     return convertibles;
@@ -52,5 +54,19 @@ public class DiagramCheckContext {
 
   public Map<String, List<ElementCheckResult>> getReferencesToCreate() {
     return referencesToCreate;
+  }
+
+  /**
+   * Returns the value stored under {@code key} for this check, computing it on first access. The
+   * value lives exactly as long as this check, so visitors can index the diagram once per check.
+   */
+  @SuppressWarnings("unchecked")
+  public <T> T computeIfAbsent(Object key, Supplier<? extends T> supplier) {
+    T value = (T) checkScopedValues.get(key);
+    if (value == null) {
+      value = supplier.get();
+      checkScopedValues.put(key, value);
+    }
+    return value;
   }
 }
