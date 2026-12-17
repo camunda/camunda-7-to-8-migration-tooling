@@ -203,6 +203,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Test CI scripts
+        run: python3 .github/scripts/test_configure_registry_mirror.py
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -259,6 +262,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -405,6 +412,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -610,6 +621,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -661,6 +679,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -758,6 +783,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -800,6 +832,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -846,6 +885,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -955,6 +1001,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -998,6 +1051,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1048,6 +1108,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1131,6 +1198,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1188,6 +1259,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1235,6 +1310,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ needs.read-versions.outputs.camunda-8-previous-docker-image-version }}
 
       - name: Import secrets
         id: secrets
@@ -1325,6 +1407,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ matrix.camunda-docker-image-version }}
 
       - name: Import secrets
         id: secrets
