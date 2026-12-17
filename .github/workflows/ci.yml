@@ -797,6 +797,15 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.shard == 'core'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Pintegration,runtime-core
+          artifact-name: c8-snapshot-it-runtime-h2
+
       - name: Run ${{ matrix.shard }} runtime tests with H2
         working-directory: data-migrator
         run: mvn verify -Pintegration,runtime-${{ matrix.shard }}
@@ -1249,6 +1258,15 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Pintegration,identity-only
+          artifact-name: c8-snapshot-it-identity-h2
 
       - name: Run identity tests with H2
         working-directory: data-migrator
@@ -1725,6 +1743,15 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.database == 'postgresql' && matrix.suite == 'runtime-core'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Ppostgresql,integration,runtime-core -Dversion.camunda-8=${{ matrix.camunda-version }} -Dc8.api=${{ matrix.c8-api }}
+          artifact-name: c8-snapshot-matrix-${{ matrix.camunda-version }}
 
       - name: Run ${{ matrix.suite }} tests with ${{ matrix.database }} (Camunda ${{ matrix.camunda-version }})
         working-directory: data-migrator

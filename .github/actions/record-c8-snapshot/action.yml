@@ -1,0 +1,49 @@
+name: Record resolved Camunda 8 snapshot
+description: |
+  Records which Camunda 8 snapshot build and which MyBatis version a data-migrator job resolved, so a
+  nightly failure caused by upstream snapshot drift can be attributed afterwards (#4482). It runs
+  `mvn dependency:tree -Dincludes=org.mybatis,io.camunda`, looks up the timestamp and build number of
+  every resolved io.camunda SNAPSHOT in the local Maven repository, writes both to the job summary and
+  uploads them as a short-retention artifact.
+
+  Diagnostics only: the step never fails the job. Failures become warning annotations. Call it after
+  Setup Maven and before the test step, on schedule and workflow_dispatch runs only, with
+  `continue-on-error: true`.
+inputs:
+  artifact-name:
+    description: Artifact name. Must be unique within the workflow run.
+    required: true
+  working-directory:
+    description: Directory to run Maven in.
+    required: false
+    default: data-migrator
+  maven-args:
+    description: |
+      Extra Maven arguments that select the same modules and versions as the job's test step, for
+      example `-Pintegration,runtime-core -Dversion.camunda-8=8.10.2`. Maven profiles matter, because
+      the integration test modules that depend on io.camunda are only part of the reactor with them.
+    required: false
+    default: ''
+  retention-days:
+    description: Artifact retention.
+    required: false
+    default: '7'
+runs:
+  using: composite
+  steps:
+  - name: Record resolved Camunda 8 snapshot and MyBatis versions
+    shell: bash
+    working-directory: ${{ inputs.working-directory }}
+    env:
+      MAVEN_ARGS_EXTRA: ${{ inputs.maven-args }}
+      RECORD_DIR: ${{ runner.temp }}/c8-snapshot-record
+    run: bash "${{ github.action_path }}/record-c8-snapshot.sh" || echo "::warning::Recording the resolved Camunda 8 snapshot failed; the job result is unaffected."
+  - name: Upload resolved Camunda 8 snapshot record
+    uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    continue-on-error: true
+    with:
+      name: ${{ inputs.artifact-name }}
+      path: ${{ runner.temp }}/c8-snapshot-record/
+      if-no-files-found: ignore
+      overwrite: true
+      retention-days: ${{ inputs.retention-days }}
