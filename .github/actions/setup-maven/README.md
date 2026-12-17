@@ -21,6 +21,19 @@ See [setup-java](https://github.com/actions/setup-java) for possible distributio
 | distribution | Allows changing the java distribution | false | temurin |
 | maven-version | Allows overwriting the maven version installed by default | false | 3.9.16  |
 | secrets | JSON wrapped secrets for easier secret passing | true |         |
+| cache | `maven` restores the dependency cache (Maven repository and `~/.npm`); an empty string skips it | false | maven |
+| cache-save | Whether the job may save the dependency cache. Set `false` for jobs that resolve only part of the dependencies | false | true |
+| gradle-cache | Also cache the Gradle wrapper distribution and module cache used by the Gradle Tooling API tests | false | false |
+
+### Dependency cache
+
+The cache is an explicit `actions/cache` entry keyed on `**/pom.xml` and `**/package-lock.json`,
+with a `restore-keys` prefix fallback: when a pom changes, the job restores the most recent earlier
+cache and downloads only the difference. Only runs that are not `pull_request` events (the nightly
+schedule and `workflow_dispatch`) save the cache, so runs on the default branch seed what pull
+requests restore, and pull requests neither write nor evict it. The `maven-cache-hit` output is
+`true` when any cache, exact or fallback, was restored. Restoring is bounded to 3 minutes
+(`SEGMENT_DOWNLOAD_TIMEOUT_MINS`) so a slow cache backend degrades to a cold build.
 
 ## Example of using the action
 
