@@ -51,6 +51,14 @@
         <targetPath>required-decision-outputs</targetPath>
         <directory>../core/src/test/resources/required-decision-outputs</directory>
       </testResource>
+      <testResource>
+        <directory>../core/src/test/resources</directory>
+        <includes>
+          <include>BPMN_CONVERSION.yaml</include>
+          <include>first.dmn</include>
+          <include>testing-dmn.dmn</include>
+        </includes>
+      </testResource>
     </testResources>
     <plugins>
       <plugin>

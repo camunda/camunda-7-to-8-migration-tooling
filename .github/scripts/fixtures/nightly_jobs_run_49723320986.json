@@ -1,0 +1,769 @@
+{
+  "jobs": [
+    {
+      "name": "npm-audit",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153171849500",
+      "steps": []
+    },
+    {
+      "name": "detect-changes",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153171849884",
+      "steps": []
+    },
+    {
+      "name": "read-versions",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153171849908",
+      "steps": []
+    },
+    {
+      "name": "diagram-converter-frontend",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153171904967",
+      "steps": []
+    },
+    {
+      "name": "dependency-check",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153171905006",
+      "steps": []
+    },
+    {
+      "name": "code-conversion-windows",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004222",
+      "steps": []
+    },
+    {
+      "name": "code-conversion",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004236",
+      "steps": []
+    },
+    {
+      "name": "compile-previous-version",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004245",
+      "steps": []
+    },
+    {
+      "name": "diagram-converter",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004252",
+      "steps": []
+    },
+    {
+      "name": "distro",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004279",
+      "steps": []
+    },
+    {
+      "name": "diagram-converter-windows",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004290",
+      "steps": []
+    },
+    {
+      "name": "it-history-h2",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004347",
+      "steps": []
+    },
+    {
+      "name": "code-conversion-previous-version",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004357",
+      "steps": []
+    },
+    {
+      "name": "it-history-h2-windows",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004370",
+      "steps": []
+    },
+    {
+      "name": "it-history-cross-vendor",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004417",
+      "steps": []
+    },
+    {
+      "name": "e2e-previous-version",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004490",
+      "steps": []
+    },
+    {
+      "name": "it-runtime-h2 (core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004504",
+      "steps": []
+    },
+    {
+      "name": "it-identity-h2",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004527",
+      "steps": []
+    },
+    {
+      "name": "it-runtime-h2 (element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004557",
+      "steps": []
+    },
+    {
+      "name": "it-runtime-h2 (jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004560",
+      "steps": []
+    },
+    {
+      "name": "it-runtime-h2 (variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004563",
+      "steps": []
+    },
+    {
+      "name": "diagram-converter-previous-version",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004600",
+      "steps": []
+    },
+    {
+      "name": "e2e",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175004618",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006285",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006293",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006343",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006353",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006384",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006388",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006391",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006402",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006404",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006405",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006406",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006419",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006424",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006425",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006438",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006442",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006460",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006466",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006468",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006476",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006492",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006493",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006495",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006503",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006525",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006527",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006530",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006534",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006535",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006549",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006554",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006568",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006570",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006571",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006585",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006596",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006599",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006605",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006606",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006608",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006628",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006634",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "failure",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006641",
+      "steps": [
+        {
+          "name": "Run runtime-core tests with mariadb (Camunda 8.11.0-SNAPSHOT)",
+          "conclusion": "failure"
+        }
+      ]
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006644",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006650",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006656",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006660",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql-15, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006674",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006675",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006700",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006703",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (postgresql, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006708",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006730",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006736",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006750",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (oracle-19, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006763",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006767",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006773",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006795",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "failure",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006807",
+      "steps": [
+        {
+          "name": "Run runtime-core tests with mysql (Camunda 8.11.0-SNAPSHOT)",
+          "conclusion": "failure"
+        }
+      ]
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006855",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006880",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006886",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mysql, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175006912",
+      "steps": []
+    },
+    {
+      "name": "prepare-db-matrix",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175007119",
+      "steps": []
+    },
+    {
+      "name": "it-identity-db",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175007158",
+      "steps": []
+    },
+    {
+      "name": "it-history-db",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175007549",
+      "steps": []
+    },
+    {
+      "name": "it-runtime-db",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175007709",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010740",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010753",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010773",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010785",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010786",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010824",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010825",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010834",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010836",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "failure",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010850",
+      "steps": [
+        {
+          "name": "Run runtime-core tests with mariadb-10 (Camunda 8.11.0-SNAPSHOT)",
+          "conclusion": "failure"
+        }
+      ]
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010861",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010866",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010877",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010879",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010887",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010897",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010906",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010914",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010915",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010916",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.10.2, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010925",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.11.0-SNAPSHOT, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010926",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.11.0-SNAPSHOT, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010929",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.10.2, runtime-core)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010941",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.10.2, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010949",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.11.0-SNAPSHOT, runtime-element)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010957",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.11.0-SNAPSHOT, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010971",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.11.0-SNAPSHOT, history-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010976",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (mariadb-10, 8.11.0-SNAPSHOT, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175010994",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.10.2, runtime-jobtype)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175011000",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.10.2, identity-only)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175011060",
+      "steps": []
+    },
+    {
+      "name": "it-database-camunda-matrix (sqlserver, 8.10.2, runtime-variables)",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153175011077",
+      "steps": []
+    },
+    {
+      "name": "CI Summary Gate",
+      "conclusion": "success",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153189075574",
+      "steps": []
+    },
+    {
+      "name": "rerun-failed-jobs",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/runs/49723320986/job/153189078336",
+      "steps": []
+    }
+  ]
+}
