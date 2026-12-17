@@ -351,6 +351,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Login to Camunda Registry
         uses: docker/login-action@v4
@@ -453,6 +454,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Build and test code-conversion module on Windows
         working-directory: code-conversion
@@ -1224,6 +1226,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Login to Camunda Registry
         uses: docker/login-action@v4
