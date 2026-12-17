@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions
+  xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+  id="conditional-expressions"
+  name="Conditional expressions"
+  namespace="urn:conditional-expressions"
+  expressionLanguage="feel">
+  <decision id="else-chain" name="Conditional in the false branch">
+    <variable id="else-chain-variable" name="result" typeRef="string"/>
+    <literalExpression id="else-chain-expression" expressionLanguage="juel">
+      <text>${flag ? "first" : innerFlag ? "second" : "third"}</text>
+    </literalExpression>
+  </decision>
+  <decision id="then-chain" name="Conditional in the true branch">
+    <variable id="then-chain-variable" name="result" typeRef="string"/>
+    <literalExpression id="then-chain-expression" expressionLanguage="juel">
+      <text>${flag ? innerFlag ? "both" : "outer" : "none"}</text>
+    </literalExpression>
+  </decision>
+  <decision id="operators" name="Conditional with operators in the condition">
+    <variable id="operators-variable" name="result" typeRef="string"/>
+    <literalExpression id="operators-expression" expressionLanguage="juel">
+      <text>${!flag &amp;&amp; innerFlag ? "yes" : "no"}</text>
+    </literalExpression>
+  </decision>
+</definitions>
