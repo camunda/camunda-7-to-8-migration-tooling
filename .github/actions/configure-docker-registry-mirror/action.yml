@@ -1,0 +1,30 @@
+name: Configure Docker Hub registry mirror
+description: |
+  Configures a Docker Hub registry mirror (mirror.gcr.io by default) for the Docker daemon on
+  Linux runners, so Testcontainers image pulls do not depend on Docker Hub alone. The daemon
+  falls back to Docker Hub when the mirror cannot serve an image, and the step falls back to
+  Docker Hub with a warning when the mirror cannot be configured. Run it before any container
+  starts: it restarts the Docker daemon, and skips the mirror if containers are already running.
+  Ported from camunda/sdk-infra#169.
+inputs:
+  registry-mirror:
+    description: Docker Hub registry mirror URL for the Docker daemon. Empty disables it.
+    required: false
+    default: 'https://mirror.gcr.io'
+  fresh-images:
+    description: |
+      Whitespace-separated Docker Hub images (name:tag) with moving tags, such as
+      camunda/camunda:SNAPSHOT, that the job must not get stale. The mirror is skipped, and these
+      images are pulled from Docker Hub, when the mirror serves a different digest than Docker Hub
+      for any of them.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+  - name: Configure Docker Hub registry mirror
+    shell: bash
+    env:
+      REGISTRY_MIRROR: ${{ inputs.registry-mirror }}
+      FRESH_IMAGES: ${{ inputs.fresh-images }}
+    run: bash "${{ github.action_path }}/configure-registry-mirror.sh"
