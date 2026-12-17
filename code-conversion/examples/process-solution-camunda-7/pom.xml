@@ -19,7 +19,7 @@
     <maven.compiler.release>${version.java}</maven.compiler.release>
     <version.spring-boot>4.2.0</version.spring-boot>
     <!-- Match the Spring Framework line selected by the Spring Boot BOM. -->
-    <version.spring-framework>7.0.11</version.spring-framework>
+    <version.spring-framework>7.1.0</version.spring-framework>
   </properties>
 
   <dependencyManagement>
