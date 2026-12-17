@@ -21,7 +21,7 @@ See [setup-java](https://github.com/actions/setup-java) for possible distributio
 | distribution | Allows changing the java distribution | false | temurin |
 | maven-version | Allows overwriting the maven version installed by default | false | 3.9.16  |
 | secrets | JSON wrapped secrets for easier secret passing | true |         |
-| cache | `maven` restores the dependency cache (Maven repository and `~/.npm`); an empty string skips it | false | maven |
+| cache | `maven` restores the dependency cache (Maven repository and npm cache); an empty string skips it | false | maven |
 | cache-save | Whether the job may save the dependency cache. Set `false` for jobs that resolve only part of the dependencies | false | true |
 | gradle-cache | Also cache the Gradle wrapper distribution and module cache used by the Gradle Tooling API tests | false | false |
 
