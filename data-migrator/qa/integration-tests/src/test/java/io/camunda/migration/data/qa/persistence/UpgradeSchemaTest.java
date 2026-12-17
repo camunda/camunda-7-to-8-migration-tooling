@@ -50,6 +50,10 @@ import org.springframework.core.io.DefaultResourceLoader;
 public class UpgradeSchemaTest {
 
   protected static final String MIGRATION_MAPPING_TABLE = "MIGRATION_MAPPING";
+  protected static final String CHANGELOG_TABLE = "DATABASECHANGELOG";
+  protected static final String MIGRATOR_CHANGELOG_PATH = "db/changelog/migrator/";
+  protected static final String OTHER_CHANGELOG_PATH = "db/changelog/upgrade-schema-test/other-changelog.xml";
+  protected static final String OTHER_CHANGELOG_TABLE = "UPGRADE_TEST_OTHER";
 
   protected static String activeProfile;
   protected static DatabaseConfig dbConfig;
@@ -192,6 +196,50 @@ public class UpgradeSchemaTest {
           .isEqualTo("TYPE");
     } else {
       assertThat(indices).containsEntry("IDX_MIGRATION_MAPPING_TYPE_TIME", List.of("TYPE", "CREATE_TIME"));
+    }
+  }
+
+  @Test
+  public void shouldKeepTablesAndChangelogHistoryOfOtherChangelogsConsistentOnCleanup() throws Exception {
+    // given: another changelog that shares the DATABASECHANGELOG table has been applied
+    applyChangelog(durableDataSource, "classpath:" + OTHER_CHANGELOG_PATH);
+    applyChangelog(durableDataSource, "classpath:db/changelog/migrator/db.changelog-master.yaml");
+
+    try {
+      // when: the database is cleaned up
+      cleanupDatabase(durableDataSource);
+
+      // then: the migrator schema and its history are gone
+      assertThat(tableExistsIn(durableDataSource, MIGRATION_MAPPING_TABLE)).isFalse();
+      assertThat(countChangelogEntries(durableDataSource, MIGRATOR_CHANGELOG_PATH)).isZero();
+
+      // and: the other changelog still has its table together with its history
+      boolean otherTableExists = tableExistsIn(durableDataSource, OTHER_CHANGELOG_TABLE);
+      int otherHistoryEntries = countChangelogEntries(durableDataSource, OTHER_CHANGELOG_PATH);
+      assertThat(otherTableExists)
+          .as("Table and history of the other changelog must be dropped together or kept together")
+          .isEqualTo(otherHistoryEntries > 0);
+
+      // and: applying the other changelog again does not fail on tables that already exist
+      applyChangelog(durableDataSource, "classpath:" + OTHER_CHANGELOG_PATH);
+    } finally {
+      dropOtherChangelog(durableDataSource);
+    }
+  }
+
+  protected boolean tableExistsIn(DataSource dataSource, String tableName) throws SQLException {
+    try (Connection conn = dataSource.getConnection()) {
+      return tableExists(conn, tableName);
+    }
+  }
+
+  protected void dropOtherChangelog(DataSource dataSource) throws SQLException {
+    try (Connection conn = dataSource.getConnection();
+        Statement stmt = conn.createStatement()) {
+      if (tableExists(conn, OTHER_CHANGELOG_TABLE)) {
+        stmt.execute("DROP TABLE " + OTHER_CHANGELOG_TABLE);
+      }
+      deleteChangelogEntries(conn, OTHER_CHANGELOG_PATH);
     }
   }
 
@@ -538,8 +586,13 @@ public class UpgradeSchemaTest {
   }
 
   /**
-   * Cleans up the database in a database-agnostic way.
-   * Uses database-specific SQL syntax for dropping tables.
+   * Cleans up the migration schema in a database-agnostic way.
+   *
+   * <p>The migrator tables and the migrator's own Liquibase history are removed together, so that the
+   * history never claims changesets whose tables are gone. Tables and history entries of other
+   * changelogs that share the DATABASECHANGELOG table (such as the Camunda 8 RDBMS schema created by
+   * other Spring contexts of the same test run) are left alone together: dropping only the shared
+   * history would make the next context re-run those changelogs against tables that already exist.
    *
    * @param dataSource the data source to clean up
    * @throws SQLException if a database access error occurs
@@ -551,43 +604,73 @@ public class UpgradeSchemaTest {
       switch (activeProfile) {
       case "postgresql":
       case "postgresql-15":
-        dropMigrationTables(stmt, "DROP TABLE IF EXISTS %s CASCADE");
+        stmt.execute("DROP TABLE IF EXISTS " + MIGRATION_MAPPING_TABLE + " CASCADE");
         break;
       case "oracle":
       case "oracle-19":
-        // Oracle requires dropping tables individually
-        dropTableIfExists(stmt, "MIGRATION_MAPPING");
-        dropTableIfExists(stmt, "DATABASECHANGELOG");
-        dropTableIfExists(stmt, "DATABASECHANGELOGLOCK");
+        dropTableIfExists(stmt, MIGRATION_MAPPING_TABLE);
         break;
       case "mysql":
       case "mariadb":
       case "mariadb-10":
-        dropMigrationTables(stmt, "DROP TABLE IF EXISTS %s");
+        stmt.execute("DROP TABLE IF EXISTS " + MIGRATION_MAPPING_TABLE);
         break;
       case "sqlserver":
-        dropMigrationTables(stmt, "IF OBJECT_ID('%s', 'U') IS NOT NULL DROP TABLE %s");
+        stmt.execute("IF OBJECT_ID('" + MIGRATION_MAPPING_TABLE + "', 'U') IS NOT NULL DROP TABLE "
+            + MIGRATION_MAPPING_TABLE);
         break;
       default: // h2
+        // The in-memory database is private to this test, so everything can go
         stmt.execute("DROP ALL OBJECTS");
+        return;
       }
+      deleteChangelogEntries(conn, MIGRATOR_CHANGELOG_PATH);
     }
   }
 
   /**
-   * Drops the migration-related tables using the specified SQL template.
+   * Deletes the Liquibase history entries of the changelog files whose path contains the given
+   * fragment. Does nothing when the history table does not exist yet.
    *
-   * @param stmt the SQL statement to use
-   * @param sqlTemplate the SQL template with placeholders for table names
+   * @param conn the connection to use
+   * @param pathFragment a fragment of the changelog file path as recorded in DATABASECHANGELOG
    * @throws SQLException if a database access error occurs
    */
-  protected void dropMigrationTables(Statement stmt, String sqlTemplate) throws SQLException {
-    String[] tables = {"MIGRATION_MAPPING", "DATABASECHANGELOG", "DATABASECHANGELOGLOCK"};
-    for (String table : tables) {
-      String sql = sqlTemplate.contains("%s") && sqlTemplate.indexOf("%s") != sqlTemplate.lastIndexOf("%s")
-          ? String.format(sqlTemplate, table, table)  // For SQL Server: two placeholders
-          : String.format(sqlTemplate, table);        // For others: one placeholder
-      stmt.execute(sql);
+  protected void deleteChangelogEntries(Connection conn, String pathFragment) throws SQLException {
+    if (!tableExists(conn, CHANGELOG_TABLE)) {
+      return;
+    }
+    try (PreparedStatement stmt = conn.prepareStatement(
+        "DELETE FROM " + CHANGELOG_TABLE + " WHERE FILENAME LIKE ?")) {
+      stmt.setString(1, "%" + pathFragment + "%");
+      stmt.executeUpdate();
+    }
+  }
+
+  protected boolean tableExists(Connection conn, String tableName) throws SQLException {
+    DatabaseMetaData meta = conn.getMetaData();
+    for (String variation : getNameVariations(tableName)) {
+      try (ResultSet rs = meta.getTables(conn.getCatalog(), null, variation, new String[] {"TABLE"})) {
+        if (rs.next()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  protected int countChangelogEntries(DataSource dataSource, String pathFragment) throws SQLException {
+    try (Connection conn = dataSource.getConnection()) {
+      if (!tableExists(conn, CHANGELOG_TABLE)) {
+        return 0;
+      }
+      try (PreparedStatement stmt = conn.prepareStatement(
+          "SELECT COUNT(*) FROM " + CHANGELOG_TABLE + " WHERE FILENAME LIKE ?")) {
+        stmt.setString(1, "%" + pathFragment + "%");
+        try (ResultSet rs = stmt.executeQuery()) {
+          return rs.next() ? rs.getInt(1) : 0;
+        }
+      }
     }
   }
 
