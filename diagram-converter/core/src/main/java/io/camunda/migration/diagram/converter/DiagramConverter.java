@@ -22,7 +22,10 @@ import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.M
 import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.MustacheResultContext.MustacheElementResultContext.MustacheSeverityContext.MustacheMessageContext;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext.DefaultDomElementVisitorContext;
 import io.camunda.migration.diagram.converter.conversion.Conversion;
+import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
+import io.camunda.migration.diagram.converter.exception.VisitorException;
 import io.camunda.migration.diagram.converter.visitor.AbstractDecisionElementVisitor;
+import io.camunda.migration.diagram.converter.visitor.AbstractFilteringVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractProcessElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.DomElementVisitor;
 import java.io.IOException;
@@ -60,6 +63,7 @@ import org.w3c.dom.Node;
 
 public class DiagramConverter {
   private static final Logger LOG = LoggerFactory.getLogger(DiagramConverter.class);
+  public static final String EXECUTION_PLATFORM_VERSION_HEADER = "executionPlatformVersion";
   private static final Template MARKDOWN_TEMPLATE;
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final Set<String> CAMUNDA_NAMESPACES = Set.of(CAMUNDA, CAMUNDA_DMN);
@@ -100,6 +104,11 @@ public class DiagramConverter {
   private DiagramCheckResult check(
       String filename, DomElement rootElement, ConverterProperties properties) {
     LOG.info("Start checking " + filename);
+    String executionPlatformVersion =
+        rootElement.getAttribute(MODELER, EXECUTION_PLATFORM_VERSION_HEADER);
+    if (executionPlatformVersion != null && executionPlatformVersion.startsWith("8")) {
+      throw new DiagramAlreadyConvertedException(executionPlatformVersion);
+    }
     DiagramCheckResult result = new DiagramCheckResult();
     result.setFilename(filename);
     result.setConverterVersion(getClass().getPackage().getImplementationVersion());
@@ -311,8 +320,24 @@ public class DiagramConverter {
             element, context, result, notificationService, properties);
     visitors.stream()
         .sorted(Comparator.comparingInt(this::sortVisitor))
-        .forEach(visitor -> visitor.visit(elementContext));
+        .forEach(visitor -> visit(visitor, element, elementContext));
     element.getChildElements().forEach(child -> traverse(child, result, context, properties));
+  }
+
+  private void visit(
+      DomElementVisitor visitor, DomElement element, DomElementVisitorContext context) {
+    if (visitor instanceof AbstractFilteringVisitor) {
+      visitor.visit(context);
+      return;
+    }
+
+    try {
+      visitor.visit(context);
+    } catch (Exception e) {
+      VisitorException visitorException = new VisitorException(visitor.getClass(), element, e);
+      context.notify(visitorException);
+      LOG.error("Exception while visiting an element", visitorException);
+    }
   }
 
   private int sortVisitor(DomElementVisitor visitor) {
@@ -413,6 +438,7 @@ public class DiagramConverter {
       "severity",
       "messageId",
       "message",
+      "plannedTargetVersion",
       "link"
     };
   }
@@ -433,6 +459,7 @@ public class DiagramConverter {
                                   message.getSeverity().name(),
                                   message.getId(),
                                   message.getMessage(),
+                                  message.getPlannedTargetVersion(),
                                   message.getLink()
                                 }))))
         .collect(Collectors.toList());
@@ -474,6 +501,7 @@ public class DiagramConverter {
                                 message.getSeverity().name(),
                                 message.getId(),
                                 message.getMessage(),
+                                message.getPlannedTargetVersion(),
                                 message.getLink()))))
         .collect(Collectors.toList());
   }

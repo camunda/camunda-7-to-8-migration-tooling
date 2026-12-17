@@ -16,6 +16,8 @@
 
   <properties>
     <version.hibernate-validator>9.1.6.Final</version.hibernate-validator>
+    <!-- CVE-2026-113730: MyBatis embeds OGNL; 3.5.20 embeds the fixed OGNL 3.4.18. -->
+    <version.mybatis>3.5.20</version.mybatis>
   </properties>
 
   <dependencyManagement>
@@ -25,6 +27,11 @@
         <groupId>org.objenesis</groupId>
         <artifactId>objenesis</artifactId>
         <version>3.6</version>
+      </dependency>
+      <dependency>
+        <groupId>org.mybatis</groupId>
+        <artifactId>mybatis</artifactId>
+        <version>${version.mybatis}</version>
       </dependency>
       <dependency>
         <groupId>org.hibernate.validator</groupId>

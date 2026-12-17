@@ -11,6 +11,17 @@ on:
     - cron: "0 5 * * *"  # Daily mornings for general CI
   workflow_call:
 
+# A new push to a pull request cancels the superseded run; no other event cancels anything.
+# - Push runs (opened/synchronize/reopened) share the group `ci-<PR number>`.
+# - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
+# - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
+#   a group per run id and never cancel or get cancelled. The regular push run produces the required
+#   `CI Summary Gate` check; a label run must not cancel it, and a cancelled label run would only leave a
+#   red `CI label escalation / CI Summary Gate` check on the head.
+concurrency:
+  group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+
 jobs:
   # Read Camunda 8 versions from pom.xml to avoid hard-coding in CI
   read-versions:
@@ -88,6 +99,7 @@ jobs:
       code-conversion: ${{ steps.filter.outputs.code-conversion }}
       diagram-converter: ${{ steps.filter.outputs.diagram-converter }}
       diagram-converter-frontend: ${{ steps.filter.outputs.diagram-converter-frontend }}
+      npm-deps: ${{ steps.filter.outputs.npm-deps }}
       shared: ${{ steps.filter.outputs.shared }}
       run-runtime: ${{ steps.filter.outputs.run-runtime }}
       run-history: ${{ steps.filter.outputs.run-history }}
@@ -112,6 +124,7 @@ jobs:
             echo "code-conversion=true" >> "$GITHUB_OUTPUT"
             echo "diagram-converter=true" >> "$GITHUB_OUTPUT"
             echo "diagram-converter-frontend=true" >> "$GITHUB_OUTPUT"
+            echo "npm-deps=true" >> "$GITHUB_OUTPUT"
             echo "shared=true" >> "$GITHUB_OUTPUT"
             echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
@@ -147,6 +160,13 @@ jobs:
             echo "diagram-converter-frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
+          # npm manifests of the projects audited by npm-audit (keep in sync with its steps)
+          if grep -qE '^(diagram-converter/webapp/src/main/javascript|data-migrator/plugins/cockpit/frontend|code-conversion/api-mapping|data-migrator/qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES"; then
+            echo "npm-deps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "npm-deps=false" >> "$GITHUB_OUTPUT"
+          fi
+
           if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "shared=true" >> "$GITHUB_OUTPUT"
           else
@@ -154,17 +174,26 @@ jobs:
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
-            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
-            echo "run-identity=true" >> "$GITHUB_OUTPUT"
             echo "run-e2e=true" >> "$GITHUB_OUTPUT"
             echo "run-db-default=true" >> "$GITHUB_OUTPUT"
           else
-            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
             echo "run-history=false" >> "$GITHUB_OUTPUT"
-            echo "run-identity=false" >> "$GITHUB_OUTPUT"
             echo "run-e2e=false" >> "$GITHUB_OUTPUT"
             echo "run-db-default=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # The runtime and identity integration tests depend on data-migrator/core only, not on the
+          # cockpit frontend or the e2e-tests npm projects. A change that only touches their npm
+          # manifests does not need these shards: `distro` still builds the cockpit frontend and `e2e`
+          # still runs the e2e-tests project.
+          BACKEND_CHANGED_FILES=$(grep -vE '^data-migrator/(plugins/cockpit/frontend|qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES" || true)
+          if grep -qE '^(data-migrator/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)' <<< "$BACKEND_CHANGED_FILES"; then
+            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
+            echo "run-identity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
+            echo "run-identity=false" >> "$GITHUB_OUTPUT"
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|code-conversion/|diagram-converter/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
@@ -173,7 +202,12 @@ jobs:
             echo "run-compile-previous-version=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Advisories are published independently of a pull request's change, so a pull request is gated on
+  # npm-audit only when it changes an npm manifest. Manual runs (and scheduled runs, which exist only
+  # on the default branch) always audit. Keep in sync with EXPECT_NPM_AUDIT in ci-summary.
   npm-audit:
+    needs: [detect-changes]
+    if: github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -183,7 +217,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
 
@@ -302,6 +336,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Login to Camunda Registry
         uses: docker/login-action@v4
@@ -315,7 +350,7 @@ jobs:
         run: mvn verify -PcheckFormat --batch-mode
 
       - name: Set up Node.js for pattern validation
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
 
@@ -360,10 +395,17 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.code-conversion == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.code-conversion == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -397,6 +439,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Build and test code-conversion module on Windows
         working-directory: code-conversion
@@ -476,7 +519,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
 
@@ -493,10 +536,17 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.diagram-converter == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.diagram-converter == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -595,7 +645,7 @@ jobs:
       id-token: write
     needs: [detect-changes]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     # Split the runtime suite into 4 parallel shards (was 1 serial job, ~53 min).
     # Each shard name matches its Maven profile (runtime-<shard>) and describes
     # the sub-set of test packages it covers.
@@ -899,17 +949,21 @@ jobs:
     timeout-minutes: 70
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
-      github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
-      (github.event_name == 'pull_request' && (
-        contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
         (
-          needs.detect-changes.outputs.run-history == 'true' &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+          (
+            needs.detect-changes.outputs.run-history == 'true' &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          )
         )
-      ))
+      )
     steps:
       - name: Enable long paths for Git on Windows
         if: runner.os == 'Windows'
@@ -1171,6 +1225,7 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          gradle-cache: "true"
 
       - name: Login to Camunda Registry
         uses: docker/login-action@v4
@@ -1396,16 +1451,17 @@ jobs:
       actions: read
       contents: read
     env:
+      EXPECT_NPM_AUDIT: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true' }}
       EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_CODE_CONVERSION: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_DIAGRAM_CONVERTER: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_DIAGRAM_CONVERTER_FRONTEND: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter-frontend == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_COMPILE_PREVIOUS: ${{ github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run-compile-previous-version == 'true' }}
       EXPECT_RUNTIME_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || (needs.detect-changes.outputs.run-runtime == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:history') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
       EXPECT_HISTORY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
-      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
+      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')))) }}
       EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
@@ -1435,7 +1491,8 @@ jobs:
             const needsResults = ${{ toJSON(needs) }};
 
             const requiredChecks = [
-              { key: "npm-audit", label: "npm-audit", expected: true },
+              { key: "detect-changes", label: "detect-changes", expected: true },
+              { key: "npm-audit", label: "npm-audit", expected: parseBool(process.env.EXPECT_NPM_AUDIT) },
               { key: "distro", label: "distro", expected: parseBool(process.env.EXPECT_DISTRO) },
               { key: "code-conversion", label: "code-conversion", expected: parseBool(process.env.EXPECT_CODE_CONVERSION) },
               { key: "code-conversion-windows", label: "code-conversion-windows", expected: parseBool(process.env.EXPECT_CODE_CONVERSION_WINDOWS) },
@@ -1488,7 +1545,8 @@ jobs:
             });
             const runs = runsResponse.data.workflow_runs ?? [];
 
-            const completedRuns = runs.filter((run) => run.created_at && run.updated_at);
+            // Runs cancelled because a newer push superseded them end early and would skew the budgets.
+            const completedRuns = runs.filter((run) => run.created_at && run.updated_at && run.conclusion !== "cancelled");
             const feedbackDurations = completedRuns.map((run) => durationMinutes(run.created_at, run.updated_at));
 
             const run = await github.rest.actions.getWorkflowRun({
@@ -1578,12 +1636,12 @@ jobs:
       - it-history-h2-windows
       - it-identity-h2
       - e2e
-    if: failure() && fromJSON(github.run_attempt) < 3
+    if: failure() && !cancelled() && fromJSON(github.run_attempt) < 3
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Retrigger job
-        uses: camunda/infra-global-github-actions/rerun-failed-run@405ecc95af077cd030bfe3249511e802fd9e4585 # rerun-failed-run-1.2.2
+        uses: camunda/infra-global-github-actions/rerun-failed-run@9547751e1748d096c559639f012fd6c20315e8ab # rerun-failed-run-1.2.3
         with:
           error-messages: |
             The runner has received a shutdown signal

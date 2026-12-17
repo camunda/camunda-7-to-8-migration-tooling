@@ -23,12 +23,24 @@ public class VisitorException extends RuntimeException {
     this.element = element;
   }
 
+  public String getBpmnElement() {
+    return describeElement(element);
+  }
+
+  public String getElementTree() {
+    return buildPath(element);
+  }
+
+  public String getVisitorName() {
+    return exceptionCausingVisitor.getName();
+  }
+
   @Override
   public String getMessage() {
     return "Exception in visitor "
-        + exceptionCausingVisitor.getName()
+        + getVisitorName()
         + " while visiting element "
-        + buildPath(element)
+        + getElementTree()
         + " in namespace "
         + element.getNamespaceURI()
         + " caused by: "
@@ -39,10 +51,20 @@ public class VisitorException extends RuntimeException {
     if (element == null) {
       return "";
     }
-    String thisElement = element.getPrefix() + ":" + element.getLocalName();
+    String thisElement = describeElement(element);
+    String parentPath = buildPath(element.getParentElement());
+    return parentPath.isEmpty() ? thisElement : parentPath + " -> " + thisElement;
+  }
+
+  private String describeElement(DomElement element) {
+    String prefix = element.getPrefix();
+    String thisElement =
+        prefix == null || prefix.isBlank()
+            ? element.getLocalName()
+            : prefix + ":" + element.getLocalName();
     if (element.getAttribute("id") != null) {
       thisElement += " (" + element.getAttribute("id") + ")";
     }
-    return buildPath(element.getParentElement()) + " -> " + thisElement;
+    return thisElement;
   }
 }

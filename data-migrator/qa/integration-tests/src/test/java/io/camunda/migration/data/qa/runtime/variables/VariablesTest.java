@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.migration.data.RuntimeMigrator;
 import io.camunda.migration.data.qa.AbstractMigratorTest;
 import io.camunda.migration.data.qa.extension.RuntimeMigrationExtension;
+import io.camunda.migration.data.qa.util.CamundaClusterHealthCheckListener;
 import io.camunda.process.test.api.CamundaAssert;
 import io.camunda.process.test.api.CamundaSpringProcessTest;
 
@@ -39,12 +40,14 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
 @CamundaSpringProcessTest
+@Import(CamundaClusterHealthCheckListener.class)
 public class VariablesTest extends AbstractMigratorTest {
 
   @RegisterExtension

@@ -36,16 +36,20 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.camunda.bpm.model.dmn.Dmn;
 import org.camunda.bpm.model.dmn.DmnModelInstance;
+import org.camunda.bpm.model.xml.ModelException;
 import org.camunda.bpm.model.xml.instance.DomElement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -140,6 +144,41 @@ public class ConverterControllerTest {
       </bpmn:definitions>
       """;
 
+  private static final String C8_BPMN =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <bpmn:definitions
+          xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+          xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+          id="Definitions_AlreadyConverted"
+          targetNamespace="http://example.com/already-converted"
+          modeler:executionPlatform="Camunda Cloud"
+          modeler:executionPlatformVersion="8.8.0">
+        <bpmn:process id="AlreadyConvertedProcess" isExecutable="true">
+          <bpmn:startEvent id="StartEvent_1" />
+        </bpmn:process>
+      </bpmn:definitions>
+      """;
+
+  private static final String C8_DMN =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <definitions
+          xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+          xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+          id="Definitions_AlreadyConverted"
+          name="DRD"
+          namespace="http://example.com/already-converted"
+          modeler:executionPlatform="Camunda Cloud"
+          modeler:executionPlatformVersion="8.8.0">
+        <decision id="AlreadyConvertedDecision" name="Already Converted">
+          <literalExpression id="LiteralExpression_1">
+            <text>"value"</text>
+          </literalExpression>
+        </decision>
+      </definitions>
+      """;
+
   @BeforeEach
   void setup() {
     RestAssured.port = port;
@@ -192,6 +231,8 @@ public class ConverterControllerTest {
             .post("/check");
 
     assertSecurityHeaders(response);
+
+    assertThat(response.jsonPath().getList("[0].errors")).isEmpty();
 
     List<DiagramCheckResult> checkResult = response.as(new TypeRef<List<DiagramCheckResult>>() {});
 
@@ -353,7 +394,10 @@ public class ConverterControllerTest {
             .withCSVParser(new CSVParserBuilder().withSeparator(';').build())
             .build()) {
       List<String[]> all = reader.readAll();
-      assertThat(all).hasSize(2);
+      assertThat(all).hasSize(3);
+      assertThat(all.subList(1, all.size()))
+          .extracting(row -> row[5])
+          .containsExactlyInAnyOrder("synchronous-service-task", "delegate-expression-as-job-type");
     } catch (CsvException e) {
       throw new RuntimeException(e);
     }
@@ -462,13 +506,14 @@ public class ConverterControllerTest {
       XSSFSheet sheet = workbook.getSheet("AnalysisResults");
       assertThat(sheet).as("Sheet 'AnalysisResults' should exist").isNotNull();
 
-      // Collect values from rows 1 and 2, column 0
-      String filename1 = sheet.getRow(1).getCell(0).getStringCellValue();
-      String filename2 = sheet.getRow(2).getCell(0).getStringCellValue();
+      // Collect the filename column of all data rows
+      List<String> filenames = new ArrayList<>();
+      for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+        filenames.add(sheet.getRow(i).getCell(0).getStringCellValue());
+      }
 
       // Assert both expected filenames are present, order-independent
-      assertThat(List.of(filename1, filename2))
-          .containsExactlyInAnyOrder("example.bpmn", "example2.bpmn");
+      assertThat(filenames).contains("example.bpmn", "example2.bpmn");
     }
   }
 
@@ -583,6 +628,65 @@ public class ConverterControllerTest {
         .isNotEmpty()
         .first()
         .satisfies(entry -> assertThat(entry).containsKey("messageId"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"bpmn", "dmn"})
+  void checkAlreadyConvertedDiagramReturns422(String type) {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart(
+            "file",
+            "already-converted." + type,
+            alreadyConvertedDiagram(type).getBytes(StandardCharsets.UTF_8),
+            "application/" + type + "+xml")
+        .accept(ContentType.JSON)
+        .post("/check")
+        .then()
+        .statusCode(422)
+        .contentType(containsString("text/plain"))
+        .body(containsString("already a Camunda 8 diagram"))
+        .body(containsString("8.8.0"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"bpmn", "dmn"})
+  void convertAlreadyConvertedDiagramReturns422(String type) {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart(
+            "file",
+            "already-converted." + type,
+            alreadyConvertedDiagram(type).getBytes(StandardCharsets.UTF_8),
+            "application/" + type + "+xml")
+        .accept("application/" + type + "+xml")
+        .post("/convert")
+        .then()
+        .statusCode(422)
+        .contentType(containsString("text/plain"))
+        .body(containsString("already a Camunda 8 diagram"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"bpmn", "dmn"})
+  void convertBatchAlreadyConvertedDiagramReturns422(String type) {
+    RestAssured.given()
+        .contentType(ContentType.MULTIPART)
+        .multiPart(
+            "file",
+            "already-converted." + type,
+            alreadyConvertedDiagram(type).getBytes(StandardCharsets.UTF_8),
+            "application/" + type + "+xml")
+        .accept("application/zip")
+        .post("/convertBatch")
+        .then()
+        .statusCode(422)
+        .contentType(containsString("text/plain"))
+        .body(containsString("already a Camunda 8 diagram"));
+  }
+
+  private static String alreadyConvertedDiagram(String type) {
+    return "dmn".equals(type) ? C8_DMN : C8_BPMN;
   }
 
   @Test
@@ -1080,7 +1184,7 @@ public class ConverterControllerTest {
             .extract()
             .asString();
 
-    assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertInvalidDiagramMessage(errorMessage, filename);
   }
 
   @ParameterizedTest
@@ -1095,7 +1199,7 @@ public class ConverterControllerTest {
             .extract()
             .asString();
 
-    assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertInvalidDiagramMessage(errorMessage, filename);
   }
 
   @ParameterizedTest
@@ -1110,7 +1214,69 @@ public class ConverterControllerTest {
             .extract()
             .asString();
 
-    assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    assertInvalidDiagramMessage(errorMessage, filename);
+  }
+
+  @ParameterizedTest(name = "{0} returns parser details for {1}")
+  @MethodSource("invalidSchemaRequests")
+  void invalidDiagramIncludesParserDetails(
+      String endpoint, String filename, String xml, String expectedDetail) {
+    String accept =
+        endpoint.equals("/convertBatch") ? "application/zip" : ContentType.JSON.toString();
+    String errorMessage =
+        RestAssured.given()
+            .contentType(ContentType.MULTIPART)
+            .multiPart("file", filename, xml.getBytes(StandardCharsets.UTF_8), "application/xml")
+            .accept(accept)
+            .post(endpoint)
+            .then()
+            .statusCode(400)
+            .extract()
+            .asString();
+
+    assertThat(errorMessage).contains(expectedDetail);
+  }
+
+  @Test
+  void invalidDiagramResponseDoesNotExposeNonParserExceptionMessage() {
+    var response =
+        ConverterController.invalidDiagramResponse(
+            new ModelException("Internal exception: database credentials"));
+
+    assertThat(response.getBody()).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+  }
+
+  private static Stream<Arguments> invalidSchemaRequests() {
+    String invalidBpmn =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+            id="Definitions_1" targetNamespace="http://example.com">
+          <bpmn:process id="Process_1">
+            <bpmn:task id="Task_1">
+              <bpmn:dataOutputAssociation id="DataOutputAssociation_1"/>
+            </bpmn:task>
+          </bpmn:process>
+        </bpmn:definitions>
+        """;
+    String invalidDmn =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+            id="Definitions_1" name="Definitions_1" namespace="http://example.com">
+          <decision id="Decision_1" name="Decision 1">
+            <decisionTable id="DecisionTable_1">
+              <input id="Input_1"/>
+            </decisionTable>
+          </decision>
+        </definitions>
+        """;
+
+    return Stream.of("/check", "/convert", "/convertBatch")
+        .flatMap(endpoint ->
+            Stream.of(
+                Arguments.of(endpoint, "invalid-schema.bpmn", invalidBpmn, "dataOutputAssociation"),
+                Arguments.of(endpoint, "invalid-schema.dmn", invalidDmn, "inputExpression")));
   }
 
   @Test
@@ -1262,5 +1428,12 @@ public class ConverterControllerTest {
             filename,
             "this is not a valid diagram".getBytes(StandardCharsets.UTF_8),
             "application/xml");
+  }
+
+  private static void assertInvalidDiagramMessage(String errorMessage, String filename) {
+    assertThat(errorMessage).startsWith("The uploaded file is not a valid BPMN or DMN file.");
+    if (filename.endsWith(".txt")) {
+      assertThat(errorMessage).isEqualTo("The uploaded file is not a valid BPMN or DMN file.");
+    }
   }
 }

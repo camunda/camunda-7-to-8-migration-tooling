@@ -16,12 +16,12 @@
 
   <properties>
     <version.testcontainers>2.0.5</version.testcontainers>
-    <version.postgres>42.7.14</version.postgres>
+    <version.postgres>42.7.15</version.postgres>
     <version.oracle>23.26.4.0.0</version.oracle>
     <version.mysql>26.10.0</version.mysql>
     <version.mariadb>4.0.0</version.mariadb>
-    <version.sqlserver>13.6.2.jre11</version.sqlserver>
-    <version.jakarta-xml-bind-api>4.0.5</version.jakarta-xml-bind-api>
+    <version.sqlserver>13.6.3.jre11</version.sqlserver>
+    <version.jakarta-xml-bind-api>4.0.6</version.jakarta-xml-bind-api>
   </properties>
 
   <dependencies>
@@ -376,6 +376,16 @@
         </plugins>
       </build>
     </profile>
+    <!--
+      Windows profile: runs every integration test that does not need Docker.
+      Runtime and identity tests (and SaveSkipReasonTest) rely on Camunda Process Test,
+      which uses Testcontainers and cannot run on Windows CI runners
+      (https://github.com/testcontainers/testcontainers-java/issues/2960).
+      SkippedEntitiesLogParserTest only parses log output, so it is included explicitly.
+      C8ProcessInstanceStateCompatTest lives in the c8.compat.source.dir test root
+      (java-c8-current or java-c8-previous) and is plain JUnit, so it is included too.
+      Individual Docker-dependent tests inside the included packages use @DisabledOnOs(OS.WINDOWS).
+    -->
     <profile>
       <id>windows</id>
       <build>
@@ -385,11 +395,15 @@
             <artifactId>maven-surefire-plugin</artifactId>
             <configuration>
               <includes>
-                <include>DistributionSmokeTest.java</include>
-                <include>DropSchemaTest.java</include>
-                <include>UpgradeSchemaTest.java</include>
-                <include>IdKeyCreateTimeMappingTest.java</include>
-                <include>History*.java</include>
+                <include>**/distribution/**</include>
+                <include>**/persistence/DropSchemaTest.java</include>
+                <include>**/persistence/UpgradeSchemaTest.java</include>
+                <include>**/history/**</include>
+                <include>**/util/MultiDbExtensionTest.java</include>
+                <include>**/util/CamundaClusterHealthCheckTest.java</include>
+                <include>**/util/ProcessInstanceCleanupTest.java</include>
+                <include>**/util/C8ProcessInstanceStateCompatTest.java</include>
+                <include>**/identity/util/SkippedEntitiesLogParserTest.java</include>
                 <include>ArchitectureTest.java</include>
               </includes>
             </configuration>
@@ -453,6 +467,7 @@
                 <include>**/runtime/**/*Test.java</include>
                 <include>**/persistence/**/*Test.java</include>
                 <include>**/distribution/**/*Test.java</include>
+                <include>**/qa/util/CamundaClusterHealthCheckTest.java</include>
                 <include>**/util/MultiDbExtensionTest.java</include>
                 <include>**/ArchitectureTest.java</include>
               </includes>

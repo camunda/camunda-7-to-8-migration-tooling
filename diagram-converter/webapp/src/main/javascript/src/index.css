@@ -374,6 +374,13 @@ section {
   color: var(--neutral-foreground-subtle);
 }
 
+.file-result-analysis-errors {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--warning-foreground-strong);
+  font-size: 0.875rem;
+}
+
 .file-result-error {
   margin-top: 0.375rem;
   padding: 0;
@@ -1221,4 +1228,44 @@ th, td {
     height: 30px;
     font-size: 14px;
   }
+}
+
+.findingSummaryAnalysisErrors {
+  margin-top: 0.75rem;
+}
+
+.analysis-errors {
+  margin-top: 1rem;
+}
+
+.analysis-errors-list {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.analysis-error + .analysis-error {
+  margin-top: 0.75rem;
+}
+
+.analysis-error-element {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.analysis-error-messages {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.analysis-error-details summary {
+  cursor: pointer;
+}
+
+.analysis-error-stacktrace {
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+  font-size: 0.75rem;
+  white-space: pre;
+  background: var(--color-zinc-100);
 }

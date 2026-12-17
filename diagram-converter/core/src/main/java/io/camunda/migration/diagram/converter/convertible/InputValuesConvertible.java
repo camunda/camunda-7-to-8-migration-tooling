@@ -7,7 +7,7 @@
  */
 package io.camunda.migration.diagram.converter.convertible;
 
-public class InputValuesConvertible implements TextConvertible {
+public class InputValuesConvertible extends AbstractDmnConvertible implements TextConvertible {
   protected String content;
 
   @Override

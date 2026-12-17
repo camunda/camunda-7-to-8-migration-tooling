@@ -205,7 +205,16 @@ public class RuntimeMigrator {
           Map<String, FlowNode> activityInstanceMap = C7Utils.getActiveActivityIdsById(activityInstanceTree, new HashMap<>());
           RuntimeMigratorLogs.foundActiveActivitiesToActivate(activityInstanceMap.size());
 
+          long processInstanceKey = job.getProcessInstanceKey();
           List<FlowNodeActivation> flowNodeActivations = activityInstanceMap.entrySet().stream()
+              .filter(entry -> {
+                FlowNode flowNode = entry.getValue();
+                if (runtimeValidator.isNotActivatedInC8(flowNode)) {
+                  RuntimeMigratorLogs.notActivatingJoiningParallelGateway(flowNode.activityId(), processInstanceKey, c7Id);
+                  return false;
+                }
+                return true;
+              })
               .map(entry -> {
                 String activityInstanceId = entry.getKey();
                 FlowNode flowNode = entry.getValue();
@@ -216,7 +225,6 @@ public class RuntimeMigrator {
               })
               .collect(Collectors.toList());
 
-          long processInstanceKey = job.getProcessInstanceKey();
           long elementInstanceKey = job.getElementInstanceKey();
           c8Client.modifyProcessInstance(processInstanceKey, elementInstanceKey, flowNodeActivations);
           // no need to complete the job since the modification canceled the migrator job in the start event

@@ -104,6 +104,7 @@ public class ConvertLocalCommandTest {
     command.file = tempDir;
     Integer call = command.call();
     assertEquals(1, call);
+    assertThat(tempDir.listFiles()).extracting(File::getName).containsExactly("c8.bpmn");
   }
 
   @Test
@@ -458,6 +459,7 @@ public class ConvertLocalCommandTest {
     command.file = tempDir;
     Integer call = command.call();
     assertEquals(1, call);
+    assertThat(tempDir.listFiles()).extracting(File::getName).containsExactly("c8.dmn");
   }
 
   @Test

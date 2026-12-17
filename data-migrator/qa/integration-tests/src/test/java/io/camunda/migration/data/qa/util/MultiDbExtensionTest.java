@@ -31,6 +31,27 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @WithMultiDb
 public class MultiDbExtensionTest {
 
+  @Test
+  public void shouldConfigureStartupRetriesForEveryDatabaseContainer() {
+    assertThat(MultiDbExtension.containers.values())
+        .extracting(container -> container.getStartupAttempts())
+        .containsOnly(MultiDbExtension.DATABASE_CONTAINER_STARTUP_ATTEMPTS);
+  }
+
+  @Test
+  public void shouldConfigureStartupRetriesForEveryDatabaseContainerFactory() {
+    assertThat(List.of(
+        MultiDbExtension.createPostgreSQLContainer().getStartupAttempts(),
+        MultiDbExtension.createPostgreSQL15Container().getStartupAttempts(),
+        MultiDbExtension.createOracleContainer().getStartupAttempts(),
+        MultiDbExtension.createOracle19Container().getStartupAttempts(),
+        MultiDbExtension.createMySQLContainer().getStartupAttempts(),
+        MultiDbExtension.createMariaDBContainer().getStartupAttempts(),
+        MultiDbExtension.createMariaDB10Container().getStartupAttempts(),
+        MultiDbExtension.createSQLServerContainer().getStartupAttempts()))
+        .containsOnly(MultiDbExtension.DATABASE_CONTAINER_STARTUP_ATTEMPTS);
+  }
+
   protected static final Set<String> DATABASE_PROFILES =
       Set.of(
           "postgresql",
