@@ -16,7 +16,8 @@
 #   PREPUSH_DRY_RUN=1  print the detected modules and the commands that would run, run nothing
 #   PREPUSH_FULL=1     also run the Docker-based verification (code-conversion verify, data-migrator
 #                      verify -Pintegration); slow, opt-in, fails if Docker is unavailable
-#   PREPUSH_BASE=<rev> compare against <rev> instead of the pushed remote tip / upstream / origin/main
+#   PREPUSH_BASE=<rev> compare against <rev> instead of the pushed remote tip / the closest of upstream,
+#                      main and the maintenance branches
 #   PREPUSH_MVN=<cmd>  Maven executable to use (default: mvn)
 
 set -u
@@ -41,32 +42,72 @@ ROOT=$(git rev-parse --show-toplevel) || exit 1
 cd "$ROOT" || exit 1
 
 # Resolve the revision the pushed commits are compared with.
-# Fast-forward push: the remote tip (exactly the new commits). Otherwise (new branch, force push):
-# the merge base with the upstream branch, falling back to origin/main.
-base_for() { # $1 = local sha, $2 = remote sha
+# - Fast-forward push: the remote tip, i.e. exactly the new commits.
+# - Force push (the old remote tip is known locally but is not an ancestor): the merge base with it,
+#   i.e. the commits that are new relative to what the remote had.
+# - New branch (no remote tip): of the upstream branch, main and the maintenance branches of the remote,
+#   the merge base that leaves the fewest commits, so a branch cut from a maintenance branch is not
+#   compared with main.
+REMOTE=${1:-origin}
+fewest_commits_base() { # $1 = local sha, $2 = local ref name (may be empty)
+  best=""
+  best_n=""
+  upstream="@{upstream}"
+  # Local refs arrive as refs/heads/<branch>; <branch>@{upstream} is the form git understands.
+  [ -n "$2" ] && upstream="${2#refs/heads/}@{upstream}"
+  remote_refs=""
+  for r in "$REMOTE" origin; do
+    remote_refs="$remote_refs $r/main $(git for-each-ref --format='%(refname:short)' "refs/remotes/$r/maintenance/")"
+  done
+  for ref in "$upstream" $remote_refs; do
+    [ -n "$ref" ] || continue
+    git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null || continue
+    mb=$(git merge-base "$1" "$ref" 2>/dev/null) || continue
+    n=$(git rev-list --count "$mb..$1" 2>/dev/null) || continue
+    if [ -z "$best_n" ] || [ "$n" -lt "$best_n" ]; then
+      best=$mb
+      best_n=$n
+    fi
+  done
+  [ -n "$best" ] || return 1
+  printf '%s\n' "$best"
+}
+
+base_for() { # $1 = local sha, $2 = remote sha, $3 = local ref name
   if [ -n "${PREPUSH_BASE:-}" ]; then
     git rev-parse --verify --quiet "${PREPUSH_BASE}^{commit}" && return 0
     return 1
   fi
-  if [ "$2" != "$ZERO" ] && git merge-base --is-ancestor "$2" "$1" 2>/dev/null; then
-    printf '%s\n' "$2"
-    return 0
+  if [ "$2" != "$ZERO" ] && git rev-parse --verify --quiet "${2}^{commit}" >/dev/null; then
+    git merge-base "$1" "$2" 2>/dev/null && return 0
   fi
-  for ref in '@{upstream}' origin/main; do
-    if git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null; then
-      git merge-base "$1" "$ref" 2>/dev/null && return 0
-    fi
-  done
-  return 1
+  fewest_commits_base "$1" "$3"
 }
 
 CHANGED=$(mktemp "${TMPDIR:-/tmp}/prepush.XXXXXX") || exit 1
-trap 'rm -f "$CHANGED"' EXIT HUP INT TERM
+CHANGED_Z=$(mktemp "${TMPDIR:-/tmp}/prepush.XXXXXX") || exit 1
+trap 'rm -f "$CHANGED" "$CHANGED_Z"' EXIT HUP INT TERM
 ALL_MODULES=0
 
-collect() { # $1 = local sha, $2 = remote sha
-  if base=$(base_for "$1" "$2") && [ -n "$base" ]; then
-    git diff --name-only "$base" "$1" >>"$CHANGED"
+# Changed paths are listed without rename detection, so that both the old and the new path of a moved
+# file count (a file moved between modules changes both). The list is NUL-separated, so that no path is
+# C-quoted (non-ASCII, tab, backslash or double quote in a name) and every path matches its module
+# prefix. A path that contains a newline cannot be told apart after the NULs become newlines; it is
+# detected by a newline in the NUL-separated list, and then all modules are checked. If the paths cannot be listed,
+# check everything as well.
+collect() { # $1 = local sha, $2 = remote sha, $3 = local ref name
+  if base=$(base_for "$1" "$2" "$3") && [ -n "$base" ]; then
+    if git diff -z --no-renames --name-only "$base" "$1" >"$CHANGED_Z"; then
+      tr '\0' '\n' <"$CHANGED_Z" >>"$CHANGED"
+      newlines=$(tr -cd '\n' <"$CHANGED_Z" | wc -c)
+      if [ "$newlines" -ne 0 ]; then
+        say "WARNING: a changed path contains a newline; checking all modules."
+        ALL_MODULES=1
+      fi
+    else
+      say "WARNING: cannot list the changed files; checking all modules."
+      ALL_MODULES=1
+    fi
   else
     say "WARNING: cannot determine a base revision (no upstream, no origin/main); checking all modules."
     ALL_MODULES=1
@@ -77,12 +118,14 @@ SAW_REF=0
 if [ -t 0 ]; then
   : # run by hand without git feeding refs on stdin
 else
-  while read -r _ local_sha _ remote_sha; do
+  while read -r local_ref local_sha _ remote_sha; do
     [ -n "${local_sha:-}" ] || continue
-    SAW_REF=1
+    # 0 = no ref, 1 = only deletions so far, 2 = at least one updated ref. Never go back from 2 to 1,
+    # so the order of the refs in one push cannot make the hook skip the checks.
+    [ "$SAW_REF" = 0 ] && SAW_REF=1
     [ "$local_sha" = "$ZERO" ] && continue # branch deletion: nothing to check
     SAW_REF=2
-    collect "$local_sha" "$remote_sha"
+    collect "$local_sha" "$remote_sha" "$local_ref"
   done
 fi
 if [ "$SAW_REF" = 1 ]; then
@@ -90,7 +133,7 @@ if [ "$SAW_REF" = 1 ]; then
   exit 0
 fi
 if [ "$SAW_REF" = 0 ]; then
-  collect "$(git rev-parse HEAD)" "$ZERO"
+  collect "$(git rev-parse HEAD)" "$ZERO" ""
 fi
 
 # A module needs checking when a file that influences its format or compilation changed.
@@ -137,7 +180,8 @@ if [ -z "$MODULES" ]; then
 fi
 say "modules to check:$MODULES"
 
-# Docker is only needed by diagram-converter's qa module (Testcontainers) and by the opt-in full tier.
+# Docker is only needed by diagram-converter's integration tests (Testcontainers: core's BpmnDeploymentIT
+# and, where present, the qa module) and by the opt-in full tier.
 docker_available() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
 if [ -n "$DRY_RUN" ]; then HAVE_DOCKER=1; elif docker_available; then HAVE_DOCKER=1; else HAVE_DOCKER=0; fi
 
@@ -183,8 +227,8 @@ for module in $MODULES; do
       if [ "$HAVE_DOCKER" = 1 ]; then
         run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat
       else
-        say "WARNING: Docker not available, leaving out diagram-converter/qa (Testcontainers); CI still runs it."
-        run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat -pl '!qa'
+        say "WARNING: Docker not available, skipping diagram-converter integration tests (-DskipITs, Testcontainers); CI still runs them."
+        run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat -DskipITs
       fi
       ;;
     code-conversion)
@@ -196,9 +240,9 @@ for module in $MODULES; do
       # Compile main and test sources of every module except the cockpit plugin (needs Node.js)
       # and assembly (packaging only), as the "previous Camunda 8 version" CI job does.
       run "$module" "$MVN" -f data-migrator/pom.xml -B -q compile test-compile -pl '!plugins/cockpit,!assembly'
-      # ArchUnit rules, with the commands from .github/pull_request_template.md. The test needs the
-      # distro artifacts in the local Maven repository, but no Docker.
-      run "$module" "$MVN" -B -q install -DskipTests -pl data-migrator/distro -am &&
+      # ArchUnit rules. The integration profile of qa/integration-tests needs the assembly ZIP
+      # (data-migrator/assembly, which depends on distro) in the local Maven repository, but no Docker.
+      run "$module" "$MVN" -B -q install -DskipTests -pl data-migrator/assembly -am &&
         run "$module" "$MVN" -B -q test -Pintegration -pl data-migrator/qa/integration-tests -Dtest=ArchitectureTest
       [ -n "$FULL" ] && run "$module" "$MVN" -f data-migrator/pom.xml -B verify -Pintegration
       ;;
