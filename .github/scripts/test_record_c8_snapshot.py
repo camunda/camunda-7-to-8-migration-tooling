@@ -95,7 +95,23 @@ class RecordC8SnapshotTest(unittest.TestCase):
             )
         (folder / f"maven-metadata-{repo_id}.xml").write_text(text)
 
-    def _run(self, **env):
+    def _pom(self, artifact, body, version="8.11.0-SNAPSHOT"):
+        """Writes a resolved io.camunda POM into the local repository."""
+        folder = self.repo / "io" / "camunda" / artifact / version
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{artifact}-{version}.pom").write_text(
+            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+            f"<groupId>io.camunda</groupId><artifactId>{artifact}</artifactId>"
+            f"<version>{version}</version>{body}</project>"
+        )
+
+    def _project(self, pom):
+        project = self.dir / "project"
+        project.mkdir(exist_ok=True)
+        (project / "pom.xml").write_text(f'<project xmlns="http://maven.apache.org/POM/4.0.0">{pom}</project>')
+        return project
+
+    def _run(self, cwd=None, **env):
         full_env = {
             **os.environ,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -105,7 +121,7 @@ class RecordC8SnapshotTest(unittest.TestCase):
             **env,
         }
         return subprocess.run(
-            ["bash", str(SCRIPT)], env=full_env, capture_output=True, text=True, cwd=self.dir
+            ["bash", str(SCRIPT)], env=full_env, capture_output=True, text=True, cwd=cwd or self.dir
         )
 
     def test_records_snapshot_builds_and_mybatis_versions(self):
@@ -187,6 +203,93 @@ class RecordC8SnapshotTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIn("unknown", rows[0])
         self.assertNotIn("20261217.043012", rows[0])
+
+    def test_records_parent_and_imported_bom_snapshots_that_the_tree_does_not_list(self):
+        # zeebe-parent is imported as a BOM by the project (as data-migrator/distro does), so it
+        # is not in `dependency:tree`. It has a parent of its own, and camunda-db-rdbms (in the tree)
+        # has zeebe-parent as its parent.
+        project = self._project(
+            "<properties><version.camunda-8>8.11.0-SNAPSHOT</version.camunda-8></properties>"
+            "<dependencyManagement><dependencies><dependency>"
+            "<groupId>io.camunda</groupId><artifactId>zeebe-parent</artifactId>"
+            "<version>${version.camunda-8}</version><type>pom</type><scope>import</scope>"
+            "</dependency></dependencies></dependencyManagement>"
+        )
+        self._snapshot(
+            "zeebe-parent", "20261217.043012", "322", versions=[("pom", None, "20261217.041500-320")]
+        )
+        self._pom(
+            "zeebe-parent",
+            "<parent><groupId>io.camunda</groupId><artifactId>camunda-parent</artifactId>"
+            "<version>${project.version}</version></parent>",
+        )
+        self._snapshot(
+            "camunda-parent", "20261217.043012", "322", versions=[("pom", None, "20261217.040000-318")]
+        )
+        self._snapshot(
+            "camunda-db-rdbms",
+            "20261217.043012",
+            "322",
+            versions=[("jar", None, "20261217.043012-322"), ("pom", None, "20261217.043012-322")],
+        )
+        self._pom(
+            "camunda-db-rdbms",
+            "<parent><groupId>io.camunda</groupId><artifactId>other-parent</artifactId>"
+            "<version>8.11.0-SNAPSHOT</version></parent>",
+        )
+        self._snapshot(
+            "other-parent", "20261217.043012", "322", versions=[("pom", None, "20261217.035900-317")]
+        )
+        tree = (
+            "io.camunda:data-migrator-core:jar:8.11.0-SNAPSHOT\n"
+            "+- io.camunda:camunda-db-rdbms:jar:8.11.0-SNAPSHOT:compile\n"
+            "\\- org.mybatis:mybatis:jar:3.5.20:compile\n"
+        )
+        result = self._run(cwd=project, STUB_TREE=tree)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("::warning::", result.stdout)
+        rows = {
+            line.split("\t")[0]: line.split("\t")[2:4]
+            for line in (self.record / "resolved-snapshots.txt").read_text().splitlines()[1:]
+        }
+        self.assertEqual(rows["io.camunda:camunda-db-rdbms"], ["20261217.043012", "322"])
+        self.assertEqual(rows["io.camunda:zeebe-parent (pom)"], ["20261217.041500", "320"])
+        self.assertEqual(rows["io.camunda:camunda-parent (pom)"], ["20261217.040000", "318"])
+        self.assertEqual(rows["io.camunda:other-parent (pom)"], ["20261217.035900", "317"])
+
+    def test_version_property_defined_in_the_aggregator_above_the_working_directory(self):
+        # CI runs Maven in data-migrator, and version.camunda-8 is defined in the root pom.xml.
+        (self.dir / "pom.xml").write_text(
+            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+            "<properties><version.camunda-8>8.11.0-SNAPSHOT</version.camunda-8></properties></project>"
+        )
+        module = self.dir / "module"
+        module.mkdir()
+        (module / "pom.xml").write_text(
+            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+            "<dependencyManagement><dependencies><dependency>"
+            "<groupId>io.camunda</groupId><artifactId>zeebe-parent</artifactId>"
+            "<version>${version.camunda-8}</version><type>pom</type><scope>import</scope>"
+            "</dependency></dependencies></dependencyManagement></project>"
+        )
+        self._snapshot("zeebe-parent", "20261217.043012", "322", versions=[("pom", None, "20261217.041500-320")])
+        result = self._run(cwd=module, STUB_TREE=TREE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = (self.record / "resolved-snapshots.txt").read_text()
+        self.assertIn("io.camunda:zeebe-parent (pom)\t8.11.0-SNAPSHOT\t20261217.041500\t320", rows)
+
+    def test_bom_pinned_to_a_release_by_a_version_override_is_not_a_snapshot_row(self):
+        project = self._project(
+            "<properties><version.camunda-8>8.11.0-SNAPSHOT</version.camunda-8></properties>"
+            "<dependencyManagement><dependencies><dependency>"
+            "<groupId>io.camunda</groupId><artifactId>zeebe-parent</artifactId>"
+            "<version>${version.camunda-8}</version><type>pom</type><scope>import</scope>"
+            "</dependency></dependencies></dependencyManagement>"
+        )
+        self._snapshot("zeebe-parent", "20261217.043012", "322", versions=[("pom", None, "20261217.041500-320")])
+        result = self._run(cwd=project, STUB_TREE=TREE, MAVEN_ARGS_EXTRA="-Dversion.camunda-8=8.10.2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("zeebe-parent", (self.record / "resolved-snapshots.txt").read_text())
 
     def test_maven_failure_never_fails_the_job(self):
         result = self._run(STUB_TREE="", STUB_MVN_STATUS="1")

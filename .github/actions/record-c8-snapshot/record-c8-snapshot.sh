@@ -47,6 +47,17 @@ fi
       NF == 6 && $5 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 ":" $4 ":" $5 }' | sort -u
 } > "$RECORD_DIR/coordinates.txt"
 
+# Parent POMs and imported BOMs (io.camunda:zeebe-parent) are resolved but are not dependencies, so the
+# tree does not list them. They can change managed versions, so they belong in the record.
+# shellcheck disable=SC2086
+if pom_coordinates=$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/pom-snapshots.py" "$PWD" "$REPO" \
+  "$RECORD_DIR/coordinates.txt" ${MAVEN_ARGS_EXTRA:-} 2>> "$LOG"); then
+  printf '%s\n' "$pom_coordinates" | grep . >> "$RECORD_DIR/coordinates.txt"
+  sort -u -o "$RECORD_DIR/coordinates.txt" "$RECORD_DIR/coordinates.txt"
+else
+  note_problem "Could not list parent and imported BOM POM snapshots; they are missing from the record (see maven.log in the artifact)."
+fi
+
 # Prints the resolved snapshot value (for example 8.11.0-20261217.042409-1000) of the file with the
 # given extension and classifier from a maven-metadata file. Each file of a snapshot has its own
 # <snapshotVersion>, and they can be at different builds, so the top-level <snapshot> (the latest
