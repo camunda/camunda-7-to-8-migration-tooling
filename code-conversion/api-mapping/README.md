@@ -22,6 +22,20 @@ These sources generate:
 
 All navigation, filter and sorting options work without additional configuration.
 
+## Build and Test
+
+```bash
+npm ci
+npm run build
+```
+
+`npm run build` runs linting, type checks, the production build into `dist/`, and the smoke tests (`npm test`). The smoke tests in `test/smoke.test.mjs` verify that:
+
+-   The production build succeeds and emits a chunk for every mapping and OpenAPI specification
+-   The build output is usable when served under the GitHub Pages base path: every referenced asset is served, the bundled OpenAPI specifications are loadable modules, and the app renders the mapping tables in headless Chrome
+
+The browser test finds Chrome or Chromium through the `CHROME_BIN` environment variable or common install locations. Locally, it is skipped if no browser is found. On CI (`CI=true`), a missing browser fails the test.
+
 ## Where to Find the Resources
 
 The OpenAPI specifications are located in the "openapi/camunda7" and "openapi/camunda8" directories. They are imported into the global configuration .jsx file of a specific mapping dynamically.
