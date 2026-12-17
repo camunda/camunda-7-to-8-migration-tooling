@@ -53,7 +53,8 @@ fewest_commits_base() { # $1 = local sha, $2 = local ref name (may be empty)
   best=""
   best_n=""
   upstream="@{upstream}"
-  [ -n "$2" ] && upstream="$2@{upstream}"
+  # Local refs arrive as refs/heads/<branch>; <branch>@{upstream} is the form git understands.
+  [ -n "$2" ] && upstream="${2#refs/heads/}@{upstream}"
   remote_refs=""
   for r in "$REMOTE" origin; do
     remote_refs="$remote_refs $r/main $(git for-each-ref --format='%(refname:short)' "refs/remotes/$r/maintenance/")"
@@ -84,15 +85,26 @@ base_for() { # $1 = local sha, $2 = remote sha, $3 = local ref name
 }
 
 CHANGED=$(mktemp "${TMPDIR:-/tmp}/prepush.XXXXXX") || exit 1
-trap 'rm -f "$CHANGED"' EXIT HUP INT TERM
+CHANGED_Z=$(mktemp "${TMPDIR:-/tmp}/prepush.XXXXXX") || exit 1
+trap 'rm -f "$CHANGED" "$CHANGED_Z"' EXIT HUP INT TERM
 ALL_MODULES=0
 
 # Changed paths are listed without rename detection, so that both the old and the new path of a moved
-# file count (a file moved between modules changes both), and with unquoted names, so that paths with
-# non-ASCII characters still match the module prefixes. If the paths cannot be listed, check everything.
+# file count (a file moved between modules changes both). The list is NUL-separated, so that no path is
+# C-quoted (non-ASCII, tab, backslash or double quote in a name) and every path matches its module
+# prefix. A path that contains a newline cannot be told apart after the NULs become newlines; it is
+# detected by a newline in the NUL-separated list, and then all modules are checked. If the paths cannot be listed,
+# check everything as well.
 collect() { # $1 = local sha, $2 = remote sha, $3 = local ref name
   if base=$(base_for "$1" "$2" "$3") && [ -n "$base" ]; then
-    if ! git -c core.quotePath=false diff --no-renames --name-only "$base" "$1" >>"$CHANGED"; then
+    if git diff -z --no-renames --name-only "$base" "$1" >"$CHANGED_Z"; then
+      tr '\0' '\n' <"$CHANGED_Z" >>"$CHANGED"
+      newlines=$(tr -cd '\n' <"$CHANGED_Z" | wc -c)
+      if [ "$newlines" -ne 0 ]; then
+        say "WARNING: a changed path contains a newline; checking all modules."
+        ALL_MODULES=1
+      fi
+    else
       say "WARNING: cannot list the changed files; checking all modules."
       ALL_MODULES=1
     fi
