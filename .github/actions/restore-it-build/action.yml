@@ -1,0 +1,27 @@
+name: Restore integration-test build
+description: |
+  Downloads the data-migrator build outputs that the it-build job uploaded and unpacks them,
+  so an integration-test shard can run `mvn verify -pl qa/integration-tests` without rebuilding
+  core, distro and assembly. Run it after the checkout and Setup Maven steps.
+runs:
+  using: composite
+  steps:
+    - name: Download build outputs
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: it-build
+        path: ${{ runner.temp }}/it-build
+
+    - name: Unpack build outputs
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Drop project snapshots that the Maven dependency cache may have restored, so the
+        # shard uses exactly the artifacts built for this commit.
+        rm -rf "$HOME"/.m2/repository/io/camunda/camunda-7-to-8-data-migrator*
+        rm -rf "$HOME"/.m2/repository/io/camunda/camunda-7-to-8-migration-tooling-root
+        tar -C "$HOME" -xf "$RUNNER_TEMP/it-build/m2.tar"
+        tar -C "$GITHUB_WORKSPACE" -xf "$RUNNER_TEMP/it-build/workspace.tar"
+        rm -rf "$RUNNER_TEMP/it-build"
+        test -d data-migrator/distro/target/classes
+        ls data-migrator/assembly/target/camunda-7-to-8-data-migrator-*.zip
