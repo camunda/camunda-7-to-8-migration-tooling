@@ -74,12 +74,26 @@ class RecordC8SnapshotTest(unittest.TestCase):
         path.write_text("#!/usr/bin/env bash\n" + body + "\n")
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
-    def _snapshot(self, artifact, timestamp, build, repo_id="camunda-nexus"):
+    def _snapshot(self, artifact, timestamp, build, repo_id="camunda-nexus", versions=None):
+        """Writes snapshot metadata. `versions` adds per-artifact <snapshotVersion> entries as
+        (extension, classifier, "timestamp-build") tuples, like Maven's deploy writes them."""
         folder = self.repo / "io" / "camunda" / artifact / "8.11.0-SNAPSHOT"
         folder.mkdir(parents=True)
-        (folder / f"maven-metadata-{repo_id}.xml").write_text(
-            METADATA.format(artifact=artifact, timestamp=timestamp, build=build)
-        )
+        text = METADATA.format(artifact=artifact, timestamp=timestamp, build=build)
+        if versions:
+            entries = "".join(
+                "      <snapshotVersion>\n"
+                + (f"        <classifier>{classifier}</classifier>\n" if classifier else "")
+                + f"        <extension>{extension}</extension>\n"
+                f"        <value>8.11.0-{value}</value>\n"
+                "        <updated>20261217043012</updated>\n"
+                "      </snapshotVersion>\n"
+                for extension, classifier, value in versions
+            )
+            text = text.replace(
+                "  </versioning>", f"    <snapshotVersions>\n{entries}    </snapshotVersions>\n  </versioning>"
+            )
+        (folder / f"maven-metadata-{repo_id}.xml").write_text(text)
 
     def _run(self, **env):
         full_env = {
@@ -123,6 +137,56 @@ class RecordC8SnapshotTest(unittest.TestCase):
         args = self.mvn_args.read_text()
         for expected in ("dependency:tree", "-Dincludes=org.mybatis,io.camunda", "-Pintegration,runtime-core"):
             self.assertIn(expected, args)
+
+    def test_reports_the_build_of_the_resolved_extension_and_classifier(self):
+        # The top-level <snapshot> (20261217.043012-322) is the latest deploy of any file. The main
+        # jar, its pom and the tests jar can each be at another build, so the report must use the
+        # <snapshotVersion> that matches what the dependency tree resolved.
+        self._snapshot(
+            "camunda-db-rdbms",
+            "20261217.043012",
+            "322",
+            versions=[
+                ("jar", None, "20261217.043012-322"),
+                ("pom", None, "20261217.043012-322"),
+                ("jar", "tests", "20261216.200000-99"),
+            ],
+        )
+        self._snapshot(
+            "zeebe-test-container",
+            "20261217.043012",
+            "322",
+            versions=[("jar", "tests", "20261216.200000-99"), ("jar", None, "20261217.043012-322")],
+        )
+        tree = (
+            "io.camunda:data-migrator-core:jar:8.11.0-SNAPSHOT\n"
+            "+- io.camunda:camunda-db-rdbms:jar:tests:8.11.0-SNAPSHOT:test\n"
+            "+- io.camunda:camunda-db-rdbms:jar:8.11.0-SNAPSHOT:compile\n"
+            "+- io.camunda:zeebe-test-container:test-jar:8.11.0-SNAPSHOT:test\n"
+            "\\- org.mybatis:mybatis:jar:3.5.20:compile\n"
+        )
+        result = self._run(STUB_TREE=tree)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("::warning::", result.stdout)
+        rows = {
+            line.split()[0]: line.split()
+            for line in (self.record / "resolved-snapshots.txt").read_text().splitlines()[1:]
+        }
+        self.assertEqual(rows["io.camunda:camunda-db-rdbms"][2:4], ["20261217.043012", "322"])
+        self.assertEqual(rows["io.camunda:camunda-db-rdbms:tests"][2:4], ["20261216.200000", "99"])
+        # A test-jar dependency is the jar with the tests classifier.
+        self.assertEqual(rows["io.camunda:zeebe-test-container:tests"][2:4], ["20261216.200000", "99"])
+
+    def test_missing_snapshot_version_for_the_resolved_file_is_not_attributed_to_another_build(self):
+        self._snapshot(
+            "camunda-db-rdbms", "20261217.043012", "322", versions=[("jar", None, "20261217.043012-322")]
+        )
+        result = self._run(STUB_TREE="io.camunda:camunda-db-rdbms:jar:tests:8.11.0-SNAPSHOT:test\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = (self.record / "resolved-snapshots.txt").read_text().splitlines()[1:]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("unknown", rows[0])
+        self.assertNotIn("20261217.043012", rows[0])
 
     def test_maven_failure_never_fails_the_job(self):
         result = self._run(STUB_TREE="", STUB_MVN_STATUS="1")

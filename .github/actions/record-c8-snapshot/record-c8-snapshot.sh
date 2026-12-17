@@ -37,27 +37,70 @@ if [ "$mvn_status" -ne 0 ]; then
   note_problem "mvn dependency:tree exited with status $mvn_status; the tree may be incomplete (see maven.log in the artifact)."
 fi
 
-# io.camunda SNAPSHOT coordinates from the tree. A dependency token is
-# group:artifact:type[:classifier]:version:scope, so the version is the second to last field.
+# io.camunda SNAPSHOT coordinates from the tree, as group:artifact:type:classifier:version
+# (classifier may be empty). A dependency token is group:artifact:type[:classifier]:version:scope.
 # Reactor modules have no remote metadata and are skipped by the lookup below.
 {
   grep -oE 'io\.camunda:[^[:space:]]+' "$TREE" 2>/dev/null |
-    awk -F: '$(NF-1) ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $(NF-1) }' | sort -u
+    awk -F: '
+      NF == 5 && $4 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 "::" $4 }
+      NF == 6 && $5 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 ":" $4 ":" $5 }' | sort -u
 } > "$RECORD_DIR/coordinates.txt"
+
+# Prints the resolved snapshot value (for example 8.11.0-20261217.042409-1000) of the file with the
+# given extension and classifier from a maven-metadata file. Each file of a snapshot has its own
+# <snapshotVersion>, and they can be at different builds, so the top-level <snapshot> (the latest
+# deploy of any file) is used only by legacy metadata that has no <snapshotVersions>.
+# Prints nothing when the metadata has no entry for that file.
+snapshot_value() {
+  sed 's/>[[:space:]]*</>\n</g' "$1" | awk -v want_ext="$2" -v want_cls="$3" '
+    function text(line) { gsub(/<[^>]*>|[[:space:]]/, "", line); return line }
+    /<snapshotVersion>/ { in_sv = 1; has_sv = 1; ext = ""; cls = ""; val = ""; next }
+    /<\/snapshotVersion>/ {
+      in_sv = 0
+      if (ext == want_ext && cls == want_cls && val != "" && found == "") found = val
+      next
+    }
+    in_sv && /<extension>/ { ext = text($0); next }
+    in_sv && /<classifier>/ { cls = text($0); next }
+    in_sv && /<value>/ { val = text($0); next }
+    !in_sv && /<timestamp>/ { ts = text($0) }
+    !in_sv && /<buildNumber>/ { bn = text($0) }
+    END {
+      if (found != "") print found
+      else if (!has_sv && ts != "") print "legacy-" ts "-" bn
+    }'
+}
 
 {
   printf '%s\t%s\t%s\t%s\t%s\n' "artifact" "version" "timestamp" "build" "repository"
-  while IFS=: read -r group artifact version; do
+  while IFS=: read -r group artifact type classifier version; do
     [ -n "$artifact" ] || continue
+    # Maven maps the test-jar type to the jar extension with the tests classifier.
+    extension="$type"
+    if [ "$type" = "test-jar" ]; then
+      extension="jar"
+      classifier="tests"
+    fi
+    label="$group:$artifact${classifier:+:$classifier}"
+    [ "$extension" = "jar" ] || label="$label ($extension)"
     dir="$REPO/${group//.//}/$artifact/$version"
     for meta in "$dir"/maven-metadata-*.xml; do
       [ -f "$meta" ] || continue
       repo_id="${meta##*/maven-metadata-}"
       repo_id="${repo_id%.xml}"
       [ "$repo_id" != "local" ] || continue
-      ts=$(sed -n 's:.*<timestamp>\(.*\)</timestamp>.*:\1:p' "$meta" | head -n 1)
-      build=$(sed -n 's:.*<buildNumber>\(.*\)</buildNumber>.*:\1:p' "$meta" | head -n 1)
-      printf '%s\t%s\t%s\t%s\t%s\n' "$group:$artifact" "$version" "${ts:-unknown}" "${build:-unknown}" "$repo_id"
+      value=$(snapshot_value "$meta" "$extension" "$classifier")
+      ts="unknown"
+      build="unknown"
+      # value is <base version>-<timestamp>-<build number>
+      if [[ "$value" =~ -([0-9]{8}\.[0-9]{6})-([0-9]+)$ ]]; then
+        ts="${BASH_REMATCH[1]}"
+        build="${BASH_REMATCH[2]}"
+      elif [ -n "$value" ]; then
+        ts="$value"
+      fi
+      printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$version" "$ts" "$build" "$repo_id"
     done
   done < "$RECORD_DIR/coordinates.txt"
 } > "$SNAPSHOTS"
