@@ -55,6 +55,8 @@ mvn verify -Pintegration,runtime-element    # runtime.element + runtime.datasour
 mvn verify -Pintegration,runtime-jobtype    # runtime.jobtype + runtime.tenant
 mvn verify -Pintegration,runtime-variables  # runtime.variables
 # Note: new sub-packages under runtime/ go to runtime-core automatically (catch-all).
+# In CI, the it-build job builds core, distro and assembly once; the shards restore them and run
+# `mvn verify -Pintegration,runtime-<shard> -pl qa/integration-tests` (see .github/actions/restore-it-build).
 # Once a new package is large enough, move it to its own shard in pom.xml.
 
 # History integration tests only
