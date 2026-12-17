@@ -1239,6 +1239,8 @@ categories:
           <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
           <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resource' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
       - name: Report script resources with unsupported or mismatched suffixes
+        properties:
+          scriptJobType: script
         givenBpmn: |
           <bpmn:scriptTask id="noSuffix" name="No suffix" scriptFormat="groovy" camunda:resource="scripts/calculate"/>
           <bpmn:scriptTask id="upperSuffix" name="Uppercase suffix" scriptFormat="groovy" camunda:resource="scripts/calculate.GROOVY"/>
