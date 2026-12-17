@@ -108,8 +108,10 @@ jobs:
       npm-deps: ${{ steps.filter.outputs.npm-deps }}
       shared: ${{ steps.filter.outputs.shared }}
       run-runtime: ${{ steps.filter.outputs.run-runtime }}
+      run-runtime-h2: ${{ steps.filter.outputs.run-runtime-h2 }}
       run-history: ${{ steps.filter.outputs.run-history }}
       run-identity: ${{ steps.filter.outputs.run-identity }}
+      run-identity-h2: ${{ steps.filter.outputs.run-identity-h2 }}
       run-e2e: ${{ steps.filter.outputs.run-e2e }}
       run-compile-previous-version: ${{ steps.filter.outputs.run-compile-previous-version }}
       run-db-default: ${{ steps.filter.outputs.run-db-default }}
@@ -133,8 +135,10 @@ jobs:
             echo "npm-deps=true" >> "$GITHUB_OUTPUT"
             echo "shared=true" >> "$GITHUB_OUTPUT"
             echo "run-runtime=true" >> "$GITHUB_OUTPUT"
+            echo "run-runtime-h2=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
             echo "run-identity=true" >> "$GITHUB_OUTPUT"
+            echo "run-identity-h2=true" >> "$GITHUB_OUTPUT"
             echo "run-e2e=true" >> "$GITHUB_OUTPUT"
             echo "run-compile-previous-version=true" >> "$GITHUB_OUTPUT"
             echo "run-db-default=true" >> "$GITHUB_OUTPUT"
@@ -180,26 +184,31 @@ jobs:
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
+            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
+            echo "run-identity=true" >> "$GITHUB_OUTPUT"
             echo "run-e2e=true" >> "$GITHUB_OUTPUT"
             echo "run-db-default=true" >> "$GITHUB_OUTPUT"
           else
+            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
             echo "run-history=false" >> "$GITHUB_OUTPUT"
+            echo "run-identity=false" >> "$GITHUB_OUTPUT"
             echo "run-e2e=false" >> "$GITHUB_OUTPUT"
             echo "run-db-default=false" >> "$GITHUB_OUTPUT"
           fi
 
-          # The runtime and identity integration tests depend on data-migrator/core only, not on the
+          # The H2 runtime and identity integration tests depend on data-migrator/core only, not on the
           # cockpit frontend or the e2e-tests npm projects. A change that only touches their npm
-          # manifests does not need these shards: `distro` still builds the cockpit frontend and `e2e`
-          # still runs the e2e-tests project.
+          # manifests does not need these two shards: `distro` still builds the cockpit frontend and
+          # `e2e` still runs the e2e-tests project. Only the H2 selectors use these outputs; the
+          # database jobs keep using run-runtime and run-identity.
           BACKEND_CHANGED_FILES=$(grep -vE '^data-migrator/(plugins/cockpit/frontend|qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES" || true)
           if grep -qE '^(data-migrator/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)' <<< "$BACKEND_CHANGED_FILES"; then
-            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
-            echo "run-identity=true" >> "$GITHUB_OUTPUT"
+            echo "run-runtime-h2=true" >> "$GITHUB_OUTPUT"
+            echo "run-identity-h2=true" >> "$GITHUB_OUTPUT"
           else
-            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
-            echo "run-identity=false" >> "$GITHUB_OUTPUT"
+            echo "run-runtime-h2=false" >> "$GITHUB_OUTPUT"
+            echo "run-identity-h2=false" >> "$GITHUB_OUTPUT"
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|code-conversion/|diagram-converter/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
@@ -671,7 +680,7 @@ jobs:
         (
           contains(github.event.pull_request.labels.*.name, 'ci:runtime') ||
           (
-            needs.detect-changes.outputs.run-runtime == 'true' &&
+            needs.detect-changes.outputs.run-runtime-h2 == 'true' &&
             !contains(github.event.pull_request.labels.*.name, 'ci:history') &&
             !contains(github.event.pull_request.labels.*.name, 'ci:identity')
           )
@@ -996,7 +1005,7 @@ jobs:
       (github.event_name == 'pull_request' && (
         contains(github.event.pull_request.labels.*.name, 'ci:identity') ||
         (
-          needs.detect-changes.outputs.run-identity == 'true' &&
+          needs.detect-changes.outputs.run-identity-h2 == 'true' &&
           !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
           !contains(github.event.pull_request.labels.*.name, 'ci:history')
         )
@@ -1447,10 +1456,10 @@ jobs:
       EXPECT_DIAGRAM_CONVERTER_FRONTEND: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter-frontend == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_COMPILE_PREVIOUS: ${{ github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run-compile-previous-version == 'true' }}
-      EXPECT_RUNTIME_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || (needs.detect-changes.outputs.run-runtime == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:history') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
+      EXPECT_RUNTIME_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || (needs.detect-changes.outputs.run-runtime-h2 == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:history') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
       EXPECT_HISTORY_H2: false
       EXPECT_HISTORY_H2_WINDOWS: false
-      EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
+      EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity-h2 == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
       CACHE_CODE_CONVERSION: ${{ needs.code-conversion.outputs.maven-cache-hit }}
@@ -1478,6 +1487,7 @@ jobs:
             const needsResults = ${{ toJSON(needs) }};
 
             const requiredChecks = [
+              { key: "detect-changes", label: "detect-changes", expected: true },
               { key: "npm-audit", label: "npm-audit", expected: parseBool(process.env.EXPECT_NPM_AUDIT) },
               { key: "distro", label: "distro", expected: parseBool(process.env.EXPECT_DISTRO) },
               { key: "code-conversion", label: "code-conversion", expected: parseBool(process.env.EXPECT_CODE_CONVERSION) },
