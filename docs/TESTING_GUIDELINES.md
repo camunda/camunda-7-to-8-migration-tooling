@@ -592,6 +592,12 @@ runtimeMigrator.start(); // Will skip
 
 ---
 
+## CI Matrix and Pull Request Labels
+
+A new push to a pull request cancels the `CI` run still in progress for the previous commit, so only the newest commit holds a `CI Summary Gate` result. The cancelled run belongs to the old head and does not appear on the new one. Runs started by `schedule`, `workflow_dispatch` and `ci-label.yml` are never cancelled and never cancel another run. Cancelling a run by hand, including a `workflow_dispatch` run on the pull request branch, leaves a failed `CI Summary Gate` on that commit; push a new commit to get a clean one. Re-running an old `CI` run from the Actions tab while a newer push is in progress can cancel the newer run, so re-run only the latest run.
+
+---
+
 ## Architecture Test Enforcement
 
 The `ArchitectureTest` class automatically enforces these guidelines:
