@@ -131,7 +131,7 @@ public class SkipReasonUpdateOnRetryTest extends RuntimeMigrationAbstractTest {
   }
 
   protected void verifyPersistedSkipReason(String c7Id, String expectedSkipReason) {
-    var savedInstance = idKeyMapper.findSkippedByTypeWithOffset(RUNTIME_PROCESS_INSTANCE, 0, 100).stream()
+    var savedInstance = idKeyMapper.findSkippedByType(RUNTIME_PROCESS_INSTANCE, 0, 100).stream()
         .filter(instance -> instance.getC7Id().equals(c7Id))
         .findFirst()
         .orElseThrow();
