@@ -10,10 +10,24 @@ inputs:
     default: "true"
   cache:
     description: |
-      Dependency cache passed to setup-java. Set to an empty string for jobs that resolve only
-      part of the dependencies, so they do not save an incomplete cache for the full builds.
+      Set to "maven" to restore the dependency cache (Maven repository and npm cache), or to an
+      empty string to skip it. See cache-save for when the cache is written.
     required: false
     default: "maven"
+  cache-save:
+    description: |
+      Whether the job may save the dependency cache when no exact match exists. Set to "false"
+      for jobs that resolve only part of the dependencies, so they do not save an incomplete cache
+      for the full builds. The cache is never saved on pull_request events, regardless of this
+      input: only scheduled and manually dispatched runs write it, and pull requests restore it.
+    required: false
+    default: "true"
+  gradle-cache:
+    description: |
+      Also cache the Gradle wrapper distribution and the Gradle module cache that the Gradle
+      Tooling API downloads, for jobs that run the Gradle-based recipe tests.
+    required: false
+    default: "false"
   java-version:
     description: Java version to be used
     required: false
@@ -52,8 +66,11 @@ inputs:
     required: false
 outputs:
   maven-cache-hit:
-    description: Whether setup-java restored Maven dependencies from cache
-    value: ${{ steps.setup-java.outputs.cache-hit }}
+    description: |
+      "true" when the dependency cache had an exact match for the primary key (poms and lockfiles
+      unchanged), "false" otherwise, including a restore from an earlier cache through restore-keys
+      and a disabled cache. Both cache actions report an exact match as their `cache-hit` output.
+    value: ${{ (steps.deps-cache-save.outputs.cache-hit || steps.deps-cache-restore.outputs.cache-hit) == 'true' }}
 runs:
   using: composite
   steps:
@@ -77,7 +94,51 @@ runs:
     with:
       java-version: ${{ inputs.java-version }}
       distribution: ${{ inputs.distribution }}
-      cache: ${{ inputs.cache }}
+  # GitHub-hosted Windows runners preconfigure npm's cache as C:\npm\cache (seen with
+  # `npm config get cache` in a probe run), not ~/.npm. Point npm at ~/.npm on every OS, so that
+  # it is the directory the cache steps below restore and save.
+  - name: Use ~/.npm as the npm cache directory
+    if: inputs.cache == 'maven'
+    shell: bash
+    run: |
+      npm_cache="$HOME/.npm"
+      if command -v cygpath >/dev/null 2>&1; then npm_cache="$(cygpath -m "$npm_cache")"; fi
+      echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
+  # setup-java's built-in cache has no restore-keys, so a pull request that edits any pom.xml
+  # starts with an empty Maven repository. This cache falls back to the most recent earlier one.
+  # Only non-pull-request runs (nightly schedule, workflow_dispatch) save it, so that runs on the
+  # default branch seed what pull requests restore, and pull requests cannot evict or poison it.
+  - name: Restore dependency cache
+    id: deps-cache-restore
+    if: inputs.cache == 'maven' && (github.event_name == 'pull_request' || inputs.cache-save != 'true')
+    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    env:
+      # Bound a degraded cache backend: give up and build cold instead of stalling for 10 minutes.
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: "3"
+    with:
+      path: |
+        ~/.m2/repository
+        ~/.npm
+        ${{ inputs.gradle-cache == 'true' && '~/.gradle/wrapper/dists' || '' }}
+        ${{ inputs.gradle-cache == 'true' && '~/.gradle/caches/modules-2' || '' }}
+      key: deps-${{ runner.os }}-${{ runner.arch }}-${{ inputs.gradle-cache == 'true' && 'gradle' || 'base' }}-${{ hashFiles('**/pom.xml', '**/package-lock.json') }}
+      restore-keys: |
+        deps-${{ runner.os }}-${{ runner.arch }}-${{ inputs.gradle-cache == 'true' && 'gradle' || 'base' }}-
+  - name: Restore and save dependency cache
+    id: deps-cache-save
+    if: inputs.cache == 'maven' && github.event_name != 'pull_request' && inputs.cache-save == 'true'
+    uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    env:
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: "3"
+    with:
+      path: |
+        ~/.m2/repository
+        ~/.npm
+        ${{ inputs.gradle-cache == 'true' && '~/.gradle/wrapper/dists' || '' }}
+        ${{ inputs.gradle-cache == 'true' && '~/.gradle/caches/modules-2' || '' }}
+      key: deps-${{ runner.os }}-${{ runner.arch }}-${{ inputs.gradle-cache == 'true' && 'gradle' || 'base' }}-${{ hashFiles('**/pom.xml', '**/package-lock.json') }}
+      restore-keys: |
+        deps-${{ runner.os }}-${{ runner.arch }}-${{ inputs.gradle-cache == 'true' && 'gradle' || 'base' }}-
   - name: Check preinstalled Maven
     id: check-maven
     shell: pwsh
