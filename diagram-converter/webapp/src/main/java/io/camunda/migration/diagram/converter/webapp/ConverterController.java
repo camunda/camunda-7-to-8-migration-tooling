@@ -15,6 +15,7 @@ import io.camunda.migration.diagram.converter.DiagramConverterResultDTO;
 import io.camunda.migration.diagram.converter.DiagramType;
 import io.camunda.migration.diagram.converter.FormConverter;
 import io.camunda.migration.diagram.converter.excel.ExcelWriter;
+import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -52,6 +53,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.xml.sax.SAXException;
 
 @RestController
 public class ConverterController {
@@ -163,7 +165,7 @@ public class ConverterController {
         try {
           modelInstance = diagramType.readDiagram(in);
         } catch (ModelException e) {
-          return invalidDiagramResponse();
+          return invalidDiagramResponse(e);
         }
 
         DiagramCheckResult diagramCheckResult =
@@ -399,7 +401,7 @@ public class ConverterController {
       try {
         modelInstance = diagramType.readDiagram(in);
       } catch (ModelException e) {
-        return invalidDiagramResponse();
+        return invalidDiagramResponse(e);
       }
 
       bpmnConverter.convert(
@@ -423,6 +425,8 @@ public class ConverterController {
           .body(file);
     } catch (IOException e) {
       return ResponseEntity.badRequest().body(e.getMessage());
+    } catch (DiagramAlreadyConvertedException e) {
+      throw e;
     } catch (Exception e) {
       LOG.error("Error while converting resources", e);
       return ResponseEntity.internalServerError().body(e.getMessage());
@@ -514,7 +518,7 @@ public class ConverterController {
         try {
           modelInstance = diagramType.readDiagram(in);
         } catch (ModelException e) {
-          return invalidDiagramResponse();
+          return invalidDiagramResponse(e);
         }
 
         bpmnConverter.convert(
@@ -537,6 +541,8 @@ public class ConverterController {
       } catch (IOException e) {
         LOG.error("IO Error while converting resources in batch", e);
         return ResponseEntity.badRequest().body(e.getMessage());
+      } catch (DiagramAlreadyConvertedException e) {
+        throw e;
       } catch (Exception e) {
         LOG.error("Error while converting resources in batch", e);
         return ResponseEntity.internalServerError().body(e.getMessage());
@@ -591,8 +597,27 @@ public class ConverterController {
     return ResponseEntity.badRequest().body(message);
   }
 
-  private ResponseEntity<String> invalidDiagramResponse() {
+  private static ResponseEntity<String> invalidDiagramResponse() {
     return ResponseEntity.badRequest().body(INVALID_DIAGRAM_MESSAGE);
+  }
+
+  static ResponseEntity<String> invalidDiagramResponse(ModelException exception) {
+    Throwable cause = exception;
+    while (cause != null) {
+      if (cause instanceof SAXException saxException
+          && StringUtils.hasText(saxException.getMessage())) {
+        return ResponseEntity.badRequest()
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(INVALID_DIAGRAM_MESSAGE + " " + saxException.getMessage());
+      }
+
+      Throwable nextCause = cause.getCause();
+      if (nextCause == cause) {
+        break;
+      }
+      cause = nextCause;
+    }
+    return invalidDiagramResponse();
   }
 
   private ConverterProperties converterProperties(String platformVersion) {

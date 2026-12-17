@@ -76,6 +76,12 @@ public class ExcelWriter {
           "Could not load Excel template from classpath using '" + FILE_PATH_TEMPLATE + "'", e);
     }
 
+    Row headerRow = sheet.getRow(0);
+    Cell plannedTargetVersionHeader = headerRow.createCell(8);
+    plannedTargetVersionHeader.setCellValue("plannedTargetVersion");
+    plannedTargetVersionHeader.setCellStyle(headerRow.getCell(7).getCellStyle());
+    sheet.setColumnWidth(8, 24 * 256);
+
     int rowIndex = sheet.getLastRowNum() + 1; // Start writing after the last row
 
     for (DiagramConverterResultDTO result : results) {
@@ -89,6 +95,7 @@ public class ExcelWriter {
       row.createCell(5).setCellValue(result.getMessageId());
       row.createCell(6).setCellValue(result.getMessage());
       row.createCell(7).setCellValue(result.getLink());
+      row.createCell(8).setCellValue(result.getPlannedTargetVersion());
     }
 
     try {

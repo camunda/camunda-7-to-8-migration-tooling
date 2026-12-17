@@ -181,6 +181,7 @@ public interface DomElementVisitorContext {
       m.setSeverity(message.getSeverity());
       m.setLink(message.getLink());
       m.setId(message.getId());
+      m.setPlannedTargetVersion(message.getPlannedTargetVersion());
       return m;
     }
 
