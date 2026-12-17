@@ -69,6 +69,7 @@ jobs:
       code-conversion: ${{ steps.filter.outputs.code-conversion }}
       diagram-converter: ${{ steps.filter.outputs.diagram-converter }}
       diagram-converter-frontend: ${{ steps.filter.outputs.diagram-converter-frontend }}
+      npm-deps: ${{ steps.filter.outputs.npm-deps }}
       shared: ${{ steps.filter.outputs.shared }}
       run-runtime: ${{ steps.filter.outputs.run-runtime }}
       run-history: ${{ steps.filter.outputs.run-history }}
@@ -93,6 +94,7 @@ jobs:
             echo "code-conversion=true" >> "$GITHUB_OUTPUT"
             echo "diagram-converter=true" >> "$GITHUB_OUTPUT"
             echo "diagram-converter-frontend=true" >> "$GITHUB_OUTPUT"
+            echo "npm-deps=true" >> "$GITHUB_OUTPUT"
             echo "shared=true" >> "$GITHUB_OUTPUT"
             echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
@@ -128,6 +130,13 @@ jobs:
             echo "diagram-converter-frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
+          # npm manifests of the projects audited by npm-audit (keep in sync with its steps)
+          if grep -qE '^(diagram-converter/webapp/src/main/javascript|data-migrator/plugins/cockpit/frontend|code-conversion/api-mapping|data-migrator/qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES"; then
+            echo "npm-deps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "npm-deps=false" >> "$GITHUB_OUTPUT"
+          fi
+
           if echo "$CHANGED_FILES" | grep -qE '^(\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
             echo "shared=true" >> "$GITHUB_OUTPUT"
           else
@@ -135,17 +144,26 @@ jobs:
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
-            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
             echo "run-history=true" >> "$GITHUB_OUTPUT"
-            echo "run-identity=true" >> "$GITHUB_OUTPUT"
             echo "run-e2e=true" >> "$GITHUB_OUTPUT"
             echo "run-db-default=true" >> "$GITHUB_OUTPUT"
           else
-            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
             echo "run-history=false" >> "$GITHUB_OUTPUT"
-            echo "run-identity=false" >> "$GITHUB_OUTPUT"
             echo "run-e2e=false" >> "$GITHUB_OUTPUT"
             echo "run-db-default=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # The runtime and identity integration tests depend on data-migrator/core only, not on the
+          # cockpit frontend or the e2e-tests npm projects. A change that only touches their npm
+          # manifests does not need these shards: `distro` still builds the cockpit frontend and `e2e`
+          # still runs the e2e-tests project.
+          BACKEND_CHANGED_FILES=$(grep -vE '^data-migrator/(plugins/cockpit/frontend|qa/e2e-tests)/package(-lock)?\.json$' <<< "$CHANGED_FILES" || true)
+          if grep -qE '^(data-migrator/|\.github/|\.mvn/|scripts/|license/|mvnw$|mvnw\.cmd$|pom\.xml$)' <<< "$BACKEND_CHANGED_FILES"; then
+            echo "run-runtime=true" >> "$GITHUB_OUTPUT"
+            echo "run-identity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run-runtime=false" >> "$GITHUB_OUTPUT"
+            echo "run-identity=false" >> "$GITHUB_OUTPUT"
           fi
 
           if echo "$CHANGED_FILES" | grep -qE '^(data-migrator/|code-conversion/|diagram-converter/|\.github/|\.mvn/|mvnw$|mvnw\.cmd$|pom\.xml$)'; then
@@ -191,7 +209,12 @@ jobs:
         if: env.RESOLVE_MAVEN == 'true'
         run: mvn validate --batch-mode -Pdistro,integration,e2e
 
+  # Advisories are published independently of a pull request's change, so a pull request is gated on
+  # npm-audit only when it changes an npm manifest. The nightly and manual runs always audit, and a
+  # finding is reported through the nightly-red issue. Keep in sync with EXPECT_NPM_AUDIT in ci-summary.
   npm-audit:
+    needs: [detect-changes]
+    if: github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1763,6 +1786,7 @@ jobs:
       actions: read
       contents: read
     env:
+      EXPECT_NPM_AUDIT: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true' }}
       EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_CODE_CONVERSION: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
@@ -1804,7 +1828,7 @@ jobs:
 
             const requiredChecks = [
               { key: "dependency-check", label: "dependency-check", expected: true },
-              { key: "npm-audit", label: "npm-audit", expected: true },
+              { key: "npm-audit", label: "npm-audit", expected: parseBool(process.env.EXPECT_NPM_AUDIT) },
               { key: "distro", label: "distro", expected: parseBool(process.env.EXPECT_DISTRO) },
               { key: "code-conversion", label: "code-conversion", expected: parseBool(process.env.EXPECT_CODE_CONVERSION) },
               { key: "code-conversion-windows", label: "code-conversion-windows", expected: parseBool(process.env.EXPECT_CODE_CONVERSION_WINDOWS) },
