@@ -7,6 +7,17 @@ on:
     - cron: "0 5 * * *"  # Daily mornings for general CI
   workflow_call:
 
+# A new push to a pull request cancels the superseded run; no other event cancels anything.
+# - Push runs (opened/synchronize/reopened) share the group `ci-<PR number>`.
+# - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
+# - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
+#   a group per run id and never cancel or get cancelled. The regular push run produces the required
+#   `CI Summary Gate` check; a label run must not cancel it, and a cancelled label run would only leave a
+#   red `CI label escalation / CI Summary Gate` check on the head.
+concurrency:
+  group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+
 jobs:
   # Read Camunda 8 versions from pom.xml to avoid hard-coding in CI
   read-versions:
@@ -1881,7 +1892,8 @@ jobs:
             });
             const runs = runsResponse.data.workflow_runs ?? [];
 
-            const completedRuns = runs.filter((run) => run.created_at && run.updated_at);
+            // Runs cancelled because a newer push superseded them end early and would skew the budgets.
+            const completedRuns = runs.filter((run) => run.created_at && run.updated_at && run.conclusion !== "cancelled");
             const feedbackDurations = completedRuns.map((run) => durationMinutes(run.created_at, run.updated_at));
 
             const run = await github.rest.actions.getWorkflowRun({
@@ -1972,7 +1984,7 @@ jobs:
       - it-history-h2-windows
       - it-identity-h2
       - e2e
-    if: failure() && fromJSON(github.run_attempt) < 3
+    if: failure() && !cancelled() && fromJSON(github.run_attempt) < 3
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
