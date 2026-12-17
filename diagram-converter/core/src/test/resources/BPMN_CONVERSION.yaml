@@ -2846,6 +2846,7 @@ categories:
           <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
       - name: Converted task headers with the same key keep the first converted value
         properties:
+          scriptJobType: script
           resultVariableHeader: script
         givenBpmn: |
           <bpmn:scriptTask id="CollidingHeadersTask" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
