@@ -21,7 +21,7 @@
     <version.mysql>26.10.0</version.mysql>
     <version.mariadb>4.0.0</version.mariadb>
     <version.sqlserver>13.6.3.jre11</version.sqlserver>
-    <version.jakarta-xml-bind-api>4.0.5</version.jakarta-xml-bind-api>
+    <version.jakarta-xml-bind-api>4.0.6</version.jakarta-xml-bind-api>
   </properties>
 
   <dependencies>
