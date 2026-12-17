@@ -15,6 +15,11 @@ It defaults to Camunda 8.10, the latest stable target. Use 8.9 for the earlier
 stable version, 8.8 for the oldest supported version, or 8.11 for the next
 version.
 
+Choose the version where the converted model will run: `--platform-version`
+controls version-specific conversions and compatibility findings. For example,
+inclusive-gateway joins and execution listeners are available from 8.6, and
+job-priority definitions are supported from 8.10.
+
 The engine mode supports optional Basic authentication with `--username` and `--password`, and writes converted files plus optional analysis reports to the target directory. It does not provide direct database or OIDC acquisition.
 
 Use `--documentation` to append all findings to BPMN element documentation, or

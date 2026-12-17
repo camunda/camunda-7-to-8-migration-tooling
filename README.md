@@ -14,6 +14,8 @@ This repository contains a collection of tools to help you migrate from Camunda 
 | **maintenance/0.3** | [![CI maintenance/0.3](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml/badge.svg?branch=maintenance/0.3)](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml?query=branch%3Amaintenance%2F0.3) |
 | **maintenance/0.2** | [![CI maintenance/0.2](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml/badge.svg?branch=maintenance/0.2)](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml?query=branch%3Amaintenance%2F0.2) |
 
+Pull requests run the Linux jobs against the current Camunda 8 version by default; the nightly CI run covers the full matrix, including the Windows jobs and the previous Camunda 8 version. Add a `ci:` label to a pull request to opt in to more, for example `ci:windows` for the Windows jobs. The [Testing Guidelines](./docs/TESTING_GUIDELINES.md#ci-matrix-and-pull-request-labels) list all labels.
+
 ## Available Tools
 
 ### [Data Migrator](./data-migrator/)
@@ -121,6 +123,21 @@ See our [issue tracker](https://github.com/camunda/camunda-7-to-8-migration-tool
 - **Update documentation** when adding features
 - **Use meaningful commit messages**
 - **Keep changes focused** - one feature/fix per pull request
+
+### Pre-Push Checks
+
+Format, compile and unit-test failures are the most common reason for a red pull request run. Enable the
+versioned pre-push hook once per clone to catch them locally before CI does:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+For each of `diagram-converter`, `code-conversion` and `data-migrator` that your commits touch, the hook runs
+a fast tier without Docker: the CI build with format check for `diagram-converter`, the recipe unit tests for
+`code-conversion`, and compile plus `ArchitectureTest` for `data-migrator`. `PREPUSH_FULL=1 git push` adds the
+slow Docker-based verification, `PREPUSH_DRY_RUN=1 git push` previews the commands, and `SKIP_PREPUSH=1 git push`
+skips the checks with a printed warning (CI still runs them). See [AGENTS.md](./AGENTS.md#pre-push-checks) for the exact commands.
 
 ### License Headers
 

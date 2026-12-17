@@ -285,6 +285,11 @@ export default function FileResultsTable({ rows, resetKey = rows }) {
                     {row.isChecked
                       ? `${row.findingCount} finding${row.findingCount === 1 ? "" : "s"}`
                       : "—"}
+                    {row.analysisErrorCount > 0 && (
+                      <span className="file-result-analysis-errors">
+                        {`${row.analysisErrorCount} analysis error${row.analysisErrorCount === 1 ? "" : "s"}`}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {!row.isChecked ? (
