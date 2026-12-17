@@ -453,6 +453,7 @@ public class DiagramConverter {
       "severity",
       "messageId",
       "message",
+      "plannedTargetVersion",
       "link"
     };
   }
@@ -473,6 +474,7 @@ public class DiagramConverter {
                                   message.getSeverity().name(),
                                   message.getId(),
                                   message.getMessage(),
+                                  message.getPlannedTargetVersion(),
                                   message.getLink()
                                 }))))
         .collect(Collectors.toList());
@@ -514,6 +516,7 @@ public class DiagramConverter {
                                 message.getSeverity().name(),
                                 message.getId(),
                                 message.getMessage(),
+                                message.getPlannedTargetVersion(),
                                 message.getLink()))))
         .collect(Collectors.toList());
   }
