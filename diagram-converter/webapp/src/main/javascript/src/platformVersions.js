@@ -14,7 +14,15 @@ const VERSION_HINTS = Object.freeze({
 
 // Keep this list independent of the Camunda libraries used to build a release
 // line. The converter accepts the target platform version as an input.
-export const SUPPORTED_PLATFORM_VERSIONS = Object.freeze([
+export const AVAILABLE_PLATFORM_VERSIONS = Object.freeze([
+  { value: "8.0", label: "8.0" },
+  { value: "8.1", label: "8.1" },
+  { value: "8.2", label: "8.2" },
+  { value: "8.3", label: "8.3" },
+  { value: "8.4", label: "8.4" },
+  { value: "8.5", label: "8.5" },
+  { value: "8.6", label: "8.6" },
+  { value: "8.7", label: "8.7" },
   { value: "8.8", label: "8.8", hint: VERSION_HINTS.OLDEST_SUPPORTED },
   { value: "8.9", label: "8.9", hint: VERSION_HINTS.EARLIER_STABLE },
   { value: "8.10", label: "8.10", hint: VERSION_HINTS.LATEST_STABLE },
@@ -24,7 +32,7 @@ export const SUPPORTED_PLATFORM_VERSIONS = Object.freeze([
 export const getPlatformVersionAriaLabel = ({ label, hint }) =>
   hint ? `${label} ${hint}` : label;
 
-const latestStableVersions = SUPPORTED_PLATFORM_VERSIONS.filter(
+const latestStableVersions = AVAILABLE_PLATFORM_VERSIONS.filter(
   ({ hint }) => hint === VERSION_HINTS.LATEST_STABLE
 );
 

@@ -66,10 +66,10 @@ public class ExecutionListenerVisitor extends AbstractListenerVisitor {
     }
 
     for (DomElement field : context.getElement().getChildElementsByNameNs(CAMUNDA, "field")) {
-      if (FieldContentVisitor.isStaticExecutionListenerField(field)) {
+      if (FieldContentVisitor.isStaticListenerField(field)) {
         String name = field.getAttribute("name");
         executionListener.addZeebeTaskHeader(
-            name, FieldContentVisitor.getStaticExecutionListenerFieldValue(field));
+            name, FieldContentVisitor.getStaticListenerFieldValue(field));
         context.addMessage(MessageFactory.executionListenerField(name));
       }
     }
