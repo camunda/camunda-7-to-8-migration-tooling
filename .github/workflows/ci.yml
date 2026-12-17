@@ -793,8 +793,6 @@ jobs:
       - name: Setup Maven
         uses: ./.github/actions/setup-maven
         with:
-          # Partial build (no integration-test dependencies): do not save an incomplete shared cache.
-          cache: ""
           vault-address: ${{ secrets.VAULT_ADDR }}
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
