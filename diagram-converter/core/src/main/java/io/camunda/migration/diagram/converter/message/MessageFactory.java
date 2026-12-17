@@ -138,6 +138,25 @@ public class MessageFactory {
     return INSTANCE.staticMessage("script");
   }
 
+  public static Message scriptConnector() {
+    return INSTANCE.staticMessage("script-connector");
+  }
+
+  public static Message scriptConnectorResource(String resource, String connectorResource) {
+    return INSTANCE.composeMessage(
+        "script-connector-resource",
+        ContextBuilder.builder()
+            .entry("resource", resource)
+            .entry("connectorResource", connectorResource)
+            .build());
+  }
+
+  public static Message scriptConnectorResourceManual(String resource) {
+    return INSTANCE.composeMessage(
+        "script-connector-resource-manual",
+        ContextBuilder.builder().entry("resource", resource).build());
+  }
+
   public static Message loopCardinality() {
     return INSTANCE.staticMessage("loop-cardinality");
   }

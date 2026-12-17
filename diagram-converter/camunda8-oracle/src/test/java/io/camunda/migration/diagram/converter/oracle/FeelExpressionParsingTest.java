@@ -325,6 +325,7 @@ class FeelExpressionParsingTest {
         case "defaultJobType" -> target.setDefaultJobType(value);
         case "keepJobTypeBlank" -> target.setKeepJobTypeBlank(Boolean.valueOf(value));
         case "platformVersion" -> target.setPlatformVersion(value);
+        case "scriptJobType" -> target.setScriptJobType(value);
         default -> throw new IllegalArgumentException("Unknown conversion test property: " + key);
       }
     });

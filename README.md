@@ -14,6 +14,8 @@ This repository contains a collection of tools to help you migrate from Camunda 
 | **maintenance/0.3** | [![CI maintenance/0.3](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml/badge.svg?branch=maintenance/0.3)](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml?query=branch%3Amaintenance%2F0.3) |
 | **maintenance/0.2** | [![CI maintenance/0.2](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml/badge.svg?branch=maintenance/0.2)](https://github.com/camunda/camunda-7-to-8-migration-tooling/actions/workflows/ci.yml?query=branch%3Amaintenance%2F0.2) |
 
+Pull requests run the Linux jobs against the current Camunda 8 version by default; the nightly CI run covers the full matrix, including the Windows jobs and the previous Camunda 8 version. Add a `ci:` label to a pull request to opt in to more, for example `ci:windows` for the Windows jobs. The [Testing Guidelines](./docs/TESTING_GUIDELINES.md#ci-matrix-and-pull-request-labels) list all labels.
+
 ## Available Tools
 
 ### [Data Migrator](./data-migrator/)
