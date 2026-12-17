@@ -18,11 +18,12 @@ This document provides comprehensive guidance for writing tests in the Camunda 7
 7. [White-Box Testing Exception](#white-box-testing-exception)
 8. [Helper Methods](#helper-methods)
 9. [Common Pitfalls](#common-pitfalls)
-10. [Architecture Test Enforcement](#architecture-test-enforcement)
-11. [Nightly CI Failures](#nightly-ci-failures)
-12. [Migration Guide](#migration-guide)
-13. [Summary of Testing Rules](#summary-of-testing-rules)
-14. [Summary Checklist](#summary-checklist)
+10. [CI Matrix and Pull Request Labels](#ci-matrix-and-pull-request-labels)
+11. [Architecture Test Enforcement](#architecture-test-enforcement)
+12. [Nightly CI Failures](#nightly-ci-failures)
+13. [Migration Guide](#migration-guide)
+14. [Summary of Testing Rules](#summary-of-testing-rules)
+15. [Summary Checklist](#summary-checklist)
 
 ---
 
@@ -590,6 +591,25 @@ deployer.deployCamunda7Process("process.bpmn"); // No C8 deployment
 runtimeService.startProcessInstanceByKey("processId");
 runtimeMigrator.start(); // Will skip
 ```
+
+---
+
+## CI Matrix and Pull Request Labels
+
+A pull request runs the Linux jobs against the current Camunda 8 version by default. The previous-version compatibility test jobs are label-gated (`ci:previous-c8-version`), but `compile-previous-version` is not: it runs automatically when the pull request touches `data-migrator/`, `code-conversion/`, `diagram-converter/`, `.github/`, `.mvn/`, the Maven wrapper or the root `pom.xml`, and `ci-summary` requires it whenever it runs. The nightly `CI` run (`schedule`, 05:00 UTC) and manual `workflow_dispatch` runs execute the full matrix. The `CI Summary Gate` (`ci-summary`) is the merge-blocking aggregate: it fails when a job it expects to run is skipped or does not succeed, and it ignores jobs that are skipped by design.
+
+Add a label to a pull request to opt in to more of the matrix. Adding or removing a `ci:` label re-runs CI through `ci-label.yml`. A label must exist in the repository before you can apply it; create it with the same colour as the other `ci:` labels if it is missing.
+
+| Label | Effect on the pull request |
+| --- | --- |
+| `ci:windows` | Also runs the Windows jobs `code-conversion-windows`, `diagram-converter-windows` and `it-history-h2-windows`. Each still honors its path filter (and `it-history-h2-windows` its history scope), so the label only runs the Windows job for a module the pull request touches. On a run triggered by a push, the label makes `ci-summary` require them. When the label is added after a run, `ci-label.yml` starts a separate run whose summary check is named `CI label escalation / CI Summary Gate`; whether its failures block the merge depends on branch protection (the repository ruleset currently requires only `CI Summary Gate`), so check the Windows results before merging. |
+| `ci:runtime`, `ci:history`, `ci:identity` | Select the H2 integration test scope. |
+| `ci:e2e` | Run the end-to-end tests. |
+| `ci:db:postgresql`, `ci:db:oracle`, `ci:db:mysql`, `ci:db:mariadb`, `ci:db:sqlserver`, `ci:db:all` | Run the integration tests on the labelled database(s). |
+| `ci:db:cross-vendor` | Run the cross-vendor history test (Camunda 7 on SQL Server, Camunda 8 on PostgreSQL). |
+| `ci:previous-c8-version` | Run the compatibility jobs against the previous Camunda 8 version. |
+
+Windows-only regressions are not caught on a pull request unless it carries `ci:windows`; the nightly run reports them, up to about a day later. Add `ci:windows` when a change touches file paths, line endings, encodings, process launching or other platform-specific behavior.
 
 ---
 
