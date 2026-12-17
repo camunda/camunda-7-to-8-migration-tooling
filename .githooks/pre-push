@@ -79,7 +79,9 @@ if [ -t 0 ]; then
 else
   while read -r _ local_sha _ remote_sha; do
     [ -n "${local_sha:-}" ] || continue
-    SAW_REF=1
+    # 0 = no ref, 1 = only deletions so far, 2 = at least one updated ref. Never go back from 2 to 1,
+    # so the order of the refs in one push cannot make the hook skip the checks.
+    [ "$SAW_REF" = 0 ] && SAW_REF=1
     [ "$local_sha" = "$ZERO" ] && continue # branch deletion: nothing to check
     SAW_REF=2
     collect "$local_sha" "$remote_sha"
@@ -137,7 +139,8 @@ if [ -z "$MODULES" ]; then
 fi
 say "modules to check:$MODULES"
 
-# Docker is only needed by diagram-converter's qa module (Testcontainers) and by the opt-in full tier.
+# Docker is only needed by diagram-converter's integration tests (Testcontainers: core's BpmnDeploymentIT
+# and, where present, the qa module) and by the opt-in full tier.
 docker_available() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
 if [ -n "$DRY_RUN" ]; then HAVE_DOCKER=1; elif docker_available; then HAVE_DOCKER=1; else HAVE_DOCKER=0; fi
 
@@ -183,8 +186,8 @@ for module in $MODULES; do
       if [ "$HAVE_DOCKER" = 1 ]; then
         run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat
       else
-        say "WARNING: Docker not available, leaving out diagram-converter/qa (Testcontainers); CI still runs it."
-        run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat -pl '!qa'
+        say "WARNING: Docker not available, skipping diagram-converter integration tests (-DskipITs, Testcontainers); CI still runs them."
+        run "$module" "$MVN" -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat -DskipITs
       fi
       ;;
     code-conversion)
@@ -196,9 +199,9 @@ for module in $MODULES; do
       # Compile main and test sources of every module except the cockpit plugin (needs Node.js)
       # and assembly (packaging only), as the "previous Camunda 8 version" CI job does.
       run "$module" "$MVN" -f data-migrator/pom.xml -B -q compile test-compile -pl '!plugins/cockpit,!assembly'
-      # ArchUnit rules, with the commands from .github/pull_request_template.md. The test needs the
-      # distro artifacts in the local Maven repository, but no Docker.
-      run "$module" "$MVN" -B -q install -DskipTests -pl data-migrator/distro -am &&
+      # ArchUnit rules. The integration profile of qa/integration-tests needs the assembly ZIP
+      # (data-migrator/assembly, which depends on distro) in the local Maven repository, but no Docker.
+      run "$module" "$MVN" -B -q install -DskipTests -pl data-migrator/assembly -am &&
         run "$module" "$MVN" -B -q test -Pintegration -pl data-migrator/qa/integration-tests -Dtest=ArchitectureTest
       [ -n "$FULL" ] && run "$module" "$MVN" -f data-migrator/pom.xml -B verify -Pintegration
       ;;
