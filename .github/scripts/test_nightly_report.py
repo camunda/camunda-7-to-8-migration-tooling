@@ -37,9 +37,13 @@ class FakeGitHub:
     """Records `gh api` calls and serves canned issue and comment data."""
 
     def __init__(self, issues: list[dict[str, Any]] | None = None, comments: list[dict[str, Any]] | None = None,
-                 label_exists: bool = True) -> None:
+                 label_exists: bool = True, closed_issues: list[dict[str, Any]] | None = None,
+                 closed_comments: dict[int, list[dict[str, Any]]] | None = None) -> None:
         self.issues = issues or []
         self.comments = comments or []
+        self.closed_issues = closed_issues or []
+        self.closed_comments = closed_comments or {}
+        self.fail_patch = 0
         self.label_exists = label_exists
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
@@ -53,7 +57,13 @@ class FakeGitHub:
         if path.endswith("/labels"):
             return {}
         if "/comments" in path and method == "GET":
-            return [self.comments]
+            number = int(path.split("/issues/")[1].split("/")[0])
+            return [self.closed_comments.get(number, []) if number in self.closed_comments else self.comments]
+        if method == "PATCH" and self.fail_patch:
+            self.fail_patch -= 1
+            raise RuntimeError("PATCH failed")
+        if path.startswith(f"repos/{REPO}/issues?") and "state=closed" in path:
+            return self.closed_issues
         if path.startswith(f"repos/{REPO}/issues?"):
             return [self.issues]
         if path == f"repos/{REPO}/issues" and method == "POST":
@@ -64,9 +74,13 @@ class FakeGitHub:
         return [c for c in self.calls if c[0] != "GET"]
 
 
-def open_issue(failed: list[str], run_id: int = 1) -> dict[str, Any]:
+def open_issue(failed: list[str], run_id: int = 1, number: int = 7) -> dict[str, Any]:
     body = "x\n" + nr.encode_marker(run_id, 1, failed)
-    return {"number": 7, "user": BOT, "body": body}
+    return {"number": number, "user": BOT, "body": body}
+
+
+def bot_comment(run_id: int, attempt: int = 1, failed: list[str] | None = None, result: str = "red") -> dict[str, Any]:
+    return {"user": BOT, "body": nr.encode_marker(run_id, attempt, failed or [], result)}
 
 
 class RenderTest(unittest.TestCase):
@@ -223,6 +237,64 @@ class ProcessTest(unittest.TestCase):
                 self.assertTrue(
                     self.run_process(gh, red_run(conclusion=conclusion), jobs(("a", "timed_out", ""))).startswith("opened")
                 )
+
+    def test_green_rerun_of_the_first_night_does_not_close_the_issue_of_a_newer_red_night(self) -> None:
+        # Copilot finding 1: night 1 and night 2 are red; a successful re-run of night 1 arrives.
+        gh = FakeGitHub(issues=[open_issue(["a"], run_id=100)], comments=[bot_comment(200, failed=["a"])])
+        result = self.run_process(gh, red_run(run_id=100, attempt=2, conclusion="success"), [])
+
+        self.assertTrue(result.startswith("skipped"))
+        self.assertIn("older", result)
+        self.assertEqual([], gh.writes())
+
+    def test_older_red_run_does_not_comment_on_the_issue_of_a_newer_red_night(self) -> None:
+        gh = FakeGitHub(issues=[open_issue(["a"], run_id=100)], comments=[bot_comment(200, failed=["a"])])
+        result = self.run_process(gh, red_run(run_id=100, attempt=2), jobs(("b", "failure", "")))
+
+        self.assertTrue(result.startswith("skipped"))
+        self.assertEqual([], gh.writes())
+
+    def test_newer_green_night_closes_the_issue_of_older_red_nights(self) -> None:
+        gh = FakeGitHub(issues=[open_issue(["a"], run_id=100)], comments=[bot_comment(200, failed=["a"])])
+        result = self.run_process(gh, red_run(run_id=300, conclusion="success"), [])
+
+        self.assertEqual("commented and closed #7", result)
+
+    def test_replayed_red_run_after_a_green_run_closed_the_issue_creates_no_duplicate(self) -> None:
+        # Copilot finding 2: red run 200 was reported, green run 300 closed the issue, run 200 is replayed.
+        closed = open_issue(["a"], run_id=200, number=7)
+        gh = FakeGitHub(closed_issues=[closed], closed_comments={7: [bot_comment(300, result="green")]})
+        result = self.run_process(gh, red_run(run_id=200), jobs(("a", "failure", "")))
+
+        self.assertTrue(result.startswith("skipped"))
+        self.assertEqual([], gh.writes())
+
+    def test_new_red_night_after_a_closed_issue_opens_a_new_issue(self) -> None:
+        closed = open_issue(["a"], run_id=200, number=7)
+        gh = FakeGitHub(closed_issues=[closed], closed_comments={7: [bot_comment(300, result="green")]})
+        result = self.run_process(gh, red_run(run_id=400), jobs(("a", "failure", "")))
+
+        self.assertTrue(result.startswith("opened"))
+
+    def test_closed_issues_without_markers_do_not_block_a_new_issue(self) -> None:
+        gh = FakeGitHub(closed_issues=[{"number": 7, "user": {"login": "someone"}, "body": "manual"}],
+                        closed_comments={7: []})
+        self.assertTrue(self.run_process(gh, red_run(), jobs(("a", "failure", ""))).startswith("opened"))
+
+    def test_failed_close_is_retried_even_though_the_green_comment_exists(self) -> None:
+        # Copilot finding 3: the green comment was posted, the PATCH failed, the run is processed again.
+        gh = FakeGitHub(issues=[open_issue(["a"], run_id=100)], comments=[bot_comment(300, result="green")])
+        gh.fail_patch = 1
+        with self.assertRaises(RuntimeError):
+            self.run_process(gh, red_run(run_id=300, conclusion="success"), [])
+        first_comments = [c for c in gh.writes() if c[1].endswith("/comments")]
+
+        gh2 = FakeGitHub(issues=[open_issue(["a"], run_id=100)], comments=[bot_comment(300, result="green")])
+        result = self.run_process(gh2, red_run(run_id=300, conclusion="success"), [])
+
+        self.assertEqual("closed #7 (green comment already posted)", result)
+        self.assertEqual([("PATCH", f"repos/{REPO}/issues/7")], [(m, p) for m, p, _ in gh2.writes()])
+        self.assertEqual([], first_comments)
 
     def test_other_conclusions_are_skipped(self) -> None:
         gh = FakeGitHub()

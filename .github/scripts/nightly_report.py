@@ -41,6 +41,8 @@ MAX_CELLS_PER_FAMILY = 12
 MAX_FAMILIES = 40
 # The hidden marker used for the night-over-night diff is capped too.
 MAX_MARKER_NAMES = 150
+# Closed nightly-red issues searched for already processed runs before opening a new one.
+MAX_CLOSED_ISSUES = 10
 
 MARKER_RE = re.compile(r"<!-- nightly-report (\{.*?\}) -->", re.DOTALL)
 
@@ -134,9 +136,10 @@ def render_names(names: list[str]) -> str:
     return render_job_list(fake).replace("failed\n", "\n")
 
 
-def encode_marker(run_id: int, attempt: int, failed: list[str]) -> str:
+def encode_marker(run_id: int, attempt: int, failed: list[str], result: str = "red") -> str:
     payload = json.dumps(
-        {"run": run_id, "attempt": attempt, "failed": sorted(failed)[:MAX_MARKER_NAMES]}, separators=(",", ":")
+        {"run": run_id, "attempt": attempt, "result": result, "failed": sorted(failed)[:MAX_MARKER_NAMES]},
+        separators=(",", ":"),
     )
     # Keep the payload from closing the HTML comment early.
     for char, escaped in (("-", "\\u002d"), ("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026")):
@@ -155,11 +158,6 @@ def decode_marker(text: str) -> dict[str, Any] | None:
     if not isinstance(data, dict) or not isinstance(data.get("failed"), list):
         return None
     return data
-
-
-def has_marker_for(text: str, run_id: int, attempt: int) -> bool:
-    data = decode_marker(text)
-    return bool(data and data.get("run") == run_id and data.get("attempt") == attempt)
 
 
 def run_date(run: dict[str, Any]) -> str:
@@ -272,7 +270,7 @@ def render_green_comment(run: dict[str, Any]) -> str:
     return (
         f"Green on {run_date(run)}: run [{run.get('id')}]({run_link(run)}) finished with "
         f"conclusion **success**. Closing.\n\n"
-        + encode_marker(int(run["id"]), int(run.get("run_attempt") or 1), [])
+        + encode_marker(int(run["id"]), int(run.get("run_attempt") or 1), [], "green")
         + "\n"
     )
 
@@ -359,11 +357,28 @@ def previous_failed(issue: dict[str, Any], comments: list[dict[str, Any]]) -> li
     return None
 
 
-def already_reported(issue: dict[str, Any], comments: list[dict[str, Any]], run_id: int, attempt: int) -> bool:
+def recorded_markers(issue: dict[str, Any], comments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Markers written by this workflow on an issue (bot-authored body and comments only)."""
     bodies = [c.get("body") or "" for c in comments]
     if (issue.get("user") or {}).get("login") == BOT_LOGIN:
         bodies.append(issue.get("body") or "")
-    return any(has_marker_for(b, run_id, attempt) for b in bodies)
+    markers = [decode_marker(b) for b in bodies]
+    return [m for m in markers if m is not None and isinstance(m.get("run"), int)]
+
+
+def newest_recorded(markers: list[dict[str, Any]]) -> tuple[int, int] | None:
+    """Newest (run id, attempt) among the markers. Run ids grow with time."""
+    keys = [(m["run"], int(m.get("attempt") or 1)) for m in markers]
+    return max(keys) if keys else None
+
+
+def find_recent_closed_issues(repo: str, gh: Gh = gh_api) -> list[dict[str, Any]]:
+    """The most recently updated closed `nightly-red` issues (bounded), without pull requests."""
+    issues = gh(
+        f"repos/{repo}/issues?labels={LABEL}&state=closed&sort=updated&direction=desc&per_page={MAX_CLOSED_ISSUES}"
+    )
+    # Not paginated on purpose: only the most recent few issues matter for replay protection.
+    return [i for i in (issues or []) if "pull_request" not in i][:MAX_CLOSED_ISSUES]
 
 
 def validate_run(run: dict[str, Any], default_branch: str, workflow_name: str) -> str | None:
@@ -393,6 +408,8 @@ def process(
     attempt = int(run.get("run_attempt") or 1)
     conclusion = run.get("conclusion")
 
+    key = (run_id, attempt)
+
     if conclusion in RED_RUN_CONCLUSIONS:
         if dry_run:
             title, body = render_issue(run, jobs, mentions)
@@ -401,6 +418,16 @@ def process(
         ensure_label(repo, gh)
         issue = find_open_issue(repo, gh)
         if issue is None:
+            # A replay of a run that was already processed must not open another issue, even
+            # when a later green night has closed the issue that reported it.
+            for closed in find_recent_closed_issues(repo, gh):
+                closed_comments = bot_comments(repo, int(closed["number"]), gh)
+                newest = newest_recorded(recorded_markers(closed, closed_comments))
+                if newest is not None and key <= newest:
+                    return (
+                        f"skipped: run {run_id} attempt {attempt} is not newer than {newest[0]} "
+                        f"attempt {newest[1]} already reported on closed #{closed['number']}"
+                    )
             title, body = render_issue(run, jobs, mentions)
             created = gh(
                 f"repos/{repo}/issues",
@@ -409,8 +436,12 @@ def process(
             )
             return f"opened {created.get('html_url')}"
         comments = bot_comments(repo, int(issue["number"]), gh)
-        if already_reported(issue, comments, run_id, attempt):
-            return f"skipped: run {run_id} attempt {attempt} already reported on #{issue['number']}"
+        newest = newest_recorded(recorded_markers(issue, comments))
+        if newest is not None and key <= newest:
+            return (
+                f"skipped: run {run_id} attempt {attempt} is not newer than the newest report "
+                f"({newest[0]} attempt {newest[1]}) on #{issue['number']}"
+            )
         body = render_red_comment(run, jobs, previous_failed(issue, comments))
         gh(f"repos/{repo}/issues/{issue['number']}/comments", method="POST", fields={"body": body})
         return f"commented on #{issue['number']}"
@@ -423,18 +454,30 @@ def process(
         if issue is None:
             return "skipped: green and no open nightly-red issue"
         comments = bot_comments(repo, int(issue["number"]), gh)
-        if already_reported(issue, comments, run_id, attempt):
-            return f"skipped: run {run_id} attempt {attempt} already reported on #{issue['number']}"
-        gh(
-            f"repos/{repo}/issues/{issue['number']}/comments",
-            method="POST",
-            fields={"body": render_green_comment(run)},
+        markers = recorded_markers(issue, comments)
+        newest = newest_recorded(markers)
+        if newest is not None and key < newest:
+            return (
+                f"skipped: green run {run_id} attempt {attempt} is older than the newest report "
+                f"({newest[0]} attempt {newest[1]}) on #{issue['number']}"
+            )
+        # The marker only suppresses a duplicate comment; a failed close is always retried.
+        green_comment_exists = any(
+            m.get("result") == "green" and (m["run"], int(m.get("attempt") or 1)) == key for m in markers
         )
+        if not green_comment_exists:
+            gh(
+                f"repos/{repo}/issues/{issue['number']}/comments",
+                method="POST",
+                fields={"body": render_green_comment(run)},
+            )
         gh(
             f"repos/{repo}/issues/{issue['number']}",
             method="PATCH",
             fields={"state": "closed", "state_reason": "completed"},
         )
+        if green_comment_exists:
+            return f"closed #{issue['number']} (green comment already posted)"
         return f"commented and closed #{issue['number']}"
 
     return f"skipped: conclusion {conclusion!r} is neither red nor green"
