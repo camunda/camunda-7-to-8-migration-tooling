@@ -65,6 +65,7 @@ mvn verify -Pintegration,identity-only
 
 # Windows CI subset: every integration test that does not need Docker
 # (history, distribution, schema, and util tests; runtime/identity need Testcontainers)
+# Runs in the nightly and manual CI runs; opt in on a pull request with the `ci:windows` label.
 mvn verify -Pintegration,windows
 
 # Integration tests on a specific database (requires Docker)
