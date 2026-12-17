@@ -496,6 +496,8 @@ public class UpgradeSchemaTest {
     ds.setPassword(dbConfig.password);
     ds.setDriverClassName(dbConfig.driverClassName);
     ds.setAutoCommit(true);
+    ds.setMaximumPoolSize(2);
+    ds.setMinimumIdle(0);
     return ds;
   }
 
