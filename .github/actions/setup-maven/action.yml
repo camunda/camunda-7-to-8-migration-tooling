@@ -67,9 +67,10 @@ inputs:
 outputs:
   maven-cache-hit:
     description: |
-      Whether the dependency cache was restored, from an exact match or from the most recent
-      earlier cache (restore-keys). False when the cache is disabled.
-    value: ${{ inputs.cache == 'maven' && (steps.deps-cache-save.outputs.cache-matched-key || steps.deps-cache-restore.outputs.cache-matched-key) != '' }}
+      "true" when the dependency cache had an exact match for the primary key (poms and lockfiles
+      unchanged), "false" otherwise, including a restore from an earlier cache through restore-keys
+      and a disabled cache. Both cache actions report an exact match as their `cache-hit` output.
+    value: ${{ (steps.deps-cache-save.outputs.cache-hit || steps.deps-cache-restore.outputs.cache-hit) == 'true' }}
 runs:
   using: composite
   steps:

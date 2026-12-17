@@ -32,7 +32,7 @@ with a `restore-keys` prefix fallback: when a pom changes, the job restores the 
 cache and downloads only the difference. Only runs that are not `pull_request` events (the nightly
 schedule and `workflow_dispatch`) save the cache, so runs on the default branch seed what pull
 requests restore, and pull requests neither write nor evict it. The `maven-cache-hit` output is
-`true` when any cache, exact or fallback, was restored. Restoring is bounded to 3 minutes
+`true` only for an exact key match; a restore through `restore-keys` reports `false`. Restoring is bounded to 3 minutes
 (`SEGMENT_DOWNLOAD_TIMEOUT_MINS`) so a slow cache backend degrades to a cold build.
 
 ## Example of using the action

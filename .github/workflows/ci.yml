@@ -372,8 +372,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: code-conversion/api-mapping/package-lock.json
 
       - name: Install pattern dependencies
         working-directory: code-conversion/patterns
@@ -583,8 +581,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: diagram-converter/webapp/src/main/javascript/package-lock.json
 
       - name: Run diagram-converter frontend tests
         working-directory: diagram-converter/webapp/src/main/javascript
