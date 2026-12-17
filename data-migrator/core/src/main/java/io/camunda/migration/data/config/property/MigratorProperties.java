@@ -11,28 +11,42 @@ import static io.camunda.migration.data.impl.logging.ConfigurationLogs.INVALID_I
 
 import io.camunda.migration.data.config.property.history.HistoryProperties;
 import io.camunda.migration.data.impl.logging.ConfigurationLogs;
-import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.Errors;
+import org.springframework.validation.Validator;
 import org.springframework.validation.annotation.Validated;
 
 /**
  * Configuration properties for the migrator.
+ * <p>
+ * Implements {@link Validator} so that Spring Boot validates cross-property constraints while binding and reports
+ * violations against the offending configuration property in its startup failure analysis.
  */
 @Validated
 @ConfigurationProperties(MigratorProperties.PREFIX)
-public class MigratorProperties {
+public class MigratorProperties implements Validator {
 
   public static final int DEFAULT_PAGE_SIZE = 100;
+  public static final int DEFAULT_BATCH_SIZE = 100;
   public static final String PREFIX = "camunda.migrator";
   public static final String DEFAULT_JOB_TYPE = "migrator";
 
   protected Integer pageSize = DEFAULT_PAGE_SIZE;
+
+  /**
+   * Maximum number of entities migrated within a single migrator database transaction.
+   */
+  @Min(1)
+  protected int batchSize = DEFAULT_BATCH_SIZE;
+
   protected String jobType = DEFAULT_JOB_TYPE;
   protected String validationJobType;
   protected Set<String> tenantIds;
   protected boolean saveSkipReason = false;
+  protected JoiningParallelGatewayStrategy activeJoiningParallelGatewayStrategy = JoiningParallelGatewayStrategy.SKIP;
 
   protected Boolean autoDdl;
   protected String tablePrefix;
@@ -50,6 +64,14 @@ public class MigratorProperties {
 
   public void setPageSize(int pageSize) {
     this.pageSize = pageSize;
+  }
+
+  public int getBatchSize() {
+    return batchSize;
+  }
+
+  public void setBatchSize(int batchSize) {
+    this.batchSize = batchSize;
   }
 
   public C7Properties getC7() {
@@ -125,6 +147,22 @@ public class MigratorProperties {
     this.saveSkipReason = saveSkipReason;
   }
 
+  public JoiningParallelGatewayStrategy getActiveJoiningParallelGatewayStrategy() {
+    return activeJoiningParallelGatewayStrategy;
+  }
+
+  public void setActiveJoiningParallelGatewayStrategy(JoiningParallelGatewayStrategy activeJoiningParallelGatewayStrategy) {
+    this.activeJoiningParallelGatewayStrategy = activeJoiningParallelGatewayStrategy;
+  }
+
+  /**
+   * Returns whether process instances with an active joining parallel gateway are migrated without activating the
+   * gateway in C8.
+   */
+  public boolean isMigrateWithoutJoiningParallelGateway() {
+    return JoiningParallelGatewayStrategy.MIGRATE_WITHOUT_GATEWAY == activeJoiningParallelGatewayStrategy;
+  }
+
   /**
    * Returns the job type to use for validation purposes.
    * If validation-job-type is defined, it returns that value.
@@ -150,6 +188,14 @@ public class MigratorProperties {
     return jobType;
   }
 
+  /**
+   * Returns the job type of the migrator execution listener that the auto-deployment adds to BPMN models.
+   * This is the validation job type, or the job-type value if job type validation is disabled.
+   */
+  public String getMigratorListenerJobType() {
+    return isJobTypeValidationDisabled() ? jobType : getEffectiveValidationJobType();
+  }
+
   public List<InterceptorConfig> getInterceptors() {
     return interceptors;
   }
@@ -166,12 +212,19 @@ public class MigratorProperties {
     this.history = history;
   }
 
-  @AssertTrue(message = INVALID_IDENTITY_PROPERTIES_ERROR)
-  public boolean isCombinationValid() {
-    if (identity.getSkipGroups() && !identity.getSkipUsers()) {
+  @Override
+  public boolean supports(Class<?> clazz) {
+    return MigratorProperties.class.isAssignableFrom(clazz);
+  }
+
+  @Override
+  public void validate(Object target, Errors errors) {
+    IdentityProperties identityProperties = ((MigratorProperties) target).getIdentity();
+    if (identityProperties != null
+        && Boolean.TRUE.equals(identityProperties.getSkipGroups())
+        && !Boolean.TRUE.equals(identityProperties.getSkipUsers())) {
       ConfigurationLogs.logInvalidIdentityPropertyCombination();
-      return false;
+      errors.rejectValue("identity.skip-groups", "invalidIdentityPropertyCombination", INVALID_IDENTITY_PROPERTIES_ERROR);
     }
-    return true;
   }
 }

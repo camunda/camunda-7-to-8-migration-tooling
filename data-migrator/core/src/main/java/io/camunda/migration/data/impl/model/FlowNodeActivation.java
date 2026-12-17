@@ -17,10 +17,17 @@ import java.util.Objects;
 public class FlowNodeActivation {
   protected String activityId;
   protected Map<String, Object> variables;
+  protected Map<String, Map<String, Object>> scopedVariables;
 
   public FlowNodeActivation(String activityId, Map<String, Object> variables) {
+    this(activityId, variables, Map.of());
+  }
+
+  public FlowNodeActivation(String activityId, Map<String, Object> variables,
+                            Map<String, Map<String, Object>> scopedVariables) {
     this.activityId = activityId;
     this.variables = variables;
+    this.scopedVariables = scopedVariables;
   }
 
   public String activityId() {
@@ -31,6 +38,10 @@ public class FlowNodeActivation {
     return variables;
   }
 
+  public Map<String, Map<String, Object>> scopedVariables() {
+    return scopedVariables;
+  }
+
   @Override
   public boolean equals(Object obj) {
     if (obj == this)
@@ -38,17 +49,19 @@ public class FlowNodeActivation {
     if (obj == null || obj.getClass() != this.getClass())
       return false;
     var that = (FlowNodeActivation) obj;
-    return Objects.equals(this.activityId, that.activityId) && Objects.equals(this.variables, that.variables);
+    return Objects.equals(this.activityId, that.activityId) && Objects.equals(this.variables, that.variables)
+        && Objects.equals(this.scopedVariables, that.scopedVariables);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(activityId, variables);
+    return Objects.hash(activityId, variables, scopedVariables);
   }
 
   @Override
   public String toString() {
-    return "FlowNodeActivation[" + "activityId=" + activityId + ", " + "variables=" + variables + ']';
+    return "FlowNodeActivation[" + "activityId=" + activityId + ", " + "variables=" + variables + ", "
+        + "scopedVariables=" + scopedVariables + ']';
   }
 
 }

@@ -52,6 +52,20 @@ class ExpressionTransformationResultMessageFactoryTest {
   }
 
   @Test
+  void shouldReturnNotConvertibleMessageWhenExpressionHasUnsupportedSyntax() {
+    ExpressionTransformationResult result =
+        new ExpressionTransformationResult(
+            "Job priority", "${order['']}", "${order['']}", false, false, true);
+
+    Message message =
+        ExpressionTransformationResultMessageFactory.getMessage(result, "https://example.test");
+
+    assertThat(message.getId()).isEqualTo("expression-not-convertible");
+    assertThat(message.getSeverity()).isEqualTo(Severity.TASK);
+    assertThat(result.requiresManualReview()).isTrue();
+  }
+
+  @Test
   void shouldPreferExecutionMessageWhenBothFlagsAreSet() {
     ExpressionTransformationResult result =
         new ExpressionTransformationResult(

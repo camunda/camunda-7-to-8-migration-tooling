@@ -35,12 +35,12 @@ final class UserTaskPriorityWriter {
     }
 
     ExpressionTransformationResult priority =
-        ExpressionTransformer.transformToFeel("User task priority", attribute);
+        ExpressionTransformer.transformToFeel(context, "User task priority", attribute);
     if (isInvalidLiteral(priority)) {
       return MessageFactory.priorityInvalid(context.getElement().getLocalName(), attribute);
     }
 
-    if (priority.hasMethodInvocation() || priority.hasExecutionOnly()) {
+    if (priority.requiresManualReview()) {
       return ExpressionTransformationResultMessageFactory.getMessage(priority, LINK);
     }
 
@@ -51,7 +51,7 @@ final class UserTaskPriorityWriter {
   }
 
   private static boolean isInvalidLiteral(ExpressionTransformationResult priority) {
-    if (priority.hasMethodInvocation() || priority.hasExecutionOnly()) {
+    if (priority.requiresManualReview()) {
       return false;
     }
 

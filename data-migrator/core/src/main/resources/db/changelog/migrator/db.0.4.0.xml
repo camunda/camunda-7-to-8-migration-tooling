@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright Camunda Services GmbH and/or licensed to Camunda Services GmbH under
+  ~ one or more contributor license agreements. See the NOTICE file distributed
+  ~ with this work for additional information regarding copyright ownership.
+  ~ Licensed under the Camunda License 1.0. You may not use this file
+  ~ except in compliance with the Camunda License 1.0.
+  -->
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <changeSet id="tag_before_widen_skip_reason_column" author="Camunda">
+    <tagDatabase tag="tag_before_widen_skip_reason_column"/>
+  </changeSet>
+
+  <!-- All skip reasons of an entity are stored in one column, so it needs more room -->
+  <changeSet id="widen_skip_reason_column" author="Camunda">
+    <modifyDataType tableName="${prefix}MIGRATION_MAPPING"
+                    columnName="SKIP_REASON"
+                    newDataType="VARCHAR(4000)"/>
+  </changeSet>
+
+  <!-- Serves the skipped/migrated lookups by type (counts and C7_ID-ordered offset/cursor pages)
+       and the latest C7_ID lookup by type -->
+  <changeSet id="create_migration_mapping_type_c8_key_index" author="Camunda">
+    <createIndex tableName="${prefix}MIGRATION_MAPPING"
+                 indexName="${prefix}IDX_MIGRATION_MAPPING_TYPE_KEY">
+      <column name="TYPE"/>
+      <column name="C8_KEY"/>
+      <column name="C7_ID"/>
+    </createIndex>
+  </changeSet>
+
+  <!-- Serves the latest create time lookup by type used to resume runtime migration -->
+  <changeSet id="create_migration_mapping_type_create_time_index" author="Camunda">
+    <createIndex tableName="${prefix}MIGRATION_MAPPING"
+                 indexName="${prefix}IDX_MIGRATION_MAPPING_TYPE_TIME">
+      <column name="TYPE"/>
+      <column name="CREATE_TIME"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

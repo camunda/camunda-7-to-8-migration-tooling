@@ -46,6 +46,7 @@ Patterns:
     - [Handling Process Variables](#handling-process-variables)
   - [Glue Code — Listeners](#glue-code-listeners)
     - [Listeners (Execution Listener / Task Listener) → Camunda 8 Listeners](#listeners-execution-listener-task-listener-camunda-8-listeners)
+  - [Script Task to Script Connector](#script-task-to-script-connector)
 - [Test Code](#test-code)
   - [Camunda Platform Assert to Camunda Process Test (CPT)](#camunda-platform-assert-to-camunda-process-test-cpt)
     - [Complete Test Case](#complete-test-case)
@@ -201,11 +202,45 @@ In Camunda 8, all common value types are stored in JSON representation. This sim
 
 The code conversion examples cover both Camunda 7 approaches to handle process variables. Naturally, both approaches are converted into the simplified JSON representation approach in Camunda 8.
 
+###### Local variables
+
+Camunda 7 code chooses the variable scope. Methods such as `setVariable` and `setVariableLocal`, or the local-variables
+argument of `ExternalTaskService#complete`, decide whether a variable is written to the current execution or to a
+higher scope.
+
+Camunda 8 job workers can't choose the scope. A job result has no separate local and process variable maps. The engine
+merges the result into the process instance by applying [variable propagation](https://docs.camunda.io/docs/components/concepts/variables/#variable-propagation):
+
+1. The engine merges each result variable into the scope of the task first.
+2. If the task scope defines a variable with the same name, for example through an input mapping, the engine updates that
+   local variable.
+3. If not, the variable propagates to higher scopes, such as an embedded subprocess or the process instance. It updates the
+   first scope that defines a variable with this name.
+4. If no scope defines the variable, the engine creates it in the root scope of the process instance.
+
+If the task has output mappings, the engine creates the job result variables as local variables of the task. Only the
+mapped variables propagate to higher scopes.
+
+The BPMN model controls variable scope in Camunda 8:
+
+* Add an [input mapping](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings) to
+  define a local variable on a task, subprocess, or call activity. A worker result with this name then updates the local
+  variable instead of a process variable.
+* Add output mappings to keep job result variables local to the task and propagate only selected variables.
+
+Client code that sets variables directly on an element instance can still create local variables. Use
+`newSetVariablesCommand(elementInstanceKey).variables(variables).local(true)`.
+
+As a result, migrating `setVariableLocal` to a plain worker result changes behavior unless the BPMN model has a matching
+input or output mapping. Without a mapping, the variable can overwrite a variable with the same name in a higher scope,
+or become visible to the whole process instance. For each local variable, check its readers and any variable with the same
+name in a higher scope. Then add the input or output mapping that keeps the variable in the scope the readers expect.
+
 See the detailed patterns:
 
-* [Process variables in client code](../20-client-code/10-process-engine/handle-process-variables.md)
-* [Process variables in glue code (Java Delegate)](../30-glue-code/10-java-spring-delegate/handling-process-variables.md)
-* [Process variables in glue code (External Task Worker)](../30-glue-code/20-java-spring-external-task-worker/handling-process-variables.md)
+* [Process variables in client code](20-client-code/10-process-engine/handle-process-variables.md)
+* [Process variables in glue code (Java Delegate)](30-glue-code/10-java-spring-delegate/handling-process-variables.md)
+* [Process variables in glue code (External Task Worker)](30-glue-code/20-java-spring-external-task-worker/handling-process-variables.md)
 
 ---
 
@@ -233,8 +268,8 @@ The different methods of these services are grouped into separated .md files by 
 
 ###### OpenRewrite recipe (WIP)
 
--   [Recipe "AllClientRecipes"](../../../recipes/src/main/resources/META-INF/rewrite/clientRecipes.yml)
--   [Learn how to apply recipes](../../../recipes/README.md)
+-   [Recipe "AllClientRecipes"](../recipes/src/main/resources/META-INF/rewrite/clientRecipes.yml)
+-   [Learn how to apply recipes](../recipes/README.md)
 
 
 #### Class-level Changes
@@ -674,7 +709,7 @@ Do not use `items().size()` or `items().stream().count()` for a complete result 
 The `items()` list contains only the current page and can be limited by the configured page size.
 The migration recipe converts only complete, inline `.active()` counts with no additional filter
 or a single `processDefinitionKey(...)`. It flags other process-instance queries for manual migration;
-see [Search Process Instances](search-process-instances.md).
+see [Search Process Instances](20-client-code/10-process-engine/search-process-instances.md).
 
 ---
 
@@ -915,6 +950,9 @@ The following patterns focus on methods how to handle variables in Camunda 7 and
 
 -   only one element instance can be updates at a time
 -   _elementInstanceKey_ can describe any process instance, scope or activity
+-   by default, the variables propagate to higher scopes like job results. Use _.local(true)_ to set them only in the given
+    scope, which matches Camunda 7 `setVariableLocal` and `setVariablesLocal`. See
+    [local variables](10-general/process-variables.md#local-variables)
 
 ###### Setting and Getting a Custom Object
 
@@ -1315,7 +1353,7 @@ The following patterns focus on methods how to raise incidents in Camunda 7 and 
     }
 ```
 
--   incidents should be raised in the context of a [JavaDelegate](../../30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](../../30-glue-code/20-java-spring-external-task-worker/README.md)
+-   incidents should be raised in the context of a [JavaDelegate](30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](30-glue-code/20-java-spring-external-task-worker/README.md)
 
 ###### CamundaClient (Camunda 8)
 
@@ -1330,7 +1368,7 @@ The following patterns focus on methods how to raise incidents in Camunda 7 and 
     }
 ```
 
--   incidents should be raised in the context of a job worker, see code conversion examples for a [JavaDelegate](../../30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](../../30-glue-code/20-java-spring-external-task-worker/README.md)
+-   incidents should be raised in the context of a job worker, see code conversion examples for a [JavaDelegate](30-glue-code/10-java-spring-delegate/README.md) or [External Task Worker](30-glue-code/20-java-spring-external-task-worker/README.md)
 
 ---
 
@@ -1476,7 +1514,7 @@ The following patterns focus on various methods to start process instances in Ca
 -   C7 `businessKey` maps to C8 `businessId` (available since Camunda 8.9) — set via `.businessId()` on the create instance command
 -   `businessId` is immutable after creation and propagates to child instances created through call activities
 -   uniqueness enforcement is optional and configurable per cluster; when enabled, duplicate businessId for the same process definition is rejected with a conflict error
--   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](business-key-and-tags.md)
+-   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](20-client-code/10-process-engine/business-key-and-tags.md)
 -   if you need a bounded wait for the command response, apply a timeout to the returned future (e.g. `send().orTimeout(...).join()` or `send().get(timeout, unit)`); `send()` itself does **not** wait for the process instance to complete
 -   if your app also uses `@Deployment`, do not start instances from `@PostConstruct`; use `@EventListener(CamundaPostDeploymentEvent.class)` so startup runs after deployment completes
 
@@ -1528,7 +1566,7 @@ The following patterns focus on various methods to start process instances in Ca
     }
 ```
 -   C7 `businessKey` maps to C8 `businessId` (available since Camunda 8.9) — set via `.businessId()` on the create instance command
--   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](business-key-and-tags.md)
+-   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](20-client-code/10-process-engine/business-key-and-tags.md)
 -   if you need a bounded wait for the command response, apply a timeout to the returned future (e.g. `send().orTimeout(...).join()` or `send().get(timeout, unit)`); `send()` itself does **not** wait for the process instance to complete
 
 ###### By Message (And ProcessDefinitionId)
@@ -1569,7 +1607,7 @@ The following patterns focus on various methods to start process instances in Ca
 -   when the C7 `businessKey` is non-null, mark this mapping for manual redesign
 -   for more information, see [the docs on messages](https://docs.camunda.io/docs/next/components/concepts/messages/#message-correlation-overview)
 -   C8 message correlation cannot set a `businessId`
--   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](business-key-and-tags.md)
+-   on Camunda 8.8 (no businessId) use tags or a process variable instead — see the [Business Key pattern](20-client-code/10-process-engine/business-key-and-tags.md)
 -   it is also possible to publish a message with a time to live
 
 ---
@@ -1586,9 +1624,10 @@ The glue code patterns look into the different scenarios and proposes code conve
 
 | Camunda 7 Implementation           | Example                                         | Camunda 8 Job Type        | Notes                                                                 | Link |
 |-----------------------------------|-------------------------------------------------|----------------------------|-----------------------------------------------------------------------|------|
-| `camunda:class`                   | `camunda:class="com.example.MyDelegate"`        | `myDelegate`               | Class name is converted to camelCase; assumes a `@JobWorker` Spring bean | [JavaDelegate &#8594; Job Worker (Spring)](10-java-spring-delegate/) |
-| `camunda:delegateExpression`      | `camunda:delegateExpression="${myBean}"`        | `myBean`                   | Bean name is used directly; assumes a `@JobWorker`-annotated method   | [JavaDelegate &#8594; Job Worker (Spring)](10-java-spring-delegate/) |
-| `camunda:expression`             | `camunda:expression="${someBean.doStuff()}"`    | `someBeanDoStuff`                  | Method name used as job type; original expression saved as header so you can have your own worker evaluating the original expression     | [Java Expression](15-java-expression/README.md) |
+| `camunda:class`                   | `camunda:class="com.example.MyDelegate"`        | `myDelegate`               | Class name is converted to camelCase; assumes a `@JobWorker` Spring bean | [JavaDelegate &#8594; Job Worker (Spring)](30-glue-code/10-java-spring-delegate) |
+| `camunda:delegateExpression`      | `camunda:delegateExpression="${myBean}"`        | `myBean`                   | Bean name is used directly; assumes a `@JobWorker`-annotated method   | [JavaDelegate &#8594; Job Worker (Spring)](30-glue-code/10-java-spring-delegate) |
+| `camunda:expression`             | `camunda:expression="${someBean.doStuff()}"`    | `someBeanDoStuff`                  | Method name used as job type; original expression saved as header so you can have your own worker evaluating the original expression     | [Java Expression](30-glue-code/15-java-expression/README.md) |
+| `bpmn:scriptTask` (non-FEEL)      | `scriptFormat="groovy"` with inline `<bpmn:script>` | `script`                   | Script, language, and result variable saved as headers for the community Script Connector; FEEL scripts become `zeebe:script` instead | [Script Task &#8594; Script Connector](https://github.com/camunda/camunda-7-to-8-migration-tooling/tree/main/code-conversion/patterns/30-glue-code/40-script-task) |
 | No implementation / fallback     | *(none or unsupported type)*                    | `defaultJobType`           | Uses configured fallback (`"camunda-7-job"` by default)               | — |
 
 
@@ -1831,7 +1870,7 @@ For more information, check [the docs](https://docs.camunda.io/docs/apis-tools/c
 
 This example focuses on throwing a BPMN error from a JavaDelegate and job worker. A BPMN error is thrown for a task or listener and caught by a BPMN catch event in the BPMN model. The BPMN error is used for business errors that require a change in the process flow, not for technical errors.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -1897,7 +1936,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 Execution code can fail, promting the engine to try again or raise an incident if no retries are left. This example focuses on throwing an exception from a JavaDelegate vs. throwing an exception from a job worker.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### Transaction boundary
 
@@ -1999,7 +2038,7 @@ Do not describe the same Java body in a worker as equivalent synchronous behavio
 
 If an execution code failure cannot be solved via retries, or if all retries are exhausted, an incident can be raised. This incident is visible in Cockpit (Camunda 7) and Operate (Camunda 8). It can be retried once the underlying cause of failure is solved.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2081,7 +2120,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 The basic interaction of execution code and a running process instance is getting and setting process variables.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/10-java-spring-delegate/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2184,6 +2223,49 @@ TODO because dropping that metadata can change persistence behavior.
 -   without _.join()_, the method _.send()_ returns a non-blocking _CamundaFuture_. With _thenApply()_ and _exceptionally()_ the response can be processed
 -   this non-blocking programming style is **recommended** by Camunda
 
+###### Local variables
+
+###### JavaDelegate (Spring) - (Camunda 7)
+
+```java
+    @Override
+    public void execute(DelegateExecution execution) {
+        String customerId = (String) execution.getVariableLocal("customerId");
+        // do something...
+        execution.setVariableLocal("riskScore", 42);
+    }
+```
+
+###### Job Worker (Spring) - (Camunda 8)
+
+```java
+    @JobWorker(type = "assessRisk", fetchVariables = {"customerId"})
+    public Map<String, Object> handleJob(ActivatedJob job) {
+        String customerId = (String) job.getVariablesAsMap().get("customerId");
+        // do something...
+        return Map.of("riskScore", 42);
+    }
+```
+
+-   Camunda 8 doesn't distinguish local and process variables in a job worker. `ActivatedJob` exposes all
+    variables visible to the task, and the job result has a single map. The recipe converts `getVariableLocal` to
+    `job.getVariable` and `setVariableLocal` to a result-map entry, the same as `setVariable`.
+-   C7 `getVariableLocal` reads only the current execution and returns `null` when the local variable is absent. A C8
+    job can also receive an inherited variable with the same name. To preserve local-read behavior, define an input
+    mapping that exposes the intended local value in the task scope and include it in `fetchVariables`; do not map
+    from an ancestor when no local C7 value exists. If the local value is absent but an ancestor defines
+    `customerId`, add an input mapping with target `customerId` and no source. This creates a task-local `null` that
+    shadows the inherited value; omitting the mapping leaves the ancestor value visible to the worker. See
+    [input/output variable mappings](https://docs.camunda.io/docs/components/concepts/variables/#inputoutput-variable-mappings).
+-   For an optional local read, use `job.getVariablesAsMap().get("customerId")`, which returns `null` when the key is
+    missing. `job.getVariable("customerId")` throws when the variable is absent.
+-   The engine merges result variables into the task scope first. If the task doesn't define the variable, for example
+    through an input mapping, it propagates to higher scopes. It updates the first scope that defines the variable, or it
+    creates the variable in the process instance root scope.
+-   To keep `riskScore` local to the task, define it with an input mapping on the task, or use output mappings that don't
+    propagate it. Otherwise, it can overwrite a variable with the same name in a higher scope.
+-   See [local variables](10-general/process-variables.md#local-variables) for the full explanation.
+
 ---
 
 ### Expression &#8594; Job Worker (Spring)
@@ -2259,8 +2341,8 @@ There are often multiple methods that achieve the same result. The patterns try 
 
 ###### OpenRewrite recipe (WIP)
 
--   [Recipe "AllExternalWorkerRecipes"](../../../recipes/src/main/resources/META-INF/rewrite/externalWorkerRecipes.yml)
--   [Learn how to apply recipes](../../../recipes/README.md)
+-   [Recipe "AllExternalWorkerRecipes"](../recipes/src/main/resources/META-INF/rewrite/externalWorkerRecipes.yml)
+-   [Learn how to apply recipes](../recipes/README.md)
 
 
 #### Class-level Changes
@@ -2325,7 +2407,7 @@ The code conversion patterns will not cover the above class-level changes betwee
 
 This example focuses on throwing a BPMN error from a JavaDelegate and job worker. A BPMN error is thrown for a task or listener and caught by a BPMN catch event in the BPMN model. The BPMN error is used for business errors that require a change in the process flow, not for technical errors.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### External Task Worker (Spring) - (Camunda 7)
 
@@ -2406,7 +2488,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 Execution code can fail, promting the engine to try again or raise an incident if no retries are left. This example focuses on throwing an exception from an external task worker vs. throwing an exception from a job worker.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### External Task Worker (Spring) - (Camunda 7)
 
@@ -2500,7 +2582,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 If an execution code failure cannot be solved via retries, or if all retries are exhausted, an incident can be raised. This incident is visible in Cockpit (Camunda 7) and Operate (Camunda 8). It can be retried once the underlying cause of failure is solved.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2588,7 +2670,7 @@ Check the [README](./README.md) for more details on class-level changes.
 
 The basic interaction of execution code and a running process instance is getting and setting process variables.
 
-Check the [README](./README.md) for more details on class-level changes.
+Check the [README](30-glue-code/20-java-spring-external-task-worker/README.md) for more details on class-level changes.
 
 ###### JavaDelegate (Spring) - (Camunda 7)
 
@@ -2693,7 +2775,8 @@ Inspect each call, its branch conditions, and downstream reads.
 
 Camunda 8 completion accepts one result map. [BPMN mappings](https://docs.camunda.io/docs/components/modeler/bpmn/data-handling/)
 control the variables' [scope and propagation](https://docs.camunda.io/docs/components/concepts/variables/).
-A worker result alone cannot preserve the separate C7 scopes.
+A worker result alone cannot preserve the separate C7 scopes. See
+[local variables](10-general/process-variables.md#local-variables) for how Camunda 8 propagates result variables.
 
 Test each branch's process and local visibility and its downstream consumers. If no faithful mapping
 exists, then ask the user for a BPMN/worker-scoping decision. Never discard a branch and claim
@@ -2880,6 +2963,182 @@ Camunda 7 task listeners often veto transitions by throwing an exception. In Cam
 
 ---
 
+### Script Task to Script Connector
+
+In Camunda 7, script tasks run Groovy, JavaScript, or other JSR-223 scripts inside the engine. Camunda 8 only evaluates FEEL in the engine, so scripts in any other language need an external worker. The community [Script Connector](https://github.com/camunda-community-hub/script-connector) is that worker.
+
+**Triage your scripts before migrating them:**
+
+1. **Simple calculations or variable mappings** (e.g. `a + b`, building a map from existing variables): rewrite them in FEEL. A FEEL script task runs inside the engine and needs no worker at all.
+2. **Scripts in a supported language** (`groovy`, `javascript`, `kotlin`, `mustache`): keep them and run them with the Script Connector, as described below.
+3. **Scripts that call application code** (Spring beans, services, `execution.getProcessEngineServices()`): turn them into a regular [job worker](https://github.com/camunda/camunda-7-to-8-migration-tooling/tree/main/code-conversion/patterns/30-glue-code/10-java-spring-delegate). The Script Connector never gets the Camunda 7 `execution` object or your application context.
+4. **JUEL or other unsupported languages**: rewrite them in FEEL or as a job worker. The Script Connector only supports the languages listed above, plus any JSR-223 engine you register yourself.
+
+###### What the Diagram Converter produces
+
+The [Diagram Converter](https://docs.camunda.io/docs/guides/migrating-from-camunda-7/migration-tooling/diagram-converter/) prepares script tasks for the Script Connector:
+
+| Camunda 7 script task                          | Camunda 8 result                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scriptFormat="feel"` (target 8.2+)            | `zeebe:script` with the FEEL expression, evaluated by the engine. No worker needed.                                                         |
+| Other `scriptFormat`, inline `<bpmn:script>`   | Job type `script` with headers `language`, `script`, and, if set, `resultVariable`. This matches the Script Connector's legacy contract.     |
+| Other `scriptFormat`, `camunda:resource="..."` | Job type `script` with headers `language` and `resource`. **Needs manual work**, see [External script resources](#external-script-resources). |
+
+The job type (`script`) and header names (`script`, `language`, `resultVariable`, `resource`) are converter properties. Change them if your worker expects different names.
+
+###### Camunda 7: Script Task
+
+```xml
+<bpmn:scriptTask id="calculateDiscount" scriptFormat="groovy" camunda:resultVariable="discount">
+  <bpmn:script>
+    def rate = customerType == 'VIP' ? 0.1 : 0.0
+    execution.setVariable('discountRate', rate)
+    orderTotal * rate
+  </bpmn:script>
+</bpmn:scriptTask>
+```
+
+###### Camunda 8: Inline script with the Script Connector
+
+The converter keeps the script task, sets job type `script`, and copies the script verbatim into the `script` header:
+
+```xml
+<bpmn:scriptTask id="calculateDiscount" scriptFormat="groovy">
+  <bpmn:extensionElements>
+    <zeebe:taskHeaders>
+      <zeebe:header key="script" value="def rate = customerType == 'VIP' ? 0.1 : 0.0&#10;execution.setVariable('discountRate', rate)&#10;orderTotal * rate"/>
+      <zeebe:header key="language" value="groovy"/>
+      <zeebe:header key="resultVariable" value="discount"/>
+    </zeebe:taskHeaders>
+    <zeebe:taskDefinition type="script"/>
+  </bpmn:extensionElements>
+</bpmn:scriptTask>
+```
+
+A running Script Connector picks up jobs of type `script` with its legacy connector, so the model works without further changes. The script itself usually needs adjustments:
+
+-   **No `execution` object.** All process variables visible to the job are available to the script by name (`customerType`, `orderTotal`). Replace `execution.getVariable('x')` with `x`. `execution.setVariable(...)`, `task`, and engine services are not available.
+-   **Return values instead of setting variables.** The value of the last statement is the script result, and the connector runtime stores it in `resultVariable`. To set several variables, return a map and add a `resultExpression` header instead of `resultVariable`; the entries of the returned map are available in the expression by name.
+-   **Limit the variables the script sees.** The legacy connector binds every variable visible to the job, including variables inherited from parent scopes. Input mappings only add local variables and do not hide inherited ones. If the scope holds large or sensitive data, switch to the [element template](#optional-switch-to-the-script-connector-element-template) and pass an explicit `context` to limit the variables supplied to the script. This is not an isolation guarantee: reused JSR-223 bindings may expose variables retained from earlier jobs, so do not rely on `context` alone to protect sensitive data.
+-   **Errors.** An exception in the script fails the job and creates an incident once retries are used up. Use an `errorExpression` header if a script result should throw a BPMN error.
+
+The adapted example sets both variables through a `resultExpression`:
+
+```xml
+<zeebe:taskHeaders>
+  <zeebe:header key="script" value="def rate = customerType == 'VIP' ? 0.1 : 0.0&#10;[discount: orderTotal * rate, discountRate: rate]"/>
+  <zeebe:header key="language" value="groovy"/>
+  <zeebe:header key="resultExpression" value="={discount: discount, discountRate: discountRate}"/>
+</zeebe:taskHeaders>
+```
+
+If an inline script grows beyond a few lines, move it to a resource file instead (see below).
+
+###### External script resources
+
+Camunda 7 script tasks can reference a script file with `camunda:resource` (for example `classpath://scripts/discount.groovy` or `deployment://discount.groovy`). The converter copies this reference to a `resource` header, but **the legacy `script` connector only reads the `script` header** and fails with `Missing required custom header 'script'`.
+
+Choose one of these options:
+
+-   **Inline the script.** Copy the file content into a `script` header and delete the `resource` header. This works with the converter output as is.
+-   **Use the Script Connector element template** and load the resource from the connector's classpath, file system, or a URL:
+
+```xml
+<bpmn:serviceTask id="calculateDiscount"
+                  zeebe:modelerTemplate="io.camunda.community:script-connector"
+                  zeebe:modelerTemplateVersion="1">
+  <bpmn:extensionElements>
+    <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+    <zeebe:ioMapping>
+      <zeebe:input source="resource" target="script.type"/>
+      <zeebe:input source="classpath:scripts/discount.groovy" target="script.resource"/>
+      <zeebe:input source="={customerType: customerType, orderTotal: orderTotal}" target="context"/>
+    </zeebe:ioMapping>
+    <zeebe:taskHeaders>
+      <zeebe:header key="resultVariable" value="discount"/>
+    </zeebe:taskHeaders>
+  </bpmn:extensionElements>
+</bpmn:serviceTask>
+```
+
+The language is detected from the file extension (`.groovy`, `.js`, `.kt`, `.mustache`). Prefix the resource with `classpath:` or `file:`; anything else is loaded as a URL. Camunda 8 has no `deployment://` resources, so put the file on the connector's classpath or file system instead.
+
+`classpath:` refers to the classpath of the process running the connector. To load script files from your own project, embed the connector in your application (see [Embedded in your application](#embedded-in-your-application-jar-dependency)).
+
+###### Optional: switch to the Script Connector element template
+
+The converted `script` job type relies on the Script Connector's legacy mode. For new or reworked models, prefer the [element template](https://github.com/camunda-community-hub/script-connector/blob/main/element-templates/script-connector.json) (`io.camunda.community:script-connector`). It provides a form in the Modeler, an explicit `context` that limits the variables supplied to a script, and support for script resources. This is not an isolation guarantee: the connector reuses JSR-223 engines and does not clear their bindings, so a script may still access variables retained from an earlier job on the same thread, even if they are omitted from its context. Do not rely on `context` alone to protect sensitive data. To migrate a converted task, apply the template in the Modeler, then copy the `script` header into **Script** and the `language` header into **Script Language**.
+
+###### Running the Script Connector
+
+The connector has to run somewhere that can reach your Camunda 8 cluster. Pick one option:
+
+###### Standalone runtime
+
+Run the prebuilt runtime as a separate process or container, configured like any [Camunda Spring Boot application](https://docs.camunda.io/docs/apis-tools/camunda-spring-boot-starter/getting-started/):
+
+```bash
+docker run \
+  -e CAMUNDA_CLIENT_GRPCADDRESS=http://camunda:26500 \
+  -e CAMUNDA_CLIENT_RESTADDRESS=http://camunda:8080 \
+  ghcr.io/camunda-community-hub/script-connector/runtime:latest
+```
+
+This is the simplest option for inline scripts. It can only load resources that are packaged in the image or available on a mounted file system.
+
+###### Bundled in a connector runtime
+
+If you already run a [Camunda connector runtime](https://docs.camunda.io/docs/self-managed/connectors-deployment/connectors-configuration/), add `script-connector-{VERSION}-shaded.jar` from the [releases](https://github.com/camunda-community-hub/script-connector/releases) to its classpath.
+
+###### Embedded in your application (JAR dependency)
+
+If you migrate a Spring Boot process application anyway, you can run the connector in the same application. Script files under `src/main/resources` are then available as `classpath:` resources, and there is no extra runtime to operate:
+
+```xml
+<dependency>
+  <groupId>io.camunda.connector</groupId>
+  <artifactId>spring-boot-starter-camunda-connectors</artifactId>
+  <version>${version.camunda-connectors}</version>
+</dependency>
+<dependency>
+  <groupId>io.camunda.connectors.community</groupId>
+  <artifactId>script-connector</artifactId>
+  <version>${version.script-connector}</version>
+</dependency>
+```
+
+For Kotlin scripts in a repackaged Spring Boot executable JAR, configure the Spring Boot Maven plugin to unpack `kotlin-compiler-embeddable`:
+
+```xml
+<build>
+  <plugins>
+    <plugin>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-maven-plugin</artifactId>
+      <configuration>
+        <requiresUnpack>
+          <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-compiler-embeddable</artifactId>
+          </dependency>
+        </requiresUnpack>
+      </configuration>
+    </plugin>
+  </plugins>
+</build>
+```
+
+This configuration is only needed when the application evaluates Kotlin scripts. See the [Script Connector runtime configuration](https://github.com/camunda-community-hub/script-connector/blob/105678fc43e64b037533430a4a05d19bcd71db8c/runtime/pom.xml#L33-L44).
+
+The connectors starter discovers the Script Connector through its service-loader registration. Both the legacy `script` job type and the `io.camunda.community:script-connector:1` job type are served without extra code. Choose versions that match your Camunda 8 version; see the [Script Connector releases](https://github.com/camunda-community-hub/script-connector/releases).
+
+If another Script Connector runtime is connected to the same cluster, both compete for the same jobs. Run only one of them unless you want to share the load.
+
+###### Scripts outside of script tasks
+
+Scripts can also appear in Camunda 7 listeners, input/output mappings, and conditions. The Diagram Converter converts FEEL scripts in input/output mappings and reports a message for all other scripts. Convert those manually: conditions and mappings to FEEL, listeners to FEEL or a job worker.
+
+
 ## Test Code
 
 Code written to test your solution, e.g. using JUnit.
@@ -2902,11 +3161,11 @@ A typical test case includes:
   - Validating variable values
   - Simulating timers
 
-Note: Distinguish between tests that rely on job workers and those that do not. See our [testing best practices](https://docs.camunda.io/docs/next/components/best-practices/development/testing-process-definitions/) for more context and [Job Execution in Test Cases](./60-job.md) for details.
+Note: Distinguish between tests that rely on job workers and those that do not. See our [testing best practices](https://docs.camunda.io/docs/next/components/best-practices/development/testing-process-definitions/) for more context and [Job Execution in Test Cases](40-test-assertions/10-assertions/60-job.md) for details.
 
 In this pattern you see a full sample test case for the following process for Camunda 7 and 8:
 
-![Sample process](sample-process.png)
+![Sample process](40-test-assertions/10-assertions/sample-process.png)
 
 The test cases starts a process instance and either wait for a user task or a timer to complete, and validate the result. See the various other patterns for details.
 

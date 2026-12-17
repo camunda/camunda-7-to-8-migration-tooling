@@ -100,6 +100,28 @@ class ExcelWriterTest {
     }
   }
 
+  @Test
+  void reportIncludesPlannedTargetVersion() throws Exception {
+    DiagramConverterResultDTO result =
+        new DiagramConverterResultDTO(
+            "future.bpmn",
+            "Gateway",
+            "gateway",
+            "inclusiveGateway",
+            "WARNING",
+            "element-available-in-future-version",
+            "It is available in version '8.11.0'.",
+            "8.11.0",
+            "https://example.com");
+
+    try (XSSFWorkbook workbook =
+        new XSSFWorkbook(new ByteArrayInputStream(generateReport(List.of(result))))) {
+      XSSFSheet sheet = workbook.getSheet("AnalysisResults");
+      assertThat(sheet.getRow(0).getCell(8).getStringCellValue()).isEqualTo("plannedTargetVersion");
+      assertThat(sheet.getRow(1).getCell(8).getStringCellValue()).isEqualTo("8.11.0");
+    }
+  }
+
   private static byte[] generateReport(List<DiagramConverterResultDTO> results) {
     ByteArrayOutputStream output = new ByteArrayOutputStream();
     new ExcelWriter().writeResultsToExcel(results, output);
@@ -146,7 +168,20 @@ class ExcelWriterTest {
           assertThat(sources.getLength()).as(name).isEqualTo(1);
           Element source = (Element) sources.item(0);
           assertThat(source.getAttribute("sheet")).as(name).isEqualTo("AnalysisResults");
-          assertThat(source.getAttribute("ref")).as(name).isEqualTo("A1:H1048576");
+          assertThat(source.getAttribute("ref")).as(name).isEqualTo("A1:I1048576");
+          NodeList cacheFields = definition.getElementsByTagNameNS(SPREADSHEET_NS, "cacheFields");
+          assertThat(cacheFields.getLength()).as(name).isEqualTo(1);
+          Element cacheFieldList = (Element) cacheFields.item(0);
+          assertThat(cacheFieldList.getAttribute("count")).as(name).isEqualTo("9");
+          NodeList cacheFieldNames =
+              cacheFieldList.getElementsByTagNameNS(SPREADSHEET_NS, "cacheField");
+          assertThat(
+                  IntStream.range(0, cacheFieldNames.getLength())
+                      .mapToObj(
+                          index -> ((Element) cacheFieldNames.item(index)).getAttribute("name"))
+                      .toList())
+              .as(name)
+              .contains("plannedTargetVersion");
           NodeList fields = definition.getElementsByTagNameNS(SPREADSHEET_NS, "sharedItems");
           for (int i = 0; i < fields.getLength(); i++) {
             Node items = fields.item(i);
@@ -176,6 +211,9 @@ class ExcelWriterTest {
           Document xml =
               factory.newDocumentBuilder().parse(new ByteArrayInputStream(entries.readAllBytes()));
           NodeList rowItems = xml.getElementsByTagNameNS(SPREADSHEET_NS, "rowItems");
+          NodeList pivotFields = xml.getElementsByTagNameNS(SPREADSHEET_NS, "pivotFields");
+          assertThat(pivotFields.getLength()).as(name).isEqualTo(1);
+          assertThat(((Element) pivotFields.item(0)).getAttribute("count")).as(name).isEqualTo("9");
           assertThat(rowItems.getLength()).as(name).isEqualTo(1);
           Element rowItemList = (Element) rowItems.item(0);
           assertThat(rowItemList.getAttribute("count")).as(name).isEqualTo("1");

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:camunda="http://camunda.org/schema/1.0/dmn" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_riskDecision" name="Risk" namespace="http://camunda.org/schema/1.0/dmn" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.24.0">
+  <decision id="riskDecision" name="Risk" camunda:historyTimeToLive="180">
+    <decisionTable id="riskDecisionTable">
+      <input id="amountInput" label="Amount">
+        <inputExpression id="amountInputExpression" typeRef="integer">
+          <text>amount</text>
+        </inputExpression>
+      </input>
+      <output id="riskOutput" label="Risk" name="risk" typeRef="string" />
+      <rule id="highRiskRule">
+        <inputEntry id="highRiskAmount">
+          <text>&gt; 100</text>
+        </inputEntry>
+        <outputEntry id="highRiskOutput">
+          <text>"high"</text>
+        </outputEntry>
+      </rule>
+      <rule id="lowRiskRule">
+        <inputEntry id="lowRiskAmount">
+          <text>&lt;= 100</text>
+        </inputEntry>
+        <outputEntry id="lowRiskOutput">
+          <text>"low"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

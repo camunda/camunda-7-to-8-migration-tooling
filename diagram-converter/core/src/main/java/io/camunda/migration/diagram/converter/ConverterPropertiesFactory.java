@@ -86,6 +86,7 @@ public class ConverterPropertiesFactory extends AbstractFactory<ConverterPropert
         properties::getDataMigrationExecutionListenerJobType,
         base::setDataMigrationExecutionListenerJobType);
     readFlag("append-elements", properties::getAppendElements, base::setAppendElements);
+    base.setExpressionMappings(properties.getExpressionMappings());
   }
 
   private void readZeebeJobType(String jobType, Supplier<String> getter, Consumer<String> setter) {

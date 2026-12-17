@@ -10,10 +10,9 @@ package io.camunda.migration.diagram.converter.cli;
 import java.util.Collections;
 import java.util.List;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.client.support.BasicAuthenticationInterceptor;
 import org.springframework.lang.Nullable;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
 public class ProcessEngineClient {
@@ -23,57 +22,51 @@ public class ProcessEngineClient {
 
   private static final String PROCESS_DEFINITION_XML = "/process-definition/{id}/xml";
   private static final String DECISION_DEFINITION_XML = "/decision-definition/{id}/xml";
-  private final RestTemplate restTemplate;
+  private final RestClient restClient;
 
-  private ProcessEngineClient(String url) {
-    this.restTemplate = new RestTemplate();
-    restTemplate.setUriTemplateHandler(new DefaultUriBuilderFactory(url));
-  }
-
-  private ProcessEngineClient(String url, String username, String password) {
-    this(url);
-    restTemplate.getInterceptors().add(new BasicAuthenticationInterceptor(username, password));
+  private ProcessEngineClient(String url, @Nullable String username, @Nullable String password) {
+    RestClient.Builder builder =
+        RestClient.builder().uriBuilderFactory(new DefaultUriBuilderFactory(url));
+    if (username != null && password != null) {
+      builder.requestInterceptor(new BasicAuthenticationInterceptor(username, password));
+    }
+    this.restClient = builder.build();
   }
 
   public static ProcessEngineClient withEngine(
       String url, @Nullable String username, @Nullable String password) {
-    if (username == null || password == null) {
-      return new ProcessEngineClient(url);
-    }
     return new ProcessEngineClient(url, username, password);
   }
 
   public List<ProcessDefinitionDto> getAllLatestProcessDefinitions() {
-    return restTemplate
-        .exchange(
-            LATEST_PROCESS_DEFINITIONS,
-            HttpMethod.GET,
-            null,
-            new ParameterizedTypeReference<List<ProcessDefinitionDto>>() {})
-        .getBody();
+    return restClient
+        .get()
+        .uri(LATEST_PROCESS_DEFINITIONS)
+        .retrieve()
+        .body(new ParameterizedTypeReference<List<ProcessDefinitionDto>>() {});
   }
 
   public ProcessDefinitionDiagramDto getBpmnXml(String processDefinitionId) {
-    return restTemplate.getForObject(
-        PROCESS_DEFINITION_XML,
-        ProcessDefinitionDiagramDto.class,
-        Collections.singletonMap("id", processDefinitionId));
+    return restClient
+        .get()
+        .uri(PROCESS_DEFINITION_XML, Collections.singletonMap("id", processDefinitionId))
+        .retrieve()
+        .body(ProcessDefinitionDiagramDto.class);
   }
 
   public List<DecisionDefinitionDto> getAllLatestDecisionDefinitions() {
-    return restTemplate
-        .exchange(
-            LATEST_DECISION_DEFINITIONS,
-            HttpMethod.GET,
-            null,
-            new ParameterizedTypeReference<List<DecisionDefinitionDto>>() {})
-        .getBody();
+    return restClient
+        .get()
+        .uri(LATEST_DECISION_DEFINITIONS)
+        .retrieve()
+        .body(new ParameterizedTypeReference<List<DecisionDefinitionDto>>() {});
   }
 
   public DecisionDefinitionDiagramDto getDmnXml(String decisionDefinitionId) {
-    return restTemplate.getForObject(
-        DECISION_DEFINITION_XML,
-        DecisionDefinitionDiagramDto.class,
-        Collections.singletonMap("id", decisionDefinitionId));
+    return restClient
+        .get()
+        .uri(DECISION_DEFINITION_XML, Collections.singletonMap("id", decisionDefinitionId))
+        .retrieve()
+        .body(DecisionDefinitionDiagramDto.class);
   }
 }

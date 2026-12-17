@@ -15,7 +15,6 @@ import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_RE
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE_LEGACY_DATA;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.logInsertLegacyIdAsVariable;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_FLOW_NODE;
-import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_DEFINITION;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.util.ConverterUtil.getNextKey;
 
@@ -25,9 +24,9 @@ import io.camunda.db.rdbms.write.domain.VariableDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.exception.VariableInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
-import io.camunda.migration.data.impl.history.EntitySkippedException;
 import io.camunda.migration.data.impl.logging.HistoryMigratorLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.search.entities.ProcessInstanceEntity;
 import java.util.Date;
 import java.util.function.BiConsumer;
@@ -66,13 +65,14 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
    * The migration process follows these steps:
    * <ol>
    *   <li>Checks if the process instance should be migrated based on the current mode</li>
-   *   <li>Configures the process instance builder with keys, parent/root relationships, and dates</li>
+   *   <li>Configures the process instance builder with keys, parent/root relationships, dates, and the number
+   *   of open incidents</li>
    *   <li>Creates entity conversion context for interceptor processing</li>
    *   <li>Converts the C7 process instance to C8 format</li>
    *   <li>Validates dependencies and either inserts or marks as skipped</li>
    * </ol>
    *
-   * <p>Skip scenarios:
+   * <p>Skip scenarios (all applicable reasons are collected and reported together):
    * <ul>
    *   <li>Process definition not yet migrated - skipped with {@code SKIP_REASON_MISSING_PROCESS_DEFINITION}</li>
    *   <li>Parent process instance not yet migrated (for call activities/sub-processes) - skipped with {@code SKIP_REASON_MISSING_PARENT_PROCESS_INSTANCE}</li>
@@ -89,8 +89,8 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
     String c7ProcessInstanceId = c7ProcessInstance.getId();
     if (shouldMigrate(c7ProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
       HistoryMigratorLogs.migratingProcessInstance(c7ProcessInstanceId);
-      Long processDefinitionKey = findProcessDefinitionKey(c7ProcessInstance.getProcessDefinitionId());
-      String processDefinitionId = c7ProcessInstance.getProcessDefinitionId();
+      var skipReasons = new SkipReasons();
+      Long processDefinitionKey = findProcessDefinitionKey(c7ProcessInstance.getProcessDefinitionId(), skipReasons);
 
       var builder = new ProcessInstanceDbModelBuilder();
 
@@ -101,32 +101,30 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
 
       String c7RootProcessInstanceId = c7ProcessInstance.getRootProcessInstanceId();
 
-      if (isMigrated(processDefinitionId, HISTORY_PROCESS_DEFINITION)) {
-        String c7SuperProcessInstanceId = c7ProcessInstance.getSuperProcessInstanceId();
-        if (c7SuperProcessInstanceId != null) {
-          ProcessInstanceEntity parentInstance = findProcessInstanceByC7Id(c7SuperProcessInstanceId);
-          if (parentInstance != null) {
-            Long parentProcessInstanceKey = parentInstance.processInstanceKey();
-            builder.parentProcessInstanceKey(parentProcessInstanceKey);
-            resolveParentFlowNodeInstanceKey(builder, c7SuperProcessInstanceId, c7ProcessInstanceId);
-          }
+      String c7SuperProcessInstanceId = c7ProcessInstance.getSuperProcessInstanceId();
+      if (c7SuperProcessInstanceId != null) {
+        ProcessInstanceEntity parentInstance = findProcessInstanceByC7Id(c7SuperProcessInstanceId, skipReasons);
+        if (parentInstance != null) {
+          Long parentProcessInstanceKey = parentInstance.processInstanceKey();
+          builder.parentProcessInstanceKey(parentProcessInstanceKey);
+          resolveParentFlowNodeInstanceKey(builder, c7SuperProcessInstanceId, c7ProcessInstanceId);
         }
+      }
 
-        if (c7RootProcessInstanceId != null && c7RootProcessInstanceId.equals(c7ProcessInstanceId)) {
-          builder.rootProcessInstanceKey(processInstanceKey);
+      if (c7RootProcessInstanceId != null && c7RootProcessInstanceId.equals(c7ProcessInstanceId)) {
+        builder.rootProcessInstanceKey(processInstanceKey);
 
-          int partitionId = partitionSupplier.getRandomPartitionId();
-          builder.partitionId(partitionId);
+        int partitionId = partitionSupplier.getRandomPartitionId();
+        builder.partitionId(partitionId);
 
-        } else if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-          int partitionId = partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId);
-          builder.partitionId(partitionId);
+      } else if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
+        int partitionId = partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId);
+        builder.partitionId(partitionId);
 
-          ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
-          if (rootProcessInstance != null) {
-            rootProcessInstanceKey = rootProcessInstance.processInstanceKey();
-            builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey());
-          }
+        ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId, skipReasons);
+        if (rootProcessInstance != null) {
+          rootProcessInstanceKey = rootProcessInstance.processInstanceKey();
+          builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey());
         }
       }
 
@@ -141,30 +139,31 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
       builder
           .historyCleanupDate(c8HistoryCleanupDate)
           .endDate(c8EndTime)
-          .treePath(generateTreepath(rootProcessInstanceKey, processInstanceKey));
+          .treePath(generateTreepath(rootProcessInstanceKey, processInstanceKey))
+          .numIncidents(countOpenIncidents(c7ProcessInstanceId));
 
-      ProcessInstanceDbModel dbModel = convert(C7Entity.of(c7ProcessInstance), builder);
+      var c7Entity = C7Entity.of(c7ProcessInstance);
+      ProcessInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (dbModel.processDefinitionKey() == null) {
-        throw new EntitySkippedException(c7ProcessInstance, SKIP_REASON_MISSING_PROCESS_DEFINITION);
-      }
+      skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);
 
-      if (c7ProcessInstance.getSuperProcessInstanceId() != null) {
-        if (dbModel.parentProcessInstanceKey() == null) {
-          throw new EntitySkippedException(c7ProcessInstance, SKIP_REASON_MISSING_PARENT_PROCESS_INSTANCE);
-        }
-        if (dbModel.parentElementInstanceKey() == null) {
-          throw new EntitySkippedException(c7ProcessInstance, SKIP_REASON_MISSING_PARENT_FLOW_NODE);
-        }
-      }
-
-      if (dbModel.rootProcessInstanceKey() == null) {
-        throw new EntitySkippedException(c7ProcessInstance, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
+      boolean parentProcessInstanceMissing = false;
+      if (c7SuperProcessInstanceId != null) {
+        parentProcessInstanceMissing = dbModel.parentProcessInstanceKey() == null;
+        skipReasons.addIf(parentProcessInstanceMissing, SKIP_REASON_MISSING_PARENT_PROCESS_INSTANCE);
+        // the parent flow node can only be resolved once the parent process instance is migrated
+        skipReasons.addIf(!parentProcessInstanceMissing && dbModel.parentElementInstanceKey() == null,
+            SKIP_REASON_MISSING_PARENT_FLOW_NODE);
       }
 
       if (c7RootProcessInstanceId == null) {
-        throw new EntitySkippedException(c7ProcessInstance, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE_LEGACY_DATA);
+        skipReasons.add(SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE_LEGACY_DATA);
+      } else {
+        skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), c7RootProcessInstanceId,
+            c7SuperProcessInstanceId, parentProcessInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
       }
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertProcessInstance(dbModel);
       insertLegacyIdAsVariable(dbModel, c7ProcessInstanceId);
@@ -175,6 +174,21 @@ public class ProcessInstanceMigrator extends HistoryEntityMigrator<HistoricProce
       return MigrationResult.of(dbModel.processInstanceKey(), dbModel.partitionId());
     }
     return null;
+  }
+
+  /**
+   * Counts the incidents of the process instance that are still open in Camunda 7.
+   *
+   * <p>Like {@code NUM_INCIDENTS} in Camunda 8, the count only covers unresolved incidents, so
+   * {@code hasIncident} is {@code true} only for instances that were blocked by an incident at
+   * migration time. Instances that completed or were terminated in Camunda 7 have no open
+   * incidents and get {@code 0}. Incidents of called sub-process instances are not included.
+   *
+   * @param c7ProcessInstanceId the historic process instance ID from Camunda 7
+   * @return the number of open incidents
+   */
+  protected int countOpenIncidents(String c7ProcessInstanceId) {
+    return Math.toIntExact(c7Client.countOpenHistoricIncidents(c7ProcessInstanceId));
   }
 
   /**

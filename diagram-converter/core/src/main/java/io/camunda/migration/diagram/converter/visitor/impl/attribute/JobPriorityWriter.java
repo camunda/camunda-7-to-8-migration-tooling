@@ -48,7 +48,7 @@ final class JobPriorityWriter {
     }
 
     ExpressionTransformationResult priority =
-        ExpressionTransformer.transformToFeel(expressionContextLabel, attribute);
+        ExpressionTransformer.transformToFeel(context, expressionContextLabel, attribute);
 
     if (isInvalidLiteral(priority)) {
       return MessageFactory.priorityInvalid(elementLocalName, attribute);
@@ -67,7 +67,7 @@ final class JobPriorityWriter {
    * JUEL/FEEL literals are checked because the converter already knows the runtime value.
    */
   private static boolean isInvalidLiteral(ExpressionTransformationResult priority) {
-    if (priority.hasMethodInvocation() || priority.hasExecutionOnly()) {
+    if (priority.requiresManualReview()) {
       return false;
     }
 

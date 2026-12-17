@@ -21,10 +21,6 @@
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.slack.api</groupId>
-      <artifactId>slack-api-client</artifactId>
-    </dependency>
-    <dependency>
       <groupId>io.camunda</groupId>
       <artifactId>camunda-7-to-8-diagram-converter-core</artifactId>
     </dependency>
@@ -41,6 +37,11 @@
     <dependency>
       <groupId>io.rest-assured</groupId>
       <artifactId>rest-assured</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>json-path-gpath</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

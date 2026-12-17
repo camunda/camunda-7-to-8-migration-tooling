@@ -96,6 +96,11 @@ Patterns:
 
 - [Listeners (Execution Listener / Task Listener) → Camunda 8 Listeners](30-glue-code/30-java-spring-listeners/listeners.md)
 
+### Script Task to Script Connector
+
+In Camunda 7, script tasks run Groovy, JavaScript, or other JSR-223 scripts inside the engine. Camunda 8 only evaluates FEEL in the engine, so scripts in any other language need an external worker. The community [Script Connector](https://github.com/camunda-community-hub/script-connector) is that worker.
+
+
 ## Test Code
 
 Code written to test your solution, e.g. using JUnit.

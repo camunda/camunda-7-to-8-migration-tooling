@@ -25,7 +25,7 @@ public class AssigneeVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult transformationResult =
-        ExpressionTransformer.transformToFeel("Assignee", attribute);
+        ExpressionTransformer.transformToFeel(context, "Assignee", attribute);
     context.addConversion(
         UserTaskConvertible.class,
         userTaskConversion ->

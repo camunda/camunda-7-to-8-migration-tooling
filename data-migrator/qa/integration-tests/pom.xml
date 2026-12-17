@@ -21,7 +21,7 @@
     <version.mysql>26.10.0</version.mysql>
     <version.mariadb>4.0.0</version.mariadb>
     <version.sqlserver>13.6.3.jre11</version.sqlserver>
-    <version.jakarta-xml-bind-api>4.0.5</version.jakarta-xml-bind-api>
+    <version.jakarta-xml-bind-api>4.0.6</version.jakarta-xml-bind-api>
     <!--
       Camunda 8 API compat source directory. Defaults to the current C8 version.
       Overridden by the c8-previous-api profile when building against the previous C8 version.
@@ -96,13 +96,13 @@
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-core</artifactId>
-      <version>2.23.0</version>
+      <version>2.23.1</version>
       <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
-      <version>2.23.0</version>
+      <version>2.23.1</version>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -213,7 +213,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.6.1</version>
+        <version>3.7.0</version>
         <configuration>
           <failIfNoSpecifiedTests>true</failIfNoSpecifiedTests>
           <failIfNoTests>true</failIfNoTests>
@@ -433,6 +433,16 @@
         </plugins>
       </build>
     </profile>
+    <!--
+      Windows profile: runs every integration test that does not need Docker.
+      Runtime and identity tests (and SaveSkipReasonTest) rely on Camunda Process Test,
+      which uses Testcontainers and cannot run on Windows CI runners
+      (https://github.com/testcontainers/testcontainers-java/issues/2960).
+      SkippedEntitiesLogParserTest only parses log output, so it is included explicitly.
+      C8ProcessInstanceStateCompatTest lives in the c8.compat.source.dir test root
+      (java-c8-current or java-c8-previous) and is plain JUnit, so it is included too.
+      Individual Docker-dependent tests inside the included packages use @DisabledOnOs(OS.WINDOWS).
+    -->
     <profile>
       <id>windows</id>
       <build>
@@ -442,11 +452,15 @@
             <artifactId>maven-surefire-plugin</artifactId>
             <configuration>
               <includes>
-                <include>DistributionSmokeTest.java</include>
-                <include>DropSchemaTest.java</include>
-                <include>UpgradeSchemaTest.java</include>
-                <include>IdKeyCreateTimeMappingTest.java</include>
-                <include>History*.java</include>
+                <include>**/distribution/**</include>
+                <include>**/persistence/DropSchemaTest.java</include>
+                <include>**/persistence/UpgradeSchemaTest.java</include>
+                <include>**/history/**</include>
+                <include>**/util/MultiDbExtensionTest.java</include>
+                <include>**/util/CamundaClusterHealthCheckTest.java</include>
+                <include>**/util/ProcessInstanceCleanupTest.java</include>
+                <include>**/util/C8ProcessInstanceStateCompatTest.java</include>
+                <include>**/identity/util/SkippedEntitiesLogParserTest.java</include>
                 <include>ArchitectureTest.java</include>
               </includes>
             </configuration>
@@ -467,6 +481,7 @@
                 <include>**/persistence/**</include>
                 <include>**/runtime/**</include>
                 <include>**/util/MultiDbExtensionTest.java</include>
+                <include>**/util/CamundaClusterHealthCheckTest.java</include>
                 <include>ArchitectureTest.java</include>
               </includes>
             </configuration>
@@ -477,21 +492,28 @@
     <!--
       Runtime test shards for parallel CI execution.
 
-      The runtime-only suite takes ~53 minutes serially. These four named shards
-      split it into parallel jobs, each targeting ~20 minutes. ArchitectureTest
-      runs in every shard so structural regressions are caught regardless of
-      which shard fails first.
+      The runtime-only suite takes about 86 minutes of test time serially. These six
+      shards split it into parallel jobs of about 14 to 15 minutes of test time each
+      (measured per test class on CI, H2 and PostgreSQL alike). ArchitectureTest runs in
+      every shard so structural regressions are caught regardless of which shard fails
+      first.
 
-      Shard assignment by package:
-        runtime-core      –  runtime root + persistence + distribution (CATCH-ALL)
-        runtime-element   –  runtime.element, runtime.datasource
-        runtime-jobtype   –  runtime.jobtype, runtime.tenant
-        runtime-variables –  runtime.variables
+      Shard assignment (test time in minutes, measured on CI):
+        runtime-core        13.8  runtime root classes + persistence + distribution + util (CATCH-ALL)
+        runtime-element     14.2  runtime.element (except Task, NoneStartEvent, Signal) + runtime.datasource
+        runtime-jobtype     14.6  runtime.jobtype + MigrationOrderedByCreateTimeTest + TaskMigrationTest
+        runtime-variables   14.3  runtime.variables (not interceptor) + NoneStartEventNotFoundTest
+        runtime-tenant      14.4  runtime.tenant + SignalMigrationTest
+        runtime-interceptor 15.0  runtime.variables.interceptor + SkipAndRetryProcessInstancesTest
 
-      runtime-core is intentionally a catch-all: new sub-packages under runtime/
-      that are not assigned to another shard are automatically picked up here via
-      the exclude-based filter. When a new package grows large, move it to its
-      own shard by adding it to the excludes list below and creating a new profile.
+      Every runtime test class must be selected by exactly one shard. Surefire has no
+      "everything not selected elsewhere" mode, so runtime-core lists the other shards'
+      selections in its excludes: a new class in a package that is not assigned to another
+      shard is picked up by runtime-core. Whenever you move a class or package, change both
+      the shard that gains it and the excludes of runtime-core (or the shard that loses it).
+      .github/scripts/check_runtime_shards.py fails CI when a runtime class is selected by no
+      shard or by several. To rebalance, re-measure the class times from the CI logs
+      (the surefire "Time elapsed" line of each class) and move classes between shards.
     -->
     <profile>
       <id>runtime-core</id>
@@ -503,7 +525,7 @@
             <configuration>
               <!--
                 Broad include so new runtime sub-packages are never silently dropped.
-                Packages assigned to other shards are excluded below.
+                Everything assigned to another shard is excluded below.
               -->
               <includes>
                 <include>**/runtime/**/*Test.java</include>
@@ -519,6 +541,8 @@
                 <exclude>**/runtime/jobtype/**</exclude>
                 <exclude>**/runtime/tenant/**</exclude>
                 <exclude>**/runtime/variables/**</exclude>
+                <exclude>**/runtime/MigrationOrderedByCreateTimeTest.java</exclude>
+                <exclude>**/runtime/SkipAndRetryProcessInstancesTest.java</exclude>
               </excludes>
             </configuration>
           </plugin>
@@ -538,6 +562,11 @@
                 <include>**/runtime/datasource/**/*Test.java</include>
                 <include>**/ArchitectureTest.java</include>
               </includes>
+              <excludes>
+                <exclude>**/runtime/element/TaskMigrationTest.java</exclude>
+                <exclude>**/runtime/element/NoneStartEventNotFoundTest.java</exclude>
+                <exclude>**/runtime/element/SignalMigrationTest.java</exclude>
+              </excludes>
             </configuration>
           </plugin>
         </plugins>
@@ -553,7 +582,8 @@
             <configuration>
               <includes>
                 <include>**/runtime/jobtype/**/*Test.java</include>
-                <include>**/runtime/tenant/**/*Test.java</include>
+                <include>**/runtime/MigrationOrderedByCreateTimeTest.java</include>
+                <include>**/runtime/element/TaskMigrationTest.java</include>
                 <include>**/ArchitectureTest.java</include>
               </includes>
             </configuration>
@@ -570,7 +600,44 @@
             <artifactId>maven-surefire-plugin</artifactId>
             <configuration>
               <includes>
-                <include>**/runtime/variables/**/*Test.java</include>
+                <include>**/runtime/variables/*Test.java</include>
+                <include>**/runtime/element/NoneStartEventNotFoundTest.java</include>
+                <include>**/ArchitectureTest.java</include>
+              </includes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>runtime-tenant</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <includes>
+                <include>**/runtime/tenant/**/*Test.java</include>
+                <include>**/runtime/element/SignalMigrationTest.java</include>
+                <include>**/ArchitectureTest.java</include>
+              </includes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>runtime-interceptor</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <includes>
+                <include>**/runtime/variables/interceptor/**/*Test.java</include>
+                <include>**/runtime/SkipAndRetryProcessInstancesTest.java</include>
                 <include>**/ArchitectureTest.java</include>
               </includes>
             </configuration>

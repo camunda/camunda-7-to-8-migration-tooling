@@ -25,12 +25,15 @@ public class MessageFactory {
 
   public static Message elementAvailableInFutureVersion(
       String elementLocalName, String semanticVersion, String futureVersion) {
-    return INSTANCE.composeMessage(
-        "element-available-in-future-version",
-        ContextBuilder.builder()
-            .context(elementNotSupportedPrefix(elementLocalName, semanticVersion))
-            .entry("futureVersion", futureVersion)
-            .build());
+    ComposedMessage message =
+        INSTANCE.composeMessage(
+            "element-available-in-future-version",
+            ContextBuilder.builder()
+                .context(elementNotSupportedPrefix(elementLocalName, semanticVersion))
+                .entry("futureVersion", futureVersion)
+                .build());
+    message.setPlannedTargetVersion(futureVersion);
+    return message;
   }
 
   public static Message inclusiveGatewayJoin() {
@@ -105,6 +108,10 @@ public class MessageFactory {
     return INSTANCE.staticMessage("out-all-hint");
   }
 
+  public static Message outAllMappingConflict() {
+    return INSTANCE.staticMessage("out-all-mapping-conflict");
+  }
+
   public static Message inOutBusinessKeyNotSupported(String elementLocalName) {
     return INSTANCE.composeMessage(
         "in-out-business-key-not-supported",
@@ -131,6 +138,25 @@ public class MessageFactory {
     return INSTANCE.staticMessage("script");
   }
 
+  public static Message scriptConnector() {
+    return INSTANCE.staticMessage("script-connector");
+  }
+
+  public static Message scriptConnectorResource(String resource, String connectorResource) {
+    return INSTANCE.composeMessage(
+        "script-connector-resource",
+        ContextBuilder.builder()
+            .entry("resource", resource)
+            .entry("connectorResource", connectorResource)
+            .build());
+  }
+
+  public static Message scriptConnectorResourceManual(String resource) {
+    return INSTANCE.composeMessage(
+        "script-connector-resource-manual",
+        ContextBuilder.builder().entry("resource", resource).build());
+  }
+
   public static Message loopCardinality() {
     return INSTANCE.staticMessage("loop-cardinality");
   }
@@ -153,6 +179,10 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message synchronousServiceTask() {
+    return INSTANCE.staticMessage("synchronous-service-task");
+  }
+
   public static Message attributeNotSupported(
       String attributeLocalName, String elementLocalName, String attributeValue) {
     return INSTANCE.composeMessage(
@@ -160,6 +190,25 @@ public class MessageFactory {
         ContextBuilder.builder()
             .context(
                 attributeNotSupportedPrefix(attributeLocalName, elementLocalName, attributeValue))
+            .build());
+  }
+
+  public static Message errorCodeVariable(String elementLocalName, String attributeValue) {
+    return INSTANCE.composeMessage(
+        "error-code-variable",
+        ContextBuilder.builder()
+            .context(
+                attributeNotSupportedPrefix("errorCodeVariable", elementLocalName, attributeValue))
+            .build());
+  }
+
+  public static Message errorMessageVariable(String elementLocalName, String attributeValue) {
+    return INSTANCE.composeMessage(
+        "error-message-variable",
+        ContextBuilder.builder()
+            .context(
+                attributeNotSupportedPrefix(
+                    "errorMessageVariable", elementLocalName, attributeValue))
             .build());
   }
 
@@ -243,6 +292,38 @@ public class MessageFactory {
         ContextBuilder.builder()
             .entry("event", event)
             .entry("implementation", implementation)
+            .build());
+  }
+
+  public static Message taskListenerField(String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field", ContextBuilder.builder().entry("fieldName", fieldName).build());
+  }
+
+  public static Message taskListenerFieldConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskListenerFieldHeaderConflict(String elementLocalName, String fieldName) {
+    return INSTANCE.composeMessage(
+        "task-listener-field-header-conflict",
+        ContextBuilder.builder()
+            .context(elementNotTransformablePrefix(elementLocalName))
+            .entry("fieldName", fieldName)
+            .build());
+  }
+
+  public static Message taskHeaderConflict(String elementLocalName, String headerName) {
+    return INSTANCE.composeMessage(
+        "task-header-conflict",
+        ContextBuilder.builder()
+            .entry("elementLocalName", elementLocalName)
+            .entry("headerName", headerName)
             .build());
   }
 
@@ -655,6 +736,27 @@ public class MessageFactory {
         link);
   }
 
+  public static Message expressionNotConvertible(
+      String context, String juelExpression, String feelExpression, String link) {
+    return INSTANCE.composeMessageWithCustomLink(
+        "expression-not-convertible",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build(),
+        link);
+  }
+
+  public static Message expressionMapped(
+      String context, String juelExpression, String feelExpression) {
+    return INSTANCE.composeMessage(
+        "expression-mapped",
+        ContextBuilder.builder()
+            .entry("context", context)
+            .context(expressionTransformationResult(juelExpression, feelExpression))
+            .build());
+  }
+
   public static Message onlyFeelSupported() {
     return INSTANCE.staticMessage("only-feel-supported");
   }
@@ -673,6 +775,20 @@ public class MessageFactory {
         indirect
             ? "required-decision-output-reference-indirect"
             : "required-decision-output-reference",
+        ContextBuilder.builder()
+            .entry("expression", expression)
+            .entry("name", name)
+            .entry("decisionId", decisionId)
+            .entry("replacement", replacement)
+            .build());
+  }
+
+  public static Message requiredDecisionOutputReferenceFixed(
+      String expression, String name, String decisionId, String replacement, boolean indirect) {
+    return INSTANCE.composeMessage(
+        indirect
+            ? "required-decision-output-reference-fixed-indirect"
+            : "required-decision-output-reference-fixed",
         ContextBuilder.builder()
             .entry("expression", expression)
             .entry("name", name)

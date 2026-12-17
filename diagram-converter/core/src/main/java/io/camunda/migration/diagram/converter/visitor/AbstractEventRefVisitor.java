@@ -14,7 +14,17 @@ public abstract class AbstractEventRefVisitor extends AbstractBpmnAttributeVisit
 
   @Override
   protected void visitAttribute(DomElementVisitorContext context, String attribute) {
-    context.references(attribute);
+    context.references(referencedId(attribute));
+  }
+
+  /**
+   * Event definition references ({@code messageRef}, {@code signalRef}, ...) are QNames, but the
+   * BPMN model API resolves them by the local part only, ignoring the prefix. Resolve them the same
+   * way so prefixed references link to the referenced root element.
+   */
+  public static String referencedId(String reference) {
+    String trimmed = reference.trim();
+    return trimmed.substring(trimmed.indexOf(':') + 1);
   }
 
   protected boolean isEndEvent(DomElement element) {

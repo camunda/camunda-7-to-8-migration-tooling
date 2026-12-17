@@ -33,7 +33,8 @@ public class DecisionRefVersionTagVisitor extends AbstractSupportedAttributeVisi
             attributeLocalName(), context.getElement().getLocalName(), attribute);
       }
       ExpressionTransformationResult transformationResult =
-          ExpressionTransformer.transformToFeel("Decision reference version tag", attribute);
+          ExpressionTransformer.transformToFeel(
+              context, "Decision reference version tag", attribute);
       context.addConversion(
           BusinessRuleTaskConvertible.class,
           businessRuleTask ->

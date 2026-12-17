@@ -24,7 +24,7 @@ public class DecisionRefVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult transformationResult =
-        ExpressionTransformer.transformToFeel("Decision Id", attribute);
+        ExpressionTransformer.transformToFeel(context, "Decision Id", attribute);
     context.addConversion(
         BusinessRuleTaskConvertible.class,
         conversion ->

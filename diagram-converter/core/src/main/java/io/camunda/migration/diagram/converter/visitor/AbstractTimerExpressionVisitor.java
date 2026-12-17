@@ -43,7 +43,8 @@ public abstract class AbstractTimerExpressionVisitor extends AbstractBpmnElement
   }
 
   private ExpressionTransformationResult transformTimer(DomElementVisitorContext context) {
-    return ExpressionTransformer.transformToFeel("Timer", context.getElement().getTextContent());
+    return ExpressionTransformer.transformToFeel(
+        context, "Timer", context.getElement().getTextContent());
   }
 
   protected abstract void setNewExpression(

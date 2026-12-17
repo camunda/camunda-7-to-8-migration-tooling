@@ -24,7 +24,7 @@ public class CandidateUsersVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult candidateUsers =
-        ExpressionTransformer.transformToFeel("Candidate users", attribute);
+        ExpressionTransformer.transformToFeel(context, "Candidate users", attribute);
     context.addConversion(
         UserTaskConvertible.class,
         convertible ->

@@ -53,7 +53,7 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
     String expression = element.getTextContent();
     ExpressionTransformationResult transformationResult =
         ExpressionTransformer.transformToFeel(
-            direction.getName() + " parameter '" + name + "'", expression);
+            context, direction.getName() + " parameter '" + name + "'", expression);
     // Zeebe I/O mapping source is normally FEEL (prefixed with '='). For expressions that cannot
     // be converted to FEEL, keep the original JUEL wrapper (${...}/#{...}) for manual follow-up.
     String source = transformationResult.result();
@@ -83,9 +83,11 @@ public abstract class InputOutputParameterVisitor extends AbstractCamundaElement
     if (source == null || source.startsWith("=")) {
       return false;
     }
+    if (transformationResult.mapped()) {
+      return false;
+    }
     // Keep original JUEL wrapper intact for unconvertible expressions to support manual follow-up.
-    return staticValue
-        || !(transformationResult.hasMethodInvocation() || transformationResult.hasExecutionOnly());
+    return staticValue || !transformationResult.requiresManualReview();
   }
 
   private boolean isStaticValue(String expression) {

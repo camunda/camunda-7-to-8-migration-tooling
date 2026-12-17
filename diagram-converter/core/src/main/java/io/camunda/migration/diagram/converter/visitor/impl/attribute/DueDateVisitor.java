@@ -24,7 +24,7 @@ public class DueDateVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult dueDate =
-        ExpressionTransformer.transformToFeel("Due date", attribute);
+        ExpressionTransformer.transformToFeel(context, "Due date", attribute);
     context.addConversion(
         UserTaskConvertible.class,
         conv -> conv.getZeebeTaskSchedule().setDueDate(dueDate.result()));
