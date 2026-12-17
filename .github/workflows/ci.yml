@@ -830,6 +830,12 @@ jobs:
           vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          # Restore the shared cache, but never save the partial one: this job builds only core,
+          # distro and assembly (no Cockpit plugin npm packages, no integration-test dependencies).
+          # The key (runner OS, architecture, base or Gradle, hash of the poms and lockfiles) is
+          # shared by the other Linux x64 jobs without Gradle caching, and entries are immutable,
+          # so saving here first would make their later runs download the missing dependencies.
+          cache-save: "false"
 
       - name: Build core, distro and assembly
         # The root POM is the parent of the data-migrator POM, so the shards need it in ~/.m2 too.
