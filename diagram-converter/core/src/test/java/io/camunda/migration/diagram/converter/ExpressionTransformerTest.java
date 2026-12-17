@@ -83,6 +83,12 @@ public class ExpressionTransformerTest {
                 .isMappedTo("${items[x ? 0 : 1]}")
                 .hasUnsupportedSyntax(true),
             expressionToFeel("${a ? b}").isMappedTo("${a ? b}").hasUnsupportedSyntax(true),
+            expressionToFeel("${'true' ? 1 : 2}")
+                .isMappedTo("${'true' ? 1 : 2}")
+                .hasUnsupportedSyntax(true),
+            expressionToFeel("${x ? 'true' ? 1 : 2 : 3}")
+                .isMappedTo("${x ? 'true' ? 1 : 2 : 3}")
+                .hasUnsupportedSyntax(true),
             expressionToFeel("${a ? b : c : d}")
                 .isMappedTo("${a ? b : c : d}")
                 .hasUnsupportedSyntax(true),

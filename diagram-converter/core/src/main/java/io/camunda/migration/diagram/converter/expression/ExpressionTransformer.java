@@ -440,10 +440,14 @@ public class ExpressionTransformer {
     if (operand.isEmpty()) {
       throw new UnconvertibleExpressionException("missing conditional operand");
     }
-    operand = replaceOperators(operand, stringLiterals);
     if (position[0] == expression.length() || expression.charAt(position[0]) == ':') {
-      return operand;
+      return replaceOperators(operand, stringLiterals);
     }
+    // JUEL coerces a string condition to Boolean ('true' is true); FEEL takes the else branch.
+    if (stringLiterals.stream().anyMatch(literal -> literal.placeholder().equals(operand))) {
+      throw new UnconvertibleExpressionException("string literal as condition");
+    }
+    String condition = replaceOperators(operand, stringLiterals);
     position[0]++;
     String whenTrue = replaceConditional(expression, position, stringLiterals, nesting + 1);
     if (position[0] == expression.length()) {
@@ -451,7 +455,7 @@ public class ExpressionTransformer {
     }
     position[0]++;
     String whenFalse = replaceConditional(expression, position, stringLiterals, nesting + 1);
-    return "if " + operand + " then " + whenTrue + " else " + whenFalse;
+    return "if " + condition + " then " + whenTrue + " else " + whenFalse;
   }
 
   private String replaceOperators(String expression, List<JuelStringLiteral> stringLiterals) {
