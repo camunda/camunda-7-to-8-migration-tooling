@@ -22,7 +22,8 @@ class SharedMavenPomCacheListenerTest {
 
   @Test
   void negativeCacheEntriesDoNotPoisonOtherExecutionContexts() throws Exception {
-    new SharedMavenPomCacheListener().launcherSessionOpened(null);
+    assertThat(RewriteTest.defaultExecutionContextCustomizers)
+        .containsKey(SharedMavenPomCacheListener.class);
     URI repositoryUri = URI.create("https://repo.example.test/maven");
     GroupArtifactVersion groupArtifactVersion =
         new GroupArtifactVersion("org.example", "artifact", "1.0");
