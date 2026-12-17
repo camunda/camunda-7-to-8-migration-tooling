@@ -7,6 +7,7 @@
     "maintenance/0.3",
     "maintenance/8.10"
   ],
+  "rebaseWhen": "conflicted",
   "packageRules": [
     {
       "description": "Ignore SNAPSHOT versions for all packages.",
@@ -52,6 +53,12 @@
       "matchPackageNames": [
         "io.camunda**{/,}**"
       ]
+    },
+    {
+      "description": "Group non-major npm updates into one PR per base branch. The frontend families (rollup, lucide, camunda-design-system, vite, sass, babel, vitest, eslint) opened 388 PRs and 2,298 workflow runs between 2026-09-18 and 2026-12-17, about 30% of Renovate workflow runs, one PR per release.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm non-major dependencies"
     },
     {
       "description": "Automerge all updates with green CI.",
