@@ -54,6 +54,11 @@
       ]
     },
     {
+      "description": "MyBatis 3.6.0 breaks Camunda 7 engine queries (ReflectionException: no getter for property 'internalOrderBy' in ProcessDefinitionQueryImpl); stay on 3.5.x until the Camunda 7 engine supports it (owner: @bojtospeter; review by: 2027-06-14).",
+      "matchPackageNames": ["org.mybatis:mybatis"],
+      "allowedVersions": "<3.6.0"
+    },
+    {
       "description": "Automerge all updates with green CI.",
       "matchPackageNames": [
         "*"
