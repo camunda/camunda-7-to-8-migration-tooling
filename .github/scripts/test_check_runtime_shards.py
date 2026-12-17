@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Tests for check_runtime_shards.py."""
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_runtime_shards as shards  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+POM = shards.POM
+TEST_ROOT = shards.TEST_ROOT
+QA = "io/camunda/migration/data/qa"
+
+
+class GlobTest(unittest.TestCase):
+    def match(self, pattern, path):
+        return bool(shards.glob_to_regex(pattern).match(path))
+
+    def test_double_star_matches_any_depth(self):
+        self.assertTrue(self.match("**/runtime/**/*Test.java", f"{QA}/runtime/element/ATest.class"))
+        self.assertTrue(self.match("**/runtime/**/*Test.java", f"{QA}/runtime/ATest.class"))
+
+    def test_single_star_does_not_cross_directories(self):
+        self.assertTrue(self.match("**/runtime/variables/*Test.java", f"{QA}/runtime/variables/ATest.class"))
+        self.assertFalse(self.match("**/runtime/variables/*Test.java", f"{QA}/runtime/variables/interceptor/ATest.class"))
+
+    def test_class_pattern_matches_only_that_class(self):
+        self.assertTrue(self.match("**/runtime/ATest.java", f"{QA}/runtime/ATest.class"))
+        self.assertFalse(self.match("**/runtime/ATest.java", f"{QA}/runtime/element/ATest.class"))
+        self.assertFalse(self.match("**/runtime/ATest.java", f"{QA}/runtime/XATest.class"))
+
+    def test_top_level_pattern(self):
+        self.assertTrue(self.match("**/ArchitectureTest.java", f"{QA}/ArchitectureTest.class"))
+        self.assertTrue(self.match("ArchitectureTest.java", "ArchitectureTest.class"))
+
+
+class RepositoryTest(unittest.TestCase):
+    def test_repository_assignment_is_consistent(self):
+        self.assertEqual([], shards.check(REPO))
+
+
+class SyntheticRepositoryTest(unittest.TestCase):
+    """Copies the real pom and test file names, then breaks the assignment."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / POM).parent.mkdir(parents=True)
+        shutil.copy(REPO / POM, self.tmp / POM)
+        for path in (REPO / TEST_ROOT).rglob("*Test.java"):
+            target = self.tmp / TEST_ROOT / path.relative_to(REPO / TEST_ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def add_test(self, relative):
+        path = self.tmp / TEST_ROOT / QA / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+
+    def test_new_class_in_a_new_runtime_package_is_picked_up_exactly_once(self):
+        self.add_test("runtime/brandnew/BrandNewTest.java")
+        self.assertEqual([], shards.check(self.tmp))
+        class_path = f"{QA}/runtime/brandnew/BrandNewTest.class"
+        profiles = shards.profile_patterns(self.tmp / POM)
+        selected = [n for n, p in profiles.items() if n.startswith("runtime-") and n != "runtime-only" and shards.selects(p, class_path)]
+        self.assertEqual(["runtime-core"], selected)
+
+    def test_class_selected_by_two_shards_is_reported(self):
+        pom = self.tmp / POM
+        text = pom.read_text()
+        marker = "<id>runtime-tenant</id>"
+        start = text.index(marker)
+        text = text[:start] + text[start:].replace(
+            "<include>**/runtime/tenant/**/*Test.java</include>",
+            "<include>**/runtime/tenant/**/*Test.java</include>\n<include>**/runtime/jobtype/**/*Test.java</include>", 1)
+        pom.write_text(text)
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("runs in several shards" in e and "jobtype" in e for e in errors), errors)
+
+    def test_class_selected_by_no_shard_is_reported(self):
+        pom = self.tmp / POM
+        text = pom.read_text()
+        text = text.replace("<include>**/runtime/MigrationOrderedByCreateTimeTest.java</include>", "", 1)
+        text = text.replace("<exclude>**/runtime/MigrationOrderedByCreateTimeTest.java</exclude>", "<exclude>**/runtime/MigrationOrderedByCreateTimeTest.java</exclude>", 1)
+        pom.write_text(text)
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("MigrationOrderedByCreateTimeTest" in e and "no shard runs it" in e for e in errors), errors)
+
+    def test_architecture_test_must_run_in_every_shard(self):
+        pom = self.tmp / POM
+        text = pom.read_text()
+        marker = "<id>runtime-tenant</id>"
+        start = text.index(marker)
+        text = text[:start] + text[start:].replace("<include>**/ArchitectureTest.java</include>", "", 1)
+        pom.write_text(text)
+        errors = shards.check(self.tmp)
+        self.assertTrue(any("ArchitectureTest" in e and "every shard" in e for e in errors), errors)
+
+
+if __name__ == "__main__":
+    unittest.main()

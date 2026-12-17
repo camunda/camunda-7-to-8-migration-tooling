@@ -216,20 +216,25 @@ mvn verify -Psqlserver
 
 ### CI Integration Test Shards
 
-The runtime H2 integration suite takes about 53 minutes when run serially. CI
-reduces its critical path by running four runtime shards in parallel. To run the
-same runtime coverage locally, run all four profiles:
+The runtime H2 integration suite takes about 86 minutes of test time when run
+serially. CI reduces its critical path by running six runtime shards in
+parallel, balanced by measured per-class test time (about 14 to 15 minutes
+each). To run the same runtime coverage locally, run all six profiles:
 
 ```bash
 mvn verify -Pintegration,runtime-core
 mvn verify -Pintegration,runtime-element
 mvn verify -Pintegration,runtime-jobtype
 mvn verify -Pintegration,runtime-variables
+mvn verify -Pintegration,runtime-tenant
+mvn verify -Pintegration,runtime-interceptor
 ```
 
 Each profile includes `ArchitectureTest`. `runtime-core` is the catch-all for
-runtime packages not assigned to another shard; move a package into a dedicated
-shard when its test runtime warrants it. History and identity integration tests
+runtime test classes not assigned to another shard, and every runtime class must
+run in exactly one shard (`.github/scripts/check_runtime_shards.py` checks this
+in CI). To rebalance, move classes between profiles using the measured class
+times. History and identity integration tests
 are separate profiles (`history-only` and `identity-only`). The database and
 Camunda-version compatibility matrix remains scheduled or opt-in for pull
 requests, preserving broad vendor coverage without adding that matrix to every
