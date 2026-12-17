@@ -148,13 +148,13 @@ The hook runs exactly these commands (from the repository root), so run them by
 hand where the hook is not enabled:
 
 ```bash
-# diagram-converter: same as CI; add -pl '!qa' when Docker is unavailable
+# diagram-converter: same as CI; add -DskipITs when Docker is unavailable
 mvn -f diagram-converter/pom.xml -B verify -Pdistro,checkFormat
 # code-conversion: recipe unit tests
 mvn -B -q test -pl code-conversion/recipes -am
 # data-migrator: compile, then the ArchUnit ArchitectureTest
 mvn -f data-migrator/pom.xml -B -q compile test-compile -pl '!plugins/cockpit,!assembly'
-mvn -B -q install -DskipTests -pl data-migrator/distro -am
+mvn -B -q install -DskipTests -pl data-migrator/assembly -am
 mvn -B -q test -Pintegration -pl data-migrator/qa/integration-tests -Dtest=ArchitectureTest
 ```
 
