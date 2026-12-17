@@ -1203,27 +1203,51 @@ describe("accessibility", () => {
 });
 
 describe("target platform version", () => {
-  it("offers versions 8.0 through 8.11 and defaults to the latest stable", () => {
+  it("offers versions 8.8 through 8.11 as buttons and defaults to the latest stable", () => {
     render(<App />);
 
-    const versionSelect = screen.getByRole("combobox", {
+    const versionGroup = screen.getByRole("radiogroup", {
       name: "Target Camunda 8 version",
     });
-    expect(Array.from(versionSelect.options).map((option) => option.value)).toEqual([
-      "8.0",
-      "8.1",
-      "8.2",
-      "8.3",
-      "8.4",
-      "8.5",
-      "8.6",
-      "8.7",
-      "8.8",
-      "8.9",
-      "8.10",
-      "8.11",
+    const versionButtons = within(versionGroup).getAllByRole("radio");
+    expect(
+      versionButtons.map((button) => button.getAttribute("aria-label"))
+    ).toEqual([
+      "8.8 Oldest supported",
+      "8.9 Earlier stable",
+      "8.10 Latest stable",
+      "8.11 Next version",
     ]);
-    expect(versionSelect.value).toBe("8.10");
+    expect(
+      versionButtons.find(
+        (button) =>
+          button.getAttribute("aria-label") === "8.10 Latest stable"
+      )?.getAttribute("aria-checked")
+    ).toBe("true");
+    expect(
+      versionButtons.filter(
+        (button) => button.getAttribute("aria-checked") === "true"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("supports arrow-key navigation through the button selector", () => {
+    render(<App />);
+
+    const versionGroup = screen.getByRole("radiogroup", {
+      name: "Target Camunda 8 version",
+    });
+    const selectedButton = within(versionGroup).getByRole("radio", {
+      name: "8.10 Latest stable",
+    });
+
+    fireEvent.keyDown(selectedButton, { key: "ArrowLeft" });
+
+    const previousButton = within(versionGroup).getByRole("radio", {
+      name: "8.9 Earlier stable",
+    });
+    expect(previousButton.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(previousButton);
   });
 
   it("sends the selected version to the check and convert endpoints", async () => {
@@ -1234,9 +1258,8 @@ describe("target platform version", () => {
     });
     render(<App />);
 
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Target Camunda 8 version" }),
-      { target: { value: "8.9" } }
+    fireEvent.click(
+      screen.getByRole("radio", { name: "8.9 Earlier stable" })
     );
     fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
 
@@ -1443,6 +1466,9 @@ describe("output filenames", () => {
     });
     render(<App />);
     fireEvent.click(
+      screen.getByRole("radio", { name: "8.9 Earlier stable" })
+    );
+    fireEvent.click(
       screen.getByRole("checkbox", { name: "Use the uploaded file names" })
     );
     fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
@@ -1480,6 +1506,7 @@ describe("output filenames", () => {
       );
       expect(batchCall).toBeTruthy();
       expect(batchCall[1].body.get("preserveOriginalFilename")).toBe("true");
+      expect(batchCall[1].body.get("platformVersion")).toBe("8.9");
       expect(Array.from(batchCall[1].body.entries())).toHaveLength(9);
     });
   });

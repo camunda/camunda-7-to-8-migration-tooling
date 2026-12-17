@@ -54,7 +54,7 @@ import FindingsSection from "./FindingsSection";
 import { parseFormSchema } from "./formSchema";
 import { getPreviewType } from "./modelType";
 import {
-  AVAILABLE_PLATFORM_VERSIONS,
+  SUPPORTED_PLATFORM_VERSIONS,
   DEFAULT_PLATFORM_VERSION,
   getPlatformVersionAriaLabel,
 } from "./platformVersions";
@@ -225,6 +225,7 @@ function App() {
   const [platformVersion, setPlatformVersion] = useState(DEFAULT_PLATFORM_VERSION);
 
   const [showConfig, setShowConfig] = useState(false);
+  const versionSegmentedRef = useRef(null);
   const findingSummaryRef = useRef(null);
   const bpmnPreviewRef = useRef(null);
   const bpmnViewerRef = useRef(null);
@@ -243,6 +244,40 @@ function App() {
   const addFilesHeadingRef = useRef(null);
   const focusAddFilesAfterResetRef = useRef(false);
   const batchGenerationRef = useRef(0);
+
+  function handleVersionKeyDown(event) {
+    const navigationKeys = [
+      "ArrowRight",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowUp",
+      "Home",
+      "End",
+    ];
+    if (!navigationKeys.includes(event.key)) return;
+
+    event.preventDefault();
+
+    const currentIndex = SUPPORTED_PLATFORM_VERSIONS.findIndex(
+      ({ value }) => value === platformVersion
+    );
+    if (currentIndex < 0) return;
+
+    const versionCount = SUPPORTED_PLATFORM_VERSIONS.length;
+    let nextIndex;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (currentIndex + 1) % versionCount;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + versionCount) % versionCount;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else {
+      nextIndex = versionCount - 1;
+    }
+
+    setPlatformVersion(SUPPORTED_PLATFORM_VERSIONS[nextIndex].value);
+    versionSegmentedRef.current?.querySelectorAll("button")[nextIndex]?.focus();
+  }
 
   useAccessibleModal(
     isPreviewOpen,
@@ -1333,21 +1368,36 @@ function App() {
                 <h2>Configure conversion</h2>
               </div>
               <p>Choose the Camunda 8 version to convert to.</p>
-              <label className="platformVersionLabel" htmlFor="platformVersion">
-                Target Camunda 8 version
-              </label>
-              <select
-                id="platformVersion"
-                className="platformVersionSelect"
-                value={platformVersion}
-                onChange={(event) => setPlatformVersion(event.target.value)}
+              <div
+                ref={versionSegmentedRef}
+                className="versionSegmented"
+                role="radiogroup"
+                aria-label="Target Camunda 8 version"
+                onKeyDown={handleVersionKeyDown}
               >
-                {AVAILABLE_PLATFORM_VERSIONS.map((version) => (
-                  <option key={version.value} value={version.value}>
-                    {getPlatformVersionAriaLabel(version)}
-                  </option>
+                {SUPPORTED_PLATFORM_VERSIONS.map((version) => (
+                  <button
+                    key={version.value}
+                    type="button"
+                    role="radio"
+                    aria-label={getPlatformVersionAriaLabel(version)}
+                    aria-checked={platformVersion === version.value}
+                    tabIndex={platformVersion === version.value ? 0 : -1}
+                    className={
+                      "versionSegment" +
+                      (platformVersion === version.value
+                        ? " versionSegment--selected"
+                        : "")
+                    }
+                    onClick={() => setPlatformVersion(version.value)}
+                  >
+                    <span className="versionSegmentNumber">{version.label}</span>
+                    {version.hint && (
+                      <span className="versionSegmentHint">{version.hint}</span>
+                    )}
+                  </button>
                 ))}
-              </select>
+              </div>
 
               <fieldset
                 className="flex flex-col gap-2 rounded-md border bg-background p-4"
