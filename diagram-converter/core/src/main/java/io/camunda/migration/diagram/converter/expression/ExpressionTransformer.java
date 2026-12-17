@@ -41,6 +41,8 @@ public class ExpressionTransformer {
           .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
   // Keep exponent expansion bounded; larger literals stay on the manual-review path.
   private static final int MAX_PLAIN_DECIMAL_LENGTH = 1_000;
+  // Bounds the recursion of the conditional conversion; deeper nesting stays on manual review.
+  private static final int MAX_CONDITIONAL_NESTING = 100;
   private static final Pattern methodInvocationPattern = Pattern.compile("\\.[\\w]*\\(.*\\)");
   private static final Pattern SPIN_METHOD_INVOCATION_PATTERN = Pattern.compile("\\bS\\s*\\(");
   private static final Pattern SPIN_JSON_CONSTRUCTOR_PATTERN =
@@ -393,9 +395,76 @@ public class ExpressionTransformer {
     }
     protectedExpression = replaceExecutionBracketMethodCalls(protectedExpression, stringLiterals);
     protectedExpression = replaceQuotedPropertyAccesses(protectedExpression, stringLiterals);
-    // replace operators globally
+    protectedExpression = replaceExecutionGetVariableCalls(protectedExpression, stringLiterals);
     String replaced =
-        protectedExpression
+        protectedExpression.indexOf('?') < 0
+            ? replaceOperators(protectedExpression, stringLiterals)
+            : replaceConditionals(protectedExpression, stringLiterals);
+    return restoreStringLiterals(replaced, stringLiterals);
+  }
+
+  /**
+   * Rewrites the JUEL conditional operator {@code a ? b : c} as the FEEL expression {@code if a
+   * then b else c}. The operator has the lowest precedence and is right-associative, so the
+   * expression is split at its top-level {@code ?} and {@code :} and each operand is converted on
+   * its own. A conditional inside parentheses or brackets is left for manual review.
+   */
+  private String replaceConditionals(String expression, List<JuelStringLiteral> stringLiterals) {
+    int[] position = {0};
+    String converted = replaceConditional(expression, position, stringLiterals, 0);
+    if (position[0] < expression.length()) {
+      throw new UnconvertibleExpressionException("':' without matching '?'");
+    }
+    return converted;
+  }
+
+  private String replaceConditional(
+      String expression, int[] position, List<JuelStringLiteral> stringLiterals, int nesting) {
+    if (nesting > MAX_CONDITIONAL_NESTING) {
+      throw new UnconvertibleExpressionException("conditional nested too deeply");
+    }
+    int start = position[0];
+    int groupDepth = 0;
+    for (; position[0] < expression.length(); position[0]++) {
+      char character = expression.charAt(position[0]);
+      if (character == '(' || character == '[') {
+        groupDepth++;
+      } else if (character == ')' || character == ']') {
+        groupDepth--;
+      } else if (character == '?' && groupDepth != 0) {
+        throw new UnconvertibleExpressionException("conditional inside a group");
+      } else if ((character == '?' || character == ':') && groupDepth == 0) {
+        break;
+      }
+    }
+    String operand = expression.substring(start, position[0]).strip();
+    if (operand.isEmpty()) {
+      throw new UnconvertibleExpressionException("missing conditional operand");
+    }
+    if (position[0] == expression.length() || expression.charAt(position[0]) == ':') {
+      return replaceOperators(operand, stringLiterals);
+    }
+    // JUEL coerces a string condition to Boolean ('true' is true); FEEL takes the else branch.
+    // A literal with a FEEL value is an execution.getVariable key, so it is a variable.
+    if (stringLiterals.stream()
+        .anyMatch(
+            literal -> literal.placeholder().equals(operand) && literal.feelValue() == null)) {
+      throw new UnconvertibleExpressionException("string literal as condition");
+    }
+    String condition = replaceOperators(operand, stringLiterals);
+    position[0]++;
+    String whenTrue = replaceConditional(expression, position, stringLiterals, nesting + 1);
+    if (position[0] == expression.length()) {
+      throw new UnconvertibleExpressionException("'?' without matching ':'");
+    }
+    position[0]++;
+    String whenFalse = replaceConditional(expression, position, stringLiterals, nesting + 1);
+    return "if " + condition + " then " + whenTrue + " else " + whenFalse;
+  }
+
+  private String replaceOperators(String expression, List<JuelStringLiteral> stringLiterals) {
+    String replaced =
+        expression
             .replaceAll("empty (\\S*)", "$1=null")
             // replace all !x with not(x)
             .replaceAll("!(?![\\(=])([\\S-^]*)", "not($1)")
@@ -412,7 +481,6 @@ public class ExpressionTransformer {
             .replaceAll("!\\(([^\\(\\)]*)\\)", "not($1)")
             .replaceAll(" && ", " and ")
             .replaceAll(" \\|\\| ", " or ");
-    replaced = replaceExecutionGetVariableCalls(replaced, stringLiterals);
     // increment all indexes
     Pattern pattern = Pattern.compile("\\[(\\d*)\\]");
     Matcher m = pattern.matcher(replaced);
@@ -425,7 +493,7 @@ public class ExpressionTransformer {
         replaced = replaced.replace(oldIndex, newIndex);
       }
     }
-    return restoreStringLiterals(replaced, stringLiterals);
+    return replaced;
   }
 
   private String transformSpinExpression(String expression) {

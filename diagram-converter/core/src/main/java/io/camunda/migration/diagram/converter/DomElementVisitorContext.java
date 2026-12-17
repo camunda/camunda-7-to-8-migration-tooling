@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public interface DomElementVisitorContext {
@@ -83,6 +84,20 @@ public interface DomElementVisitorContext {
    * @param referencedElementId the referenced id
    */
   void references(String referencedElementId);
+
+  /**
+   * Returns a value shared by all visitors during the current diagram check, computing it on first
+   * access. Use it to index the diagram once per check instead of once per element. The default
+   * implementation does not cache and evaluates the supplier on every call.
+   *
+   * @param key identity of the value, typically a private constant of the calling visitor
+   * @param supplier computes the value if it is not present yet
+   * @param <T> type of the value
+   * @return the value for this check
+   */
+  default <T> T computeCheckScopedIfAbsent(Object key, Supplier<? extends T> supplier) {
+    return supplier.get();
+  }
 
   /**
    * Registers an expression found on the currently handled element, so it can be exported as part
@@ -164,6 +179,11 @@ public interface DomElementVisitorContext {
     @Override
     public void references(String referencedElementId) {
       references(element, referencedElementId);
+    }
+
+    @Override
+    public <T> T computeCheckScopedIfAbsent(Object key, Supplier<? extends T> supplier) {
+      return context.computeIfAbsent(key, supplier);
     }
 
     @Override

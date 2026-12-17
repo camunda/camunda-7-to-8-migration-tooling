@@ -256,6 +256,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Test CI scripts
+        run: python3 .github/scripts/test_configure_registry_mirror.py
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -323,6 +326,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -412,10 +419,17 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.code-conversion == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.code-conversion == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -491,6 +505,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
 
       - name: Import secrets
         id: secrets
@@ -581,10 +599,17 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
       github.event_name != 'pull_request' ||
-      needs.detect-changes.outputs.diagram-converter == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
+        (
+          needs.detect-changes.outputs.diagram-converter == 'true' ||
+          needs.detect-changes.outputs.shared == 'true'
+        )
+      )
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -705,7 +730,7 @@ jobs:
       id-token: write
     needs: [detect-changes, dependency-check]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     # Split the runtime suite into 4 parallel shards (was 1 serial job, ~53 min).
     # Each shard name matches its Maven profile (runtime-<shard>) and describes
     # the sub-set of test packages it covers.
@@ -742,6 +767,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -806,6 +838,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -914,6 +953,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -968,6 +1014,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1028,6 +1081,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1069,17 +1129,21 @@ jobs:
     timeout-minutes: 70
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
+    # Windows is opt-in on pull requests: add the `ci:windows` label. It always runs on schedule,
+    # workflow_dispatch and other non-PR events. Keep in sync with EXPECT_*_WINDOWS in ci-summary.
     if: |
-      github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
-      (github.event_name == 'pull_request' && (
-        contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'ci:windows') &&
         (
-          needs.detect-changes.outputs.run-history == 'true' &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
-          !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          contains(github.event.pull_request.labels.*.name, 'ci:history') ||
+          (
+            needs.detect-changes.outputs.run-history == 'true' &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:runtime') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:identity')
+          )
         )
-      ))
+      )
     steps:
       - name: Start build monitor
         uses: camunda/infra-global-github-actions/start-build-monitor@9547751e1748d096c559639f012fd6c20315e8ab # start-build-monitor-1.0.2
@@ -1157,6 +1221,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1211,6 +1282,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1273,6 +1351,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:SNAPSHOT
 
       - name: Import secrets
         id: secrets
@@ -1367,6 +1452,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1435,6 +1524,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1493,6 +1586,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ needs.read-versions.outputs.camunda-8-previous-docker-image-version }}
 
       - name: Import secrets
         id: secrets
@@ -1595,6 +1695,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure Docker Hub registry mirror
+        # Pull Docker Hub images through mirror.gcr.io, falling back to Docker Hub (#4437).
+        uses: ./.github/actions/configure-docker-registry-mirror
+        with:
+          # Skip the mirror if it serves a stale copy of this moving engine tag.
+          fresh-images: camunda/camunda:${{ matrix.camunda-docker-image-version }}
+
       - name: Import secrets
         id: secrets
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -1658,14 +1765,14 @@ jobs:
     env:
       EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_CODE_CONVERSION: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_DIAGRAM_CONVERTER: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_DIAGRAM_CONVERTER_FRONTEND: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter-frontend == 'true' || needs.detect-changes.outputs.shared == 'true' }}
-      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_DIAGRAM_CONVERTER_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_COMPILE_PREVIOUS: ${{ github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.run-compile-previous-version == 'true' }}
       EXPECT_RUNTIME_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || (needs.detect-changes.outputs.run-runtime == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:history') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
       EXPECT_HISTORY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
-      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')) }}
+      EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')))) }}
       EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
