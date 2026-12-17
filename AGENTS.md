@@ -245,6 +245,7 @@ GitHub Actions CI (`.github/workflows/ci.yml`) runs on push to `main`/`maintenan
 ### Merge-blocking vs asynchronous checks
 
 - **Merge-blocking:** `CI Summary Gate` (`ci-summary`) is the single required check for PR merges. It validates that expected high-yield jobs ran and succeeded, and publishes CI feedback metrics. `compile-previous-version` is part of this blocking surface when in scope.
+- **Windows jobs:** `code-conversion-windows` and `diagram-converter-windows` run on the nightly `schedule` and `workflow_dispatch`, and on a pull request only when it carries the `ci:windows` label; on a push-triggered run they gate the merge through `ci-summary` only in those cases, while a label added later starts a separate `CI label escalation / CI Summary Gate` check that the branch protection may not require. `it-history-h2-windows` is disabled on this branch (`if: false`).
 - **Asynchronous/non-blocking:** broad compatibility coverage (`code-conversion-previous-version`, `diagram-converter-previous-version`, `e2e-previous-version`, and `it-database-camunda-matrix`) runs on schedule/main or explicit PR label escalation and is monitored separately from the merge gate.
 
 ### Jobs per module
