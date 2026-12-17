@@ -43,8 +43,10 @@ fi
 {
   grep -oE 'io\.camunda:[^[:space:]]+' "$TREE" 2>/dev/null |
     awk -F: '
-      NF == 5 && $4 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 "::" $4 }
-      NF == 6 && $5 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 ":" $4 ":" $5 }' | sort -u
+      # Maven also resolves the POM of every dependency, and a snapshot POM can be at another build
+      # than its jar, so each jar dependency gets a POM coordinate too.
+      NF == 5 && $4 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 "::" $4; print $1 ":" $2 ":pom::" $4 }
+      NF == 6 && $5 ~ /-SNAPSHOT$/ { print $1 ":" $2 ":" $3 ":" $4 ":" $5; print $1 ":" $2 ":pom::" $5 }' | sort -u
 } > "$RECORD_DIR/coordinates.txt"
 
 # Parent POMs and imported BOMs (io.camunda:zeebe-parent) are resolved but are not dependencies, so the
@@ -115,6 +117,17 @@ snapshot_value() {
     done
   done < "$RECORD_DIR/coordinates.txt"
 } > "$SNAPSHOTS"
+
+# A jar dependency's own POM row only adds information when it is at another build than the jar
+# (same version, timestamp, build and repository). Parent and BOM POM rows have no jar row.
+awk -F'\t' '
+  function base(label) { sub(/ \(pom\)$/, "", label); split(label, parts, ":"); return parts[1] ":" parts[2] }
+  { line[NR] = $0; label[NR] = $1; key[NR] = $2 FS $3 FS $4 FS $5 }
+  END {
+    for (i = 2; i <= NR; i++) if (label[i] !~ / \(/) jar[base(label[i]) FS key[i]] = 1
+    for (i = 1; i <= NR; i++)
+      if (!(label[i] ~ / \(pom\)$/ && (base(label[i]) FS key[i]) in jar)) print line[i]
+  }' "$SNAPSHOTS" > "$SNAPSHOTS.tmp" && mv "$SNAPSHOTS.tmp" "$SNAPSHOTS"
 
 snapshot_rows=$(($(wc -l < "$SNAPSHOTS") - 1))
 if [ "$snapshot_rows" -le 0 ]; then
