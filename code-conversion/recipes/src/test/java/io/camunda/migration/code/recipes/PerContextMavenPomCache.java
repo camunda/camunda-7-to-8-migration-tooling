@@ -73,20 +73,6 @@ final class PerContextMavenPomCache implements MavenPomCache {
   }
 
   @Override
-  public @Nullable Optional<byte[]> getPomBytes(ResolvedGroupArtifactVersion gav)
-      throws MavenDownloadingException {
-    return firstNonNull(localCache.getPomBytes(gav), sharedCache.getPomBytes(gav));
-  }
-
-  @Override
-  public void putPomBytes(ResolvedGroupArtifactVersion gav, byte @Nullable [] bytes) {
-    localCache.putPomBytes(gav, bytes);
-    if (bytes != null) {
-      sharedCache.putPomBytes(gav, bytes);
-    }
-  }
-
-  @Override
   public @Nullable Optional<MavenRepository> getNormalizedRepository(MavenRepository repository) {
     return firstNonNull(
         localCache.getNormalizedRepository(repository),

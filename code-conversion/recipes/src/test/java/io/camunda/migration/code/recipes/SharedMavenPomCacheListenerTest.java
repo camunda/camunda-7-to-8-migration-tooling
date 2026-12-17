@@ -35,17 +35,14 @@ class SharedMavenPomCacheListenerTest {
     MavenPomCache failedContextCache = newExecutionContextPomCache();
     failedContextCache.putMavenMetadata(repositoryUri, groupArtifactVersion, null);
     failedContextCache.putPom(gav, null);
-    failedContextCache.putPomBytes(gav, null);
     failedContextCache.putNormalizedRepository(repository, null);
     assertThat(failedContextCache.getMavenMetadata(repositoryUri, groupArtifactVersion)).isEmpty();
     assertThat(failedContextCache.getPom(gav)).isEmpty();
-    assertThat(failedContextCache.getPomBytes(gav)).isEmpty();
     assertThat(failedContextCache.getNormalizedRepository(repository)).isEmpty();
 
     MavenPomCache recoveredContextCache = newExecutionContextPomCache();
     assertThat(recoveredContextCache.getMavenMetadata(repositoryUri, groupArtifactVersion)).isNull();
     assertThat(recoveredContextCache.getPom(gav)).isNull();
-    assertThat(recoveredContextCache.getPomBytes(gav)).isNull();
     assertThat(recoveredContextCache.getNormalizedRepository(repository)).isNull();
 
     MavenRepository normalized = repository.withUri("https://repo.example.test/maven");
