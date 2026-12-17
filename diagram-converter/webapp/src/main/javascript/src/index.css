@@ -1107,7 +1107,9 @@ th, td {
 /* Target-version selector */
 .versionSegmented {
   display: inline-flex;
+  flex-wrap: wrap;
   margin-top: 12px;
+  max-width: 100%;
   border: 1.5px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -1145,7 +1147,11 @@ th, td {
 
 .versionSegment:focus-visible {
   outline: 2px solid var(--primary-action-default);
-  outline-offset: 2px;
+  outline-offset: -4px;
+}
+
+.versionSegment--selected:focus-visible {
+  outline-color: var(--primary-action-foreground);
 }
 
 .versionSegmentNumber {
