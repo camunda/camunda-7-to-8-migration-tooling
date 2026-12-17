@@ -103,6 +103,7 @@ The test suites are configured with proper isolation to prevent interference whe
    - **`start-services.sh`** starts all Docker containers
    - **`global-setup.ts`** (Playwright global setup hook) waits for migration completion
    - Checks Docker logs for "Migration completed - test data ready" message
+   - Fails immediately with the migrator logs if the `data-migrator` container exits without that message
    - Only after migration completes, tests are allowed to start
    - This ensures the database is fully populated before any test runs
 

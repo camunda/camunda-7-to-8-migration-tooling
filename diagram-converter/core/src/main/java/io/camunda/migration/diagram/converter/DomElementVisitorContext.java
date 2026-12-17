@@ -10,12 +10,16 @@ package io.camunda.migration.diagram.converter;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckMessage;
 import io.camunda.migration.diagram.converter.DiagramCheckResult.ElementCheckResult;
 import io.camunda.migration.diagram.converter.convertible.Convertible;
+import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionTransformationResult;
+import io.camunda.migration.diagram.converter.expression.ExpressionUsage;
 import io.camunda.migration.diagram.converter.message.EmptyMessage;
 import io.camunda.migration.diagram.converter.message.Message;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.camunda.bpm.model.xml.instance.DomElement;
 
 public interface DomElementVisitorContext {
@@ -60,7 +64,8 @@ public interface DomElementVisitorContext {
   <T extends Convertible> void addConversion(Class<T> convertibleType, Consumer<T> operation);
 
   /**
-   * Notifies external units of something that happened. This will not appear in the result.
+   * Notifies external units of something that happened. Visitor exceptions are also recorded in the
+   * current check result.
    *
    * @param object the object to notify about
    */
@@ -79,6 +84,33 @@ public interface DomElementVisitorContext {
    * @param referencedElementId the referenced id
    */
   void references(String referencedElementId);
+
+  /**
+   * Returns a value shared by all visitors during the current diagram check, computing it on first
+   * access. Use it to index the diagram once per check instead of once per element. The default
+   * implementation does not cache and evaluates the supplier on every call.
+   *
+   * @param key identity of the value, typically a private constant of the calling visitor
+   * @param supplier computes the value if it is not present yet
+   * @param <T> type of the value
+   * @return the value for this check
+   */
+  default <T> T computeCheckScopedIfAbsent(Object key, Supplier<? extends T> supplier) {
+    return supplier.get();
+  }
+
+  /**
+   * Registers an expression found on the currently handled element, so it can be exported as part
+   * of the expression list.
+   *
+   * @param transformation the transformation that was applied to the expression
+   * @param camunda8Expression the Camunda 8 expression to export, in its BPMN form
+   */
+  default void addExpression(
+      ExpressionTransformationResult transformation, String camunda8Expression) {}
+
+  /** Marks the current expression as requiring manual translation before it can be re-imported. */
+  default void markExpressionManualTranslation(String expression) {}
 
   class DefaultDomElementVisitorContext implements DomElementVisitorContext {
     private final DomElement element;
@@ -133,6 +165,9 @@ public interface DomElementVisitorContext {
 
     @Override
     public void notify(Object object) {
+      if (object instanceof VisitorException visitorException) {
+        result.addVisitorError(visitorException);
+      }
       notificationService.notify(object);
     }
 
@@ -144,6 +179,27 @@ public interface DomElementVisitorContext {
     @Override
     public void references(String referencedElementId) {
       references(element, referencedElementId);
+    }
+
+    @Override
+    public <T> T computeCheckScopedIfAbsent(Object key, Supplier<? extends T> supplier) {
+      return context.computeIfAbsent(key, supplier);
+    }
+
+    @Override
+    public void addExpression(
+        ExpressionTransformationResult transformation, String camunda8Expression) {
+      result.addExpression(
+          new ExpressionUsage(
+              findBpmnElementCheckResult(element).getElementId(),
+              transformation,
+              camunda8Expression));
+    }
+
+    @Override
+    public void markExpressionManualTranslation(String expression) {
+      result.markExpressionManualTranslation(
+          findBpmnElementCheckResult(element).getElementId(), expression);
     }
 
     private void references(DomElement element, String referencedElementId) {
@@ -176,6 +232,7 @@ public interface DomElementVisitorContext {
       m.setSeverity(message.getSeverity());
       m.setLink(message.getLink());
       m.setId(message.getId());
+      m.setPlannedTargetVersion(message.getPlannedTargetVersion());
       return m;
     }
 

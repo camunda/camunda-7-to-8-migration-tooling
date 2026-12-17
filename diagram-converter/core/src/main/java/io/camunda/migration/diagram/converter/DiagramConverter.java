@@ -22,7 +22,11 @@ import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.M
 import io.camunda.migration.diagram.converter.DiagramConverter.MustacheContext.MustacheResultContext.MustacheElementResultContext.MustacheSeverityContext.MustacheMessageContext;
 import io.camunda.migration.diagram.converter.DomElementVisitorContext.DefaultDomElementVisitorContext;
 import io.camunda.migration.diagram.converter.conversion.Conversion;
+import io.camunda.migration.diagram.converter.exception.DiagramAlreadyConvertedException;
+import io.camunda.migration.diagram.converter.exception.VisitorException;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import io.camunda.migration.diagram.converter.visitor.AbstractDecisionElementVisitor;
+import io.camunda.migration.diagram.converter.visitor.AbstractFilteringVisitor;
 import io.camunda.migration.diagram.converter.visitor.AbstractProcessElementVisitor;
 import io.camunda.migration.diagram.converter.visitor.DomElementVisitor;
 import java.io.IOException;
@@ -60,6 +64,7 @@ import org.w3c.dom.Node;
 
 public class DiagramConverter {
   private static final Logger LOG = LoggerFactory.getLogger(DiagramConverter.class);
+  public static final String EXECUTION_PLATFORM_VERSION_HEADER = "executionPlatformVersion";
   private static final Template MARKDOWN_TEMPLATE;
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final Set<String> CAMUNDA_NAMESPACES = Set.of(CAMUNDA, CAMUNDA_DMN);
@@ -100,6 +105,11 @@ public class DiagramConverter {
   private DiagramCheckResult check(
       String filename, DomElement rootElement, ConverterProperties properties) {
     LOG.info("Start checking " + filename);
+    String executionPlatformVersion =
+        rootElement.getAttribute(MODELER, EXECUTION_PLATFORM_VERSION_HEADER);
+    if (executionPlatformVersion != null && executionPlatformVersion.startsWith("8")) {
+      throw new DiagramAlreadyConvertedException(executionPlatformVersion);
+    }
     DiagramCheckResult result = new DiagramCheckResult();
     result.setFilename(filename);
     result.setConverterVersion(getClass().getPackage().getImplementationVersion());
@@ -139,9 +149,24 @@ public class DiagramConverter {
           }
           conversions.forEach(conversion -> conversion.convert(element, convertible, messages));
         });
+    if (isBpmn(rootElement.getDocument())) {
+      removeEmptyDocumentationElements(rootElement);
+    }
     removeUnusedCamundaNamespaceDeclarations(rootElement.getDocument());
     LOG.info("Done with conversion");
     return result;
+  }
+
+  private void removeEmptyDocumentationElements(DomElement element) {
+    List<DomElement> emptyDocumentationElements =
+        element.getChildElements().stream()
+            .filter(child -> BPMN.equals(child.getNamespaceURI()))
+            .filter(child -> "documentation".equals(child.getLocalName()))
+            .filter(child -> child.getChildElements().isEmpty())
+            .filter(child -> child.getTextContent().isBlank())
+            .toList();
+    emptyDocumentationElements.forEach(element::removeChild);
+    element.getChildElements().forEach(this::removeEmptyDocumentationElements);
   }
 
   private void removeUnusedCamundaNamespaceDeclarations(DomDocument document) {
@@ -311,8 +336,24 @@ public class DiagramConverter {
             element, context, result, notificationService, properties);
     visitors.stream()
         .sorted(Comparator.comparingInt(this::sortVisitor))
-        .forEach(visitor -> visitor.visit(elementContext));
+        .forEach(visitor -> visit(visitor, element, elementContext));
     element.getChildElements().forEach(child -> traverse(child, result, context, properties));
+  }
+
+  private void visit(
+      DomElementVisitor visitor, DomElement element, DomElementVisitorContext context) {
+    if (visitor instanceof AbstractFilteringVisitor) {
+      visitor.visit(context);
+      return;
+    }
+
+    try {
+      visitor.visit(context);
+    } catch (Exception e) {
+      VisitorException visitorException = new VisitorException(visitor.getClass(), element, e);
+      context.notify(visitorException);
+      LOG.error("Exception while visiting an element", visitorException);
+    }
   }
 
   private int sortVisitor(DomElementVisitor visitor) {
@@ -349,6 +390,18 @@ public class DiagramConverter {
       OBJECT_MAPPER.writeValue(writer, createLineItemDTOList(results));
     } catch (IOException e) {
       throw new RuntimeException("Error while writing json file", e);
+    }
+  }
+
+  /**
+   * Writes all Camunda 7 expressions of the given results, without duplicates, together with their
+   * Camunda 8 counterparts. The file can be edited and passed back as expression mappings.
+   */
+  public void writeExpressionsFile(List<DiagramCheckResult> results, Writer writer) {
+    try {
+      ExpressionMappings.write(ExpressionMappings.collect(results), writer);
+    } catch (IOException e) {
+      throw new RuntimeException("Error while writing expressions file", e);
     }
   }
 
@@ -413,6 +466,7 @@ public class DiagramConverter {
       "severity",
       "messageId",
       "message",
+      "plannedTargetVersion",
       "link"
     };
   }
@@ -433,6 +487,7 @@ public class DiagramConverter {
                                   message.getSeverity().name(),
                                   message.getId(),
                                   message.getMessage(),
+                                  message.getPlannedTargetVersion(),
                                   message.getLink()
                                 }))))
         .collect(Collectors.toList());
@@ -474,6 +529,7 @@ public class DiagramConverter {
                                 message.getSeverity().name(),
                                 message.getId(),
                                 message.getMessage(),
+                                message.getPlannedTargetVersion(),
                                 message.getLink()))))
         .collect(Collectors.toList());
   }

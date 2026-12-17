@@ -252,7 +252,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Install Copilot CLI
         run: npm install -g @github/copilot@1.0.105

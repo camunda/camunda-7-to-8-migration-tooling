@@ -49,19 +49,30 @@ mvn verify -Pintegration
 # Runtime integration tests only (full suite, ~53 min)
 mvn verify -Pintegration,runtime-only
 
-# Runtime integration tests — individual CI shards (~20 min each, run in parallel)
-mvn verify -Pintegration,runtime-core       # runtime root + persistence + distribution (catch-all)
-mvn verify -Pintegration,runtime-element    # runtime.element + runtime.datasource
-mvn verify -Pintegration,runtime-jobtype    # runtime.jobtype + runtime.tenant
-mvn verify -Pintegration,runtime-variables  # runtime.variables
-# Note: new sub-packages under runtime/ go to runtime-core automatically (catch-all).
-# Once a new package is large enough, move it to its own shard in pom.xml.
+# Runtime integration tests — individual CI shards (~14-15 min of test time each, run in parallel)
+mvn verify -Pintegration,runtime-core         # runtime root classes + persistence + distribution + util (catch-all)
+mvn verify -Pintegration,runtime-element      # runtime.element + runtime.datasource (minus 3 classes moved elsewhere)
+mvn verify -Pintegration,runtime-jobtype      # runtime.jobtype + 2 balancing classes
+mvn verify -Pintegration,runtime-variables    # runtime.variables (not interceptor) + 1 balancing class
+mvn verify -Pintegration,runtime-tenant       # runtime.tenant + 1 balancing class
+mvn verify -Pintegration,runtime-interceptor  # runtime.variables.interceptor + 1 balancing class
+# Every runtime test class must run in exactly one shard. New classes in packages that are not assigned to
+# another shard go to runtime-core automatically (catch-all). When you move a class or package between shards,
+# update the profiles in qa/integration-tests/pom.xml; `python3 .github/scripts/check_runtime_shards.py` (run in
+# CI) fails when a class runs in no shard or in several.
+# In CI, the it-build job builds core, distro and assembly once; the shards restore them and run
+# `mvn verify -Pintegration,runtime-<shard> -pl qa/integration-tests` (see .github/actions/restore-it-build).
 
 # History integration tests only
 mvn verify -Pintegration,history-only
 
 # Identity integration tests only
 mvn verify -Pintegration,identity-only
+
+# Windows CI subset: every integration test that does not need Docker
+# (history, distribution, schema, and util tests; runtime/identity need Testcontainers)
+# Runs in the nightly and manual CI runs; opt in on a pull request with the `ci:windows` label.
+mvn verify -Pintegration,windows
 
 # Integration tests on a specific database (requires Docker)
 mvn verify -Pintegration -Ppostgresql
@@ -111,7 +122,7 @@ Run architecture validation from the repository root:
 
 See root [AGENTS.md](../AGENTS.md#always-green-policy) for the full policy. Key points:
 - Validate green baseline before AI-assisted work: `mvn clean install` (fast) or `mvn clean verify -Pintegration` (full)
-- Some tests are `@Disabled` with tracked issues (eg #321, #428, #1103, camunda-bpm-platform#5235) — do not add more without a linked issue
+- Some tests are `@Disabled` with tracked issues (eg #321, #1103, camunda-bpm-platform#5235) — do not add more without a linked issue
 - Never dismiss failures as pre-existing without proof
 
 ## Testing Rules

@@ -23,6 +23,7 @@ import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.exception.VariableInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
 import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.logging.HistoryMigratorLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.search.entities.ProcessInstanceEntity;
@@ -94,22 +95,22 @@ public class VariableMigrator extends HistoryEntityMigrator<HistoricVariableInst
         throw new EntitySkippedException(c7Variable, SKIP_REASON_UNSUPPORTED_CMMN_VARIABLES);
       }
 
+      var skipReasons = new SkipReasons();
       var builder = new VariableDbModelBuilder();
 
       String c7ProcessInstanceId = c7Variable.getProcessInstanceId();
       if (c7ProcessInstanceId != null && isMigrated(c7ProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-        ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId);
-        Long processInstanceKey = processInstance.processInstanceKey();
-        builder.processInstanceKey(processInstanceKey);
-
-        String c7RootProcessInstanceId = c7Variable.getRootProcessInstanceId();
-        if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-          ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
-          if (rootProcessInstance != null && rootProcessInstance.processInstanceKey() != null) {
-            builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey())
-                .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
-          }
+        ProcessInstanceEntity processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
+        if (processInstance != null) {
+          builder.processInstanceKey(processInstance.processInstanceKey());
         }
+      }
+
+      String c7RootProcessInstanceId = c7Variable.getRootProcessInstanceId();
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
+      if (rootProcessInstanceKey != null) {
+        builder.rootProcessInstanceKey(rootProcessInstanceKey)
+            .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
       }
 
       String activityInstanceId = c7Variable.getActivityInstanceId();
@@ -121,20 +122,21 @@ public class VariableMigrator extends HistoryEntityMigrator<HistoricVariableInst
         }
       }
 
-      VariableDbModel dbModel = convertAndTruncateDbModel(c7Variable, builder);
+      var c7Entity = C7Entity.of(c7Variable);
+      VariableDbModel dbModel = convertAndTruncateDbModel(c7Variable, builder, skipReasons);
 
-      if (dbModel.processInstanceKey() == null) {
-        throw new EntitySkippedException(c7Variable, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+      boolean processInstanceMissing = dbModel.processInstanceKey() == null;
+      skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+
+      // the scope (flow node or process instance) can only be migrated once the process instance is migrated
+      if (!processInstanceMissing && dbModel.scopeKey() == null) {
+        skipReasons.add(c7Variable.getTaskId() != null ? SKIP_REASON_BELONGS_TO_SKIPPED_TASK : SKIP_REASON_MISSING_SCOPE_KEY);
       }
 
-      if (dbModel.scopeKey() == null) {
-        String message = c7Variable.getTaskId() != null ? SKIP_REASON_BELONGS_TO_SKIPPED_TASK : SKIP_REASON_MISSING_SCOPE_KEY;
-        throw new EntitySkippedException(c7Variable, message);
-      }
+      skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), c7RootProcessInstanceId,
+          c7ProcessInstanceId, processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
 
-      if (dbModel.rootProcessInstanceKey() == null) {
-        throw new EntitySkippedException(c7Variable, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
-      }
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertVariable(dbModel);
 
@@ -145,8 +147,9 @@ public class VariableMigrator extends HistoryEntityMigrator<HistoricVariableInst
   }
 
   protected @NonNull VariableDbModel convertAndTruncateDbModel(HistoricVariableInstance c7Variable,
-                                                             VariableDbModelBuilder builder) {
-    VariableDbModel dbModel = convert(C7Entity.of(c7Variable), builder);
+                                                             VariableDbModelBuilder builder,
+                                                             SkipReasons skipReasons) {
+    VariableDbModel dbModel = convert(C7Entity.of(c7Variable), builder, skipReasons);
     return dbModel.truncateValue(vendorDatabaseProperties.variableValuePreviewSize(),
         vendorDatabaseProperties.charColumnMaxBytes());
   }

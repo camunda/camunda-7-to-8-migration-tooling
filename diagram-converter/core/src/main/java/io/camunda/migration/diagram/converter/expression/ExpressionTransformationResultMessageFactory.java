@@ -14,6 +14,12 @@ import java.util.Objects;
 public class ExpressionTransformationResultMessageFactory {
   public static Message getMessage(
       ExpressionTransformationResult transformationResult, String link) {
+    if (transformationResult.mapped()) {
+      return MessageFactory.expressionMapped(
+          transformationResult.context(),
+          transformationResult.juelExpression(),
+          transformationResult.result());
+    }
     // check for execution reference
     if (transformationResult.hasExecutionOnly()) {
       return MessageFactory.expressionExecutionNotAvailable(
@@ -25,6 +31,13 @@ public class ExpressionTransformationResultMessageFactory {
     // check for method invocation
     if (transformationResult.hasMethodInvocation()) {
       return MessageFactory.expressionMethodNotPossible(
+          transformationResult.context(),
+          transformationResult.juelExpression(),
+          transformationResult.result(),
+          link);
+    }
+    if (Boolean.TRUE.equals(transformationResult.hasUnsupportedSyntax())) {
+      return MessageFactory.expressionNotConvertible(
           transformationResult.context(),
           transformationResult.juelExpression(),
           transformationResult.result(),

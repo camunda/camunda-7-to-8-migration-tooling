@@ -7,12 +7,15 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl;
 
+import static io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible.MappingDirection.INPUT;
+
 import io.camunda.migration.diagram.converter.DomElementVisitorContext;
 import io.camunda.migration.diagram.converter.convertible.AbstractDataMapperConvertible;
 import io.camunda.migration.diagram.converter.convertible.ScriptTaskConvertible;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.version.SemanticVersion;
 import io.camunda.migration.diagram.converter.visitor.AbstractBpmnElementVisitor;
+import io.camunda.migration.diagram.converter.visitor.ExistingZeebeTaskHeaders;
 import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
 
 public class ScriptVisitor extends AbstractBpmnElementVisitor {
@@ -34,6 +37,17 @@ public class ScriptVisitor extends AbstractBpmnElementVisitor {
       context.addConversion(
           ScriptTaskConvertible.class, convertible -> convertible.setExpression("=" + script));
       context.addMessage(MessageFactory.internalScript());
+    } else if (context.getElement().getParentElement().getLocalName().equals("scriptTask")
+        && ScriptTaskVisitor.usesScriptConnector(context)) {
+      context.addConversion(
+          AbstractDataMapperConvertible.class,
+          convertible -> convertible.addZeebeIoMapping(INPUT, script, "script.embedded"));
+    } else if (ExistingZeebeTaskHeaders.hasConflictingHeader(
+        context.getElement(), context.getProperties().getScriptHeader(), script)) {
+      context.addMessage(
+          MessageFactory.taskHeaderConflict(
+              context.getElement().getParentElement().getLocalName(),
+              context.getProperties().getScriptHeader()));
     } else {
       context.addConversion(
           AbstractDataMapperConvertible.class,

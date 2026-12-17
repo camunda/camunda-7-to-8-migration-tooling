@@ -8,6 +8,11 @@
 
 package io.camunda.migration.data.qa.runtime.element;
 
+import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_EXECUTION_LISTENER_OF_TYPE_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_NONE_START_EVENT_ERROR;
+import static io.camunda.migration.data.impl.util.SkipReasons.DELIMITER;
+import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.camunda.migration.data.RuntimeMigrator;
@@ -75,6 +80,37 @@ public class NoneStartEventNotFoundTest extends RuntimeMigrationAbstractTest {
 
     // then
     assertThatProcessInstanceCountIsEqualTo(1);
+  }
+
+  @Test
+  public void shouldCollectAllIndependentStartEventValidationErrors() {
+    // given
+    deployer.deployCamunda7Process("multipleStartEvent.bpmn");
+    deployer.deployCamunda8Process("multipleStartEventWithoutNone.bpmn");
+
+    var process = runtimeService.startProcessInstanceByKey("multipleStartEvent");
+    int processDefinitionVersion = camundaClient.newProcessDefinitionSearchRequest()
+        .filter(filter -> filter.resourceName(
+            "io/camunda/migration/data/bpmn/c8/multipleStartEventWithoutNone.bpmn"))
+        .sort(sort -> sort.version().desc())
+        .send()
+        .join()
+        .items()
+        .getFirst()
+        .getVersion();
+    String expectedSkipReason = String.join(DELIMITER,
+        String.format(NO_NONE_START_EVENT_ERROR, "multipleStartEvent", processDefinitionVersion),
+        String.format(NO_EXECUTION_LISTENER_OF_TYPE_ERROR, "migrator", "Event_0sk7eac", "multipleStartEvent",
+            processDefinitionVersion, "migrator"),
+        String.format(NO_EXECUTION_LISTENER_OF_TYPE_ERROR, "migrator", "StartEvent_1", "multipleStartEvent",
+            processDefinitionVersion, "migrator"));
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    assertThatProcessInstanceCountIsEqualTo(0);
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, process.getId(), expectedSkipReason));
   }
 
   @Test

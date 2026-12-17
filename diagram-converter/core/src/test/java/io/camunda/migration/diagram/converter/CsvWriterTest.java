@@ -51,6 +51,7 @@ public class CsvWriterTest {
             "severity",
             "messageId",
             "message",
+            "plannedTargetVersion",
             "link");
     assertThat(lines.get(1))
         .containsExactly(
@@ -61,6 +62,7 @@ public class CsvWriterTest {
             SEVERITY.name(),
             MESSAGE_ID,
             MESSAGE,
+            "",
             LINK);
   }
 
@@ -75,6 +77,7 @@ public class CsvWriterTest {
     ElementCheckMessage message = element.getMessages().getFirst();
     message.setId("\n=messageId");
     message.setMessage("\n+message");
+    message.setPlannedTargetVersion("\t=plannedTargetVersion");
     message.setLink("  =link");
 
     StringWriter writer = new StringWriter();
@@ -91,6 +94,7 @@ public class CsvWriterTest {
             SEVERITY.name(),
             "'\n=messageId",
             "'\n+message",
+            "'\t=plannedTargetVersion",
             "'  =link");
   }
 

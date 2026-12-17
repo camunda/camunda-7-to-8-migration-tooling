@@ -19,10 +19,12 @@ import io.camunda.migration.diagram.converter.DiagramType;
 import io.camunda.migration.diagram.converter.FormConversionResult;
 import io.camunda.migration.diagram.converter.FormConverter;
 import io.camunda.migration.diagram.converter.excel.ExcelWriter;
+import io.camunda.migration.diagram.converter.expression.ExpressionMappings;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -102,6 +104,19 @@ public abstract class AbstractConvertCommand implements Callable<Integer> {
           "If enabled, a markdown file will be created containing the results for all conversions")
   boolean markdown;
 
+  @Option(
+      names = {"--expressions"},
+      description =
+          "If enabled, a JSON file will be created containing all expressions found in the diagrams, without duplicates. After review, it can be passed back with --expression-mappings")
+  boolean expressions;
+
+  @Option(
+      names = {"--expression-mappings"},
+      paramLabel = "<file>",
+      description =
+          "JSON file that maps Camunda 7 expressions to Camunda 8 expressions. Matching expressions are replaced with the mapped value instead of being transformed automatically")
+  File expressionMappingsFile;
+
   @Option(names = "--check", description = "If enabled, no converted diagrams are exported")
   boolean check;
 
@@ -143,6 +158,9 @@ public abstract class AbstractConvertCommand implements Callable<Integer> {
   @Override
   public final Integer call() {
     returnCode = 0;
+    if (!readExpressionMappings()) {
+      return returnCode;
+    }
     Map<File, ModelInstance> modelInstances = modelInstances();
     List<File> formFileList = formFiles();
     Map<File, FormConversionResult> formResults = processFormFiles(formFileList);
@@ -152,6 +170,31 @@ public abstract class AbstractConvertCommand implements Callable<Integer> {
     writeResults(checkedModels.modelInstances(), results);
     writeConvertedFormFiles(formResults);
     return returnCode;
+  }
+
+  private Map<String, String> expressionMappings = Map.of();
+
+  private boolean readExpressionMappings() {
+    expressionMappings = Map.of();
+    if (expressionMappingsFile == null) {
+      return true;
+    }
+    try (Reader reader =
+        Files.newBufferedReader(expressionMappingsFile.toPath(), StandardCharsets.UTF_8)) {
+      expressionMappings = ExpressionMappings.read(reader);
+      LOG_CLI.info(
+          "Read {} expression mappings from {}",
+          expressionMappings.size(),
+          expressionMappingsFile.getAbsolutePath());
+      return true;
+    } catch (IOException | RuntimeException e) {
+      LOG_CLI.error(
+          "Error while reading expression mappings {}: {}",
+          expressionMappingsFile.getAbsolutePath(),
+          createMessage(e));
+      returnCode = 1;
+      return false;
+    }
   }
 
   protected List<File> formFiles() {
@@ -215,7 +258,7 @@ public abstract class AbstractConvertCommand implements Callable<Integer> {
 
   private void writeResults(
       Map<File, ModelInstance> modelInstances, List<DiagramCheckResult> results) {
-    if ((!check || csv || xlsx || markdown || json) && !createTargetDirectory()) {
+    if ((!check || csv || xlsx || markdown || json || expressions) && !createTargetDirectory()) {
       return;
     }
     if (!check) {
@@ -266,6 +309,16 @@ public abstract class AbstractConvertCommand implements Callable<Integer> {
         LOG_CLI.info("Created {}", jsonFile);
       } catch (IOException | RuntimeException e) {
         LOG_CLI.error("Error while creating json results: {}", createMessage(e));
+        returnCode = 1;
+      }
+    }
+    if (expressions) {
+      File expressionsFile = determineFileName(new File(targetDirectory(), "expressions.json"));
+      try (Writer fw = Files.newBufferedWriter(expressionsFile.toPath(), StandardCharsets.UTF_8)) {
+        converter.writeExpressionsFile(results, fw);
+        LOG_CLI.info("Created {}", expressionsFile);
+      } catch (IOException | RuntimeException e) {
+        LOG_CLI.error("Error while creating expressions file: {}", createMessage(e));
         returnCode = 1;
       }
     }
@@ -340,6 +393,7 @@ public abstract class AbstractConvertCommand implements Callable<Integer> {
     properties.setAlwaysUseDefaultJobType(alwaysUseDefaultJobType);
     properties.setAddDataMigrationExecutionListener(addDataMigrationExecutionListener);
     properties.setDataMigrationExecutionListenerJobType(dataMigrationExecutionListenerJobType);
+    properties.setExpressionMappings(expressionMappings);
 
     return properties;
   }

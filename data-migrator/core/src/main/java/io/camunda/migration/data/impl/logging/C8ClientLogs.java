@@ -21,6 +21,7 @@ public class C8ClientLogs {
   public static final String FAILED_TO_FETCH_PROCESS_DEFINITION_XML = "Failed to fetch process definition XML for key: ";
   public static final String FAILED_TO_FETCH_VARIABLE = "Failed to fetch variable '%s' from job: %s";
   public static final String FAILED_TO_MODIFY_PROCESS_INSTANCE = "Failed to modify process instance with activation for key: ";
+  public static final String FAILED_TO_CANCEL_PROCESS_INSTANCE = "Failed to cancel process instance with key: ";
   public static final String FAILED_TO_SEARCH_PROCESS_DEFINITIONS = "Process definition search failed for processDefinitionId: ";
   public static final String FAILED_TO_MIGRATE_USER = "Failed to migrate user: ";
   public static final String FAILED_TO_MIGRATE_GROUP = "Failed to migrate group with ID: ";

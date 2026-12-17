@@ -5,6 +5,8 @@
   "main": "generate-catalog.js",
   "scripts": {
     "generate-catalog": "node generate-catalog.js",
-    "generate-all-in-one": "node generate-all-in-one.js"
+    "generate-all-in-one": "node generate-all-in-one.js",
+    "check:license": "node ../../scripts/check-license-headers.mjs",
+    "prepare": "npm run check:license"
   }
 }

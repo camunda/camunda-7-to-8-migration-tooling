@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:camunda7;DB_CLOSE_DELAY=-1
+camunda:
+  bpm:
+    database:
+      schema-update: true

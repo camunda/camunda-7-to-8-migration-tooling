@@ -24,7 +24,7 @@ public class FollowUpDateVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
     ExpressionTransformationResult followUpDate =
-        ExpressionTransformer.transformToFeel("Follow up date", attribute);
+        ExpressionTransformer.transformToFeel(context, "Follow up date", attribute);
     context.addConversion(
         UserTaskConvertible.class,
         conv -> conv.getZeebeTaskSchedule().setFollowUpDate(followUpDate.result()));

@@ -13,17 +13,22 @@
   <packaging>pom</packaging>
   <name>Camunda 7 to 8 Migration Tooling - Diagram</name>
 
+  <modules>
+    <module>core</module>
+    <module>webapp</module>
+    <module>cli</module>
+  </modules>
+
   <properties>
     <version.jsoup>1.24.1</version.jsoup>
     <version.picocli>4.7.7</version.picocli>
     <version.commons-io>2.22.0</version.commons-io>
-    <version.slack-api-client>1.57.0</version.slack-api-client>
     <version.opencsv>5.12.0</version.opencsv>
     <version.grpc>1.86.0</version.grpc>
-    <version.protobuf>4.36.2</version.protobuf>
+    <version.protobuf>4.37.0</version.protobuf>
     <version.java-jwt>4.6.2</version.java-jwt>
     <version.archunit>1.5.1</version.archunit>
-    <version.apache-poi>6.0.0</version.apache-poi>
+    <version.apache-poi>6.0.1</version.apache-poi>
     <version.feel-engine>1.22.1</version.feel-engine>
     <!-- Camunda 8 DMN engine for the camunda8-oracle tests; keep in line with Zeebe's version.dmn-scala -->
     <version.dmn-scala>1.12.7</version.dmn-scala>
@@ -37,6 +42,7 @@
     <plugin.version.maven-assembly-plugin>3.8.0</plugin.version.maven-assembly-plugin>
     <plugin.version.maven-source-plugin>3.4.0</plugin.version.maven-source-plugin>
     <plugin.version.maven-install-plugin>3.2.0</plugin.version.maven-install-plugin>
+    <plugin.version.exec-maven-plugin>3.8.0</plugin.version.exec-maven-plugin>
   </properties>
 
   <dependencyManagement>
@@ -179,11 +185,6 @@
         <groupId>org.jsoup</groupId>
         <artifactId>jsoup</artifactId>
         <version>${version.jsoup}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.slack.api</groupId>
-        <artifactId>slack-api-client</artifactId>
-        <version>${version.slack-api-client}</version>
       </dependency>
       <dependency>
         <groupId>com.opencsv</groupId>
@@ -389,18 +390,33 @@
           </execution>
         </executions>
       </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <!-- Fail instead of silently skipping modules when an explicitly activated
+               profile of this POM deactivates the activeByDefault 'distro' profile. -->
+          <execution>
+            <id>require-module-set</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <phase>validate</phase>
+            <inherited>false</inherited>
+            <configuration>
+              <rules>
+                <requireProperty>
+                  <property>migration-tooling.module-set</property>
+                  <message>No module set selected for ${project.artifactId}: explicitly activating another profile of this POM deactivates the default 'distro' profile. Add -Pdistro to build all modules, or -Pcentral-release to build only the modules published to Maven Central.</message>
+                </requireProperty>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
   <profiles>
-    <profile>
-      <id>example</id>
-      <activation>
-        <activeByDefault>false</activeByDefault>
-      </activation>
-      <modules>
-        <module>extension-example</module>
-      </modules>
-    </profile>
     <!-- profile to auto format -->
     <profile>
       <id>autoFormat</id>
@@ -448,27 +464,29 @@
       </build>
     </profile>
 
+    <!-- Module selection: the modules above are always built; 'distro' (default) adds the
+         modules that are not published to Maven Central, 'central-release' builds only the
+         published ones. One of them must be active (see the require-module-set rule). -->
     <profile>
       <id>distro</id>
       <activation>
         <activeByDefault>true</activeByDefault>
       </activation>
       <modules>
-        <module>core</module>
-        <module>webapp</module>
-        <module>cli</module>
         <module>extension-example</module>
         <module>camunda8-oracle</module>
+        <module>qa</module>
       </modules>
+      <properties>
+        <migration-tooling.module-set>distro</migration-tooling.module-set>
+      </properties>
     </profile>
 
     <profile>
       <id>central-release</id>
-      <modules>
-        <module>core</module>
-        <module>webapp</module>
-        <module>cli</module>
-      </modules>
+      <properties>
+        <migration-tooling.module-set>central-release</migration-tooling.module-set>
+      </properties>
     </profile>
   </profiles>
 </project>
