@@ -8,14 +8,15 @@ on:
   workflow_call:
 
 # A new push to a pull request cancels the superseded run; no other event cancels anything.
-# - Group: PR number, or the (unique) run id for schedule, workflow_dispatch and other events.
-# - The "label" suffix keeps runs started by ci-label.yml (labeled/unlabeled, which calls this file
-#   as a reusable workflow) apart from the regular PR run. The regular run produces the required
-#   `CI Summary Gate` check, so a label run must never cancel it, and it is never cancelled by one.
-#   Label runs still supersede older label runs of the same PR.
+# - Push runs (opened/synchronize/reopened) share the group `ci-<PR number>`.
+# - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
+# - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
+#   a group per run id and never cancel or get cancelled. The regular push run produces the required
+#   `CI Summary Gate` check; a label run must not cancel it, and a cancelled label run would only leave a
+#   red `CI label escalation / CI Summary Gate` check on the head.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && 'label' || 'push' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
 
 jobs:
   # Read Camunda 8 versions from pom.xml to avoid hard-coding in CI
