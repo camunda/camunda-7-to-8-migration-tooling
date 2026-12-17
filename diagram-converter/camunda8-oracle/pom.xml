@@ -52,6 +52,10 @@
         <directory>../core/src/test/resources/required-decision-outputs</directory>
       </testResource>
       <testResource>
+        <targetPath>conditional-expressions</targetPath>
+        <directory>../core/src/test/resources/conditional-expressions</directory>
+      </testResource>
+      <testResource>
         <directory>../core/src/test/resources</directory>
         <includes>
           <include>BPMN_CONVERSION.yaml</include>

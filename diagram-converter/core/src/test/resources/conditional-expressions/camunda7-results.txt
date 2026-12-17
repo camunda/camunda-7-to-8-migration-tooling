@@ -1,0 +1,12 @@
+else-chain|true|true|first
+else-chain|true|false|first
+else-chain|false|true|second
+else-chain|false|false|third
+then-chain|true|true|both
+then-chain|true|false|outer
+then-chain|false|true|none
+then-chain|false|false|none
+operators|true|true|no
+operators|true|false|no
+operators|false|true|yes
+operators|false|false|no
