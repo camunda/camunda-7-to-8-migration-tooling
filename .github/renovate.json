@@ -7,6 +7,7 @@
     "maintenance/0.3",
     "maintenance/8.10",
   ],
+  "rebaseWhen": "conflicted",
   "ignorePaths": [
     "agentic-migration-skills/fixtures/**"
   ],
@@ -64,6 +65,12 @@
       "description": "rewrite-recipe-bom 3.38.0 imports rewrite-bom 8.91.0, which is not on Maven Central; later versions are not published there (openrewrite/rewrite-recipe-bom#68).",
       "matchPackageNames": ["org.openrewrite.recipe:rewrite-recipe-bom"],
       "allowedVersions": "<3.38.0"
+    },
+    {
+      "description": "Group non-major npm updates into one PR per base branch. The frontend families (rollup, lucide, camunda-design-system, vite, sass, babel, vitest, eslint) opened 388 PRs and 2,298 workflow runs between 2026-09-18 and 2026-12-17, about 30% of Renovate workflow runs, one PR per release.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm non-major dependencies"
     },
     {
       "description": "Automerge all updates with green CI.",
