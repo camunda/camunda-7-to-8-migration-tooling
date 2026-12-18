@@ -53,6 +53,7 @@ import {
 import FindingsSection from "./FindingsSection";
 import { parseFormSchema } from "./formSchema";
 import { getPreviewType } from "./modelType";
+import requestReviewBpmn from "./examples/request-review.bpmn?raw";
 import {
   DEFAULT_PLATFORM_VERSION,
   getPlatformVersionAriaLabel,
@@ -61,6 +62,9 @@ import {
 
 const DmnPreview = lazy(() => import("./DmnPreview"));
 const FormPreview = lazy(() => import("./FormPreview"));
+const EXAMPLE_FILE = new File([requestReviewBpmn], "request-review.bpmn", {
+  type: "application/xml",
+});
 
 // Combined batch actions send the files selected for that action plus the
 // config fields in a single multipart request.
@@ -1126,6 +1130,24 @@ function App() {
                     }}
                   />
                 ))}
+                {files.length === 0 && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span>No diagram to upload?</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setFiles((currentFiles) =>
+                          currentFiles.length === 0 ? [EXAMPLE_FILE] : currentFiles
+                        );
+                        addFilesHeadingRef.current?.focus();
+                      }}
+                    >
+                      Load example
+                    </Button>
+                  </div>
+                )}
               </div>
             </section>
 
