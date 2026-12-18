@@ -27,6 +27,41 @@ Please see the official documentation for more details: [Camunda 7 to 8 Migratio
 - **Detailed logging and reporting**: Comprehensive logging for monitoring migration progress
 - **Database flexibility**: Support for multiple database vendors (H2, PostgreSQL, Oracle, MySQL, MariaDB, SQL Server)
 
+### Converting XML Variables to JSON
+
+By default, XML Object variables (`application/xml`) and Spin XML variables are migrated as strings.
+To migrate them as JSON objects instead, so they can be accessed with FEEL in Camunda 8, register the
+opt-in `XmlToJsonVariableTransformer` in your `application.yml`:
+
+```yaml
+camunda:
+  migrator:
+    interceptors:
+      - class-name: io.camunda.migration.data.impl.interceptor.XmlToJsonVariableTransformer
+        properties:                  # optional, defaults shown
+          include-root-element: true
+          attribute-prefix: "@"
+          text-key: "#text"
+```
+
+The transformer applies to runtime and history migration and uses these conversion rules:
+
+- Element local names become keys; namespace prefixes and declarations are dropped.
+- Attributes become keys with the `attribute-prefix`.
+- Repeated sibling elements become an array.
+- Elements without attributes and child elements become their trimmed text.
+- Text of elements with attributes or child elements is stored under `text-key`.
+- All values are strings because XML carries no type information.
+- With `include-root-element: false`, the content of the root element becomes the variable value.
+- If distinct XML values map to the same JSON key (for example, namespaced attributes with the same local name), conversion is rejected rather than losing data.
+
+For example, `<customer name="Jonny"><phone>111</phone><phone>222</phone></customer>` is migrated as
+`{"customer": {"@name": "Jonny", "phone": ["111", "222"]}}`.
+
+Malformed XML, XML with a DOCTYPE declaration, and XML whose values collide under the configured key
+mapping are not converted. Runtime migration skips the process instance, and history migration skips the
+affected variable or decision instance.
+
 ## Supported Camunda 8 Versions
 
 The Data Migrator's target is **Camunda 8.10.2**, with **Camunda 8.9.0** as its previous compatibility version. CI checks compatibility against both versions.
