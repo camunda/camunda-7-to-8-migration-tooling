@@ -268,6 +268,14 @@ public class C7Client {
   }
 
   /**
+   * Counts the open (neither resolved nor deleted) historic incidents of a process instance.
+   */
+  public long countOpenHistoricIncidents(String processInstanceId) {
+    var query = historyService.createHistoricIncidentQuery().processInstanceId(processInstanceId).open();
+    return callApi(query::count, format(FAILED_TO_FETCH_HISTORIC_ELEMENT, "HistoricIncident count", processInstanceId));
+  }
+
+  /**
    * Gets the activity instance tree for a process instance.
    */
   public ActivityInstance getActivityInstance(String processInstanceId) {
