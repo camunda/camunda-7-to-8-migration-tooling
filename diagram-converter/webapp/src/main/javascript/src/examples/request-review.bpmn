@@ -4,26 +4,45 @@
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
                   xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                   id="Definitions_RequestReview"
-                  targetNamespace="http://camunda.org/examples/request-review">
+                  targetNamespace="http://camunda.org/examples/request-review"
+                  modeler:executionPlatform="Camunda Platform"
+                  modeler:executionPlatformVersion="7.24.0">
   <bpmn:process id="RequestReview" name="Request review" isExecutable="true">
     <bpmn:startEvent id="Start">
       <bpmn:outgoing>StartToCheck</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:serviceTask id="CheckRequest" name="Check request" camunda:delegateExpression="${requestChecker}">
+    <bpmn:serviceTask id="CheckRequest" name="Check request" camunda:type="external" camunda:topic="check-request">
       <bpmn:incoming>StartToCheck</bpmn:incoming>
-      <bpmn:outgoing>CheckToReview</bpmn:outgoing>
+      <bpmn:outgoing>CheckToRoute</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:userTask id="ReviewRequest" name="Review request" camunda:candidateGroups="reviewers">
-      <bpmn:incoming>CheckToReview</bpmn:incoming>
-      <bpmn:outgoing>ReviewToEnd</bpmn:outgoing>
+    <bpmn:exclusiveGateway id="RouteReview" name="Review needed?" default="SkipReview">
+      <bpmn:incoming>CheckToRoute</bpmn:incoming>
+      <bpmn:outgoing>NeedsReview</bpmn:outgoing>
+      <bpmn:outgoing>SkipReview</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="ReviewRequest" name="Review request" camunda:assignee="${reviewer}" camunda:candidateGroups="reviewers">
+      <bpmn:incoming>NeedsReview</bpmn:incoming>
+      <bpmn:outgoing>ReviewToNotify</bpmn:outgoing>
     </bpmn:userTask>
+    <bpmn:serviceTask id="NotifyRequester" name="Notify requester" camunda:delegateExpression="${requestNotifier}">
+      <bpmn:incoming>ReviewToNotify</bpmn:incoming>
+      <bpmn:incoming>SkipReview</bpmn:incoming>
+      <bpmn:outgoing>NotifyToEnd</bpmn:outgoing>
+    </bpmn:serviceTask>
     <bpmn:endEvent id="End">
-      <bpmn:incoming>ReviewToEnd</bpmn:incoming>
+      <bpmn:incoming>NotifyToEnd</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="StartToCheck" sourceRef="Start" targetRef="CheckRequest"/>
-    <bpmn:sequenceFlow id="CheckToReview" sourceRef="CheckRequest" targetRef="ReviewRequest"/>
-    <bpmn:sequenceFlow id="ReviewToEnd" sourceRef="ReviewRequest" targetRef="End"/>
+    <bpmn:sequenceFlow id="CheckToRoute" sourceRef="CheckRequest" targetRef="RouteReview"/>
+    <bpmn:sequenceFlow id="NeedsReview" name="Yes" sourceRef="RouteReview" targetRef="ReviewRequest">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${riskScore &gt; 70}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="SkipReview" name="No" sourceRef="RouteReview" targetRef="NotifyRequester"/>
+    <bpmn:sequenceFlow id="ReviewToNotify" sourceRef="ReviewRequest" targetRef="NotifyRequester"/>
+    <bpmn:sequenceFlow id="NotifyToEnd" sourceRef="NotifyRequester" targetRef="End"/>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_RequestReview">
     <bpmndi:BPMNPlane id="Plane_RequestReview" bpmnElement="RequestReview">
@@ -33,23 +52,52 @@
       <bpmndi:BPMNShape id="CheckRequest_di" bpmnElement="CheckRequest">
         <dc:Bounds x="190" y="100" width="100" height="80"/>
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RouteReview_di" bpmnElement="RouteReview" isMarkerVisible="true">
+        <dc:Bounds x="350" y="115" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="331" y="84" width="88" height="18"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ReviewRequest_di" bpmnElement="ReviewRequest">
-        <dc:Bounds x="350" y="100" width="100" height="80"/>
+        <dc:Bounds x="460" y="100" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NotifyRequester_di" bpmnElement="NotifyRequester">
+        <dc:Bounds x="635" y="100" width="100" height="80"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="End_di" bpmnElement="End">
-        <dc:Bounds x="510" y="122" width="36" height="36"/>
+        <dc:Bounds x="795" y="122" width="36" height="36"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="StartToCheck_di" bpmnElement="StartToCheck">
         <di:waypoint x="136" y="140"/>
         <di:waypoint x="190" y="140"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="CheckToReview_di" bpmnElement="CheckToReview">
+      <bpmndi:BPMNEdge id="CheckToRoute_di" bpmnElement="CheckToRoute">
         <di:waypoint x="290" y="140"/>
         <di:waypoint x="350" y="140"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="ReviewToEnd_di" bpmnElement="ReviewToEnd">
-        <di:waypoint x="450" y="140"/>
-        <di:waypoint x="510" y="140"/>
+      <bpmndi:BPMNEdge id="NeedsReview_di" bpmnElement="NeedsReview">
+        <di:waypoint x="400" y="140"/>
+        <di:waypoint x="460" y="140"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="421" y="118" width="20" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SkipReview_di" bpmnElement="SkipReview">
+        <di:waypoint x="375" y="165"/>
+        <di:waypoint x="375" y="245"/>
+        <di:waypoint x="685" y="245"/>
+        <di:waypoint x="685" y="180"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="520" y="222" width="20" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewToNotify_di" bpmnElement="ReviewToNotify">
+        <di:waypoint x="560" y="140"/>
+        <di:waypoint x="635" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="NotifyToEnd_di" bpmnElement="NotifyToEnd">
+        <di:waypoint x="735" y="140"/>
+        <di:waypoint x="795" y="140"/>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

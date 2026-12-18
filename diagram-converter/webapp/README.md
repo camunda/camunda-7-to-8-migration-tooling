@@ -1,8 +1,10 @@
 # Diagram Converter Webapp
 
 To try the converter without a file, select **Load example** in **Add files**.
-Choose your conversion settings, then select **Analyze and convert**. To modify
-the source in Modeler and upload it again, select **Download example BPMN**.
+Choose your conversion settings, then select **Analyze and convert**. Open the
+results preview to see how the converter handles a Camunda 7 external task,
+a JUEL routing condition, user task assignments, and a Java delegate expression
+that needs follow-up.
 
 The webapp accepts Camunda Forms (`.form` files) alongside BPMN and DMN models.
 Forms are converted by updating their platform metadata and transforming exact

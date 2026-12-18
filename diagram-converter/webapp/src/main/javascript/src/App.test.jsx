@@ -495,6 +495,7 @@ describe("example diagram", () => {
 
     expect(screen.getByText("request-review.bpmn")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Load example" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download example BPMN" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("radio", { name: "8.9 Earlier stable" }));

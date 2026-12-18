@@ -1363,33 +1363,21 @@ function App() {
                     }}
                   />
                 ))}
-                {(files.length === 0 || files.includes(EXAMPLE_FILE)) && (
+                {files.length === 0 && (
                   <div className="mt-4 flex flex-wrap items-center gap-2">
-                    {files.length === 0 && (
-                      <>
-                        <span>No diagram to upload?</span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setFiles((currentFiles) =>
-                              currentFiles.length === 0 ? [EXAMPLE_FILE] : currentFiles
-                            );
-                            addFilesHeadingRef.current?.focus();
-                          }}
-                        >
-                          Load example
-                        </Button>
-                      </>
-                    )}
+                    <span>No diagram to upload?</span>
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
-                      onClick={() => doDownload(EXAMPLE_FILE.name, EXAMPLE_FILE)}
+                      variant="secondary"
+                      onClick={() => {
+                        setFiles((currentFiles) =>
+                          currentFiles.length === 0 ? [EXAMPLE_FILE] : currentFiles
+                        );
+                        addFilesHeadingRef.current?.focus();
+                      }}
                     >
-                      Download example BPMN
+                      Load example
                     </Button>
                   </div>
                 )}
