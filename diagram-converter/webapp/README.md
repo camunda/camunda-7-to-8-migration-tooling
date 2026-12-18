@@ -1,5 +1,9 @@
 # Diagram Converter Webapp
 
+To try the converter without a file, select **Load example** in **Add files**.
+Choose your conversion settings, then select **Analyze and convert**. To modify
+the source in Modeler and upload it again, select **Download example BPMN**.
+
 The webapp accepts Camunda Forms (`.form` files) alongside BPMN and DMN models.
 Forms are converted by updating their platform metadata and transforming exact
 simple JUEL variable references such as `${customerName}` or `#{customerName}`

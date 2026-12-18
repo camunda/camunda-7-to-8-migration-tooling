@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_RequestReview"
+                  targetNamespace="http://camunda.org/examples/request-review">
+  <bpmn:process id="RequestReview" name="Request review" isExecutable="true">
+    <bpmn:startEvent id="Start">
+      <bpmn:outgoing>StartToCheck</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="CheckRequest" name="Check request" camunda:delegateExpression="${requestChecker}">
+      <bpmn:incoming>StartToCheck</bpmn:incoming>
+      <bpmn:outgoing>CheckToReview</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="ReviewRequest" name="Review request" camunda:candidateGroups="reviewers">
+      <bpmn:incoming>CheckToReview</bpmn:incoming>
+      <bpmn:outgoing>ReviewToEnd</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End">
+      <bpmn:incoming>ReviewToEnd</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="StartToCheck" sourceRef="Start" targetRef="CheckRequest"/>
+    <bpmn:sequenceFlow id="CheckToReview" sourceRef="CheckRequest" targetRef="ReviewRequest"/>
+    <bpmn:sequenceFlow id="ReviewToEnd" sourceRef="ReviewRequest" targetRef="End"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_RequestReview">
+    <bpmndi:BPMNPlane id="Plane_RequestReview" bpmnElement="RequestReview">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="100" y="122" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckRequest_di" bpmnElement="CheckRequest">
+        <dc:Bounds x="190" y="100" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewRequest_di" bpmnElement="ReviewRequest">
+        <dc:Bounds x="350" y="100" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_di" bpmnElement="End">
+        <dc:Bounds x="510" y="122" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="StartToCheck_di" bpmnElement="StartToCheck">
+        <di:waypoint x="136" y="140"/>
+        <di:waypoint x="190" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckToReview_di" bpmnElement="CheckToReview">
+        <di:waypoint x="290" y="140"/>
+        <di:waypoint x="350" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewToEnd_di" bpmnElement="ReviewToEnd">
+        <di:waypoint x="450" y="140"/>
+        <di:waypoint x="510" y="140"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
