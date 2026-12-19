@@ -44,6 +44,8 @@ Recipes are declared in YAML at `src/main/resources/META-INF/rewrite/*.yml`. YAM
 
 Recipes are WIP — expected to work out-of-the-box only in simple scenarios.
 
+Recipe tests share successful Maven POM lookups across test contexts through `SharedMavenPomCacheListener` (registered in `src/test/resources/META-INF/services`), while each context keeps its own cache for failed or missing lookups. Without the shared successful lookups, every `pomXml`/`buildGradle` test downloads the full dependency tree again and the suite exceeds the CI timeout. Keep new dependency-resolving tests on the default `RewriteTest` execution context so they use the shared cache.
+
 ## Patterns Module
 
 Markdown-based migration pattern catalog. Content is organized in numbered directories (10-general, 20-client-code, 30-glue-code, 40-test-assertions).
