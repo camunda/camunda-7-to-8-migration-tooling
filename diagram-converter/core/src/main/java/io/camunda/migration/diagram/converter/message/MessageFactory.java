@@ -170,6 +170,33 @@ public class MessageFactory {
             .build());
   }
 
+  public static Message scriptResourceMissingFormat(String resource) {
+    return INSTANCE.composeMessage(
+        "script-resource-missing-format",
+        ContextBuilder.builder().entry("resource", resource).build());
+  }
+
+  public static Message scriptTaskMissingFormat() {
+    return INSTANCE.staticMessage("script-task-missing-format");
+  }
+
+  public static Message scriptResourceUnsupportedSuffix(String resource) {
+    return INSTANCE.composeMessage(
+        "script-resource-unsupported-suffix",
+        ContextBuilder.builder().entry("resource", resource).build());
+  }
+
+  public static Message scriptResourceLanguageMismatch(
+      String resource, String scriptFormat, String resourceLanguage) {
+    return INSTANCE.composeMessage(
+        "script-resource-language-mismatch",
+        ContextBuilder.builder()
+            .entry("resource", resource)
+            .entry("scriptFormat", scriptFormat)
+            .entry("resourceLanguage", resourceLanguage)
+            .build());
+  }
+
   public static Message scriptJobType(String elementLocalName, String jobType) {
     return INSTANCE.composeMessage(
         "script-job-type",
