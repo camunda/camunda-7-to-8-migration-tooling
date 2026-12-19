@@ -1164,6 +1164,148 @@ categories:
           <conversion:message severity="REVIEW">Script format 'groovy' was set to header 'language'. Please review.</conversion:message>
           <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'legacy-script'. Please review your implementation.</conversion:message>
           <conversion:message severity="REVIEW">Script was set to header 'script'. Please review.</conversion:message>
+      - name: Reuse existing script connector inputs
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Connector" scriptFormat="groovy">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:input source="=order" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="=&quot;groovy&quot;" target="script.language"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+            <bpmn:script>print(order)</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Connector" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=order" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="=&quot;groovy&quot;" target="script.language"/>
+                <zeebe:input source="print(order)" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which is provided by the existing input mappings for 'context' or its fields; make sure it contains the process variables required by the script.</conversion:message>
+      - name: Keep converted script connector context field and report conflicting input parameter
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Connector" scriptFormat="groovy">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="context.order">${order}</camunda:inputParameter>
+                <camunda:inputParameter name="script.language">groovy</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+            <bpmn:script>print(order)</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Connector" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=order" target="context.order"/>
+                <zeebe:input source="=groovy" target="script.language"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="print(order)" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which is provided by the existing input mappings for 'context' or its fields; make sure it contains the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'context.order': Please review transformed expression: '${order}' -&gt; '=order'.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for connector input 'script.language' that differs from the converted script configuration. The existing mapping was kept; make sure it matches the script.</conversion:message>
+      - name: Keep conflicting script connector inputs
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Connector" scriptFormat="groovy" camunda:resource="task.groovy">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="classpath:other.groovy" target="script.resource"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Connector" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="classpath:other.groovy" target="script.resource"/>
+                <zeebe:input source="={}" target="context"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for connector input 'script.type' that differs from the converted script configuration. The existing mapping was kept; make sure it matches the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for connector input 'script.resource' that differs from the converted script configuration. The existing mapping was kept; make sure it matches the script.</conversion:message>
+      - name: Do not override an existing script connector script input
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Connector" scriptFormat="groovy">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:input source="=scriptConfig" target="script"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+            <bpmn:script>print("hi")</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Connector" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=scriptConfig" target="script"/>
+                <zeebe:input source="={}" target="context"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.type'. The existing mapping was kept and 'script.type' was not added; make sure it matches the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.language'. The existing mapping was kept and 'script.language' was not added; make sure it matches the script.</conversion:message>
+          <conversion:message severity="TASK">Script task already defines an input mapping for 'script', which also provides connector input 'script.embedded'. The existing mapping was kept and 'script.embedded' was not added; make sure it matches the script.</conversion:message>
+      - name: Encode script connector inputs starting with the FEEL marker as FEEL strings
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="Connector" scriptFormat="groovy">
+            <bpmn:script>=print("hi")</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="Connector" scriptFormat="groovy" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="={}" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="groovy" target="script.language"/>
+                <zeebe:input source="=&quot;=print(\&quot;hi\&quot;)&quot;" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
       - name: Fall back to the legacy script worker for FEEL scripts before Camunda 8.2
         properties:
           platformVersion: "8.1"
