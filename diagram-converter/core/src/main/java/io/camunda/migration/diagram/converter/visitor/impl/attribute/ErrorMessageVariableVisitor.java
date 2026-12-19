@@ -7,19 +7,14 @@
  */
 package io.camunda.migration.diagram.converter.visitor.impl.attribute;
 
-import io.camunda.migration.diagram.converter.DomElementVisitorContext;
-import io.camunda.migration.diagram.converter.message.MessageFactory;
-import io.camunda.migration.diagram.converter.visitor.AbstractCamundaAttributeVisitor;
-
-public class ErrorMessageVariableVisitor extends AbstractCamundaAttributeVisitor {
+public class ErrorMessageVariableVisitor extends AbstractErrorVariableVisitor {
   @Override
   public String attributeLocalName() {
     return "errorMessageVariable";
   }
 
   @Override
-  protected void visitAttribute(DomElementVisitorContext context, String attribute) {
-    context.addMessage(
-        MessageFactory.errorMessageVariable(context.getElement().getLocalName(), attribute));
+  protected String sourceVariableName() {
+    return "errorMessage";
   }
 }

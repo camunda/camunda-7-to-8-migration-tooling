@@ -1658,8 +1658,8 @@ categories:
           <bpmn:serviceTask completionQuantity="1" id="TaskWithInMappingsServiceTask" implementation="##WebService" isForCompensation="false" name="Task with in mappings" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:ioMapping>
-                <zeebe:input source="${myObject.getAddress().getStreet()}" target="taskForMethodExpected"/>
                 <zeebe:input source="=justAnotherVariable" target="reviewExpected"/>
+                <zeebe:input source="${myObject.getAddress().getStreet()}" target="taskForMethodExpected"/>
                 <zeebe:input source="${execution.getProcessEngineServices()}" target="taskForExecutionExpected"/>
               </zeebe:ioMapping>
             </bpmn:extensionElements>
@@ -1667,8 +1667,8 @@ categories:
           <bpmn:serviceTask completionQuantity="1" id="TaskWithOutMappingsServiceTask" implementation="##WebService" isForCompensation="false" name="Task with out mappings" startQuantity="1">
             <bpmn:extensionElements>
               <zeebe:ioMapping>
-                <zeebe:output source="${anotherObject.getCustomerName()}" target="taskForMethodExpected"/>
                 <zeebe:output source="=aNewVariable" target="reviewExpected"/>
+                <zeebe:output source="${anotherObject.getCustomerName()}" target="taskForMethodExpected"/>
                 <zeebe:output source="${execution.getProcessInstanceId()}" target="taskForExecutionExpected"/>
               </zeebe:ioMapping>
             </bpmn:extensionElements>
@@ -2134,22 +2134,6 @@ categories:
           </bpmn:sequenceFlow>
         expectedMessages: |
           <conversion:message severity="WARNING">Execution Listener at 'take' with implementation 'class' 'abc.def' cannot be transformed.</conversion:message>
-  - category: Error events
-    cases:
-      - name: Error code and message variables on error boundary event
-        givenBpmn: |
-          <bpmn:task id="GenerateLicenseTask"/>
-          <bpmn:boundaryEvent id="LicenseErrorBoundaryEvent" attachedToRef="GenerateLicenseTask">
-            <bpmn:errorEventDefinition id="LicenseErrorEventDefinition" camunda:errorCodeVariable="licenseGenerationErrorCode" camunda:errorMessageVariable="licenseGenerationErrorMsg"/>
-          </bpmn:boundaryEvent>
-        expectedBpmn: |
-          <bpmn:task completionQuantity="1" id="GenerateLicenseTask" isForCompensation="false" startQuantity="1"/>
-          <bpmn:boundaryEvent attachedToRef="GenerateLicenseTask" cancelActivity="true" id="LicenseErrorBoundaryEvent" parallelMultiple="false">
-            <bpmn:errorEventDefinition id="LicenseErrorEventDefinition"/>
-          </bpmn:boundaryEvent>
-        expectedMessages: |
-          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="TASK">Attribute 'errorCodeVariable' with value 'licenseGenerationErrorCode' on 'errorEventDefinition' is not supported. Provide the error code as variable 'licenseGenerationErrorCode' in the ThrowError call in the worker.</conversion:message>
-          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="TASK">Attribute 'errorMessageVariable' with value 'licenseGenerationErrorMsg' on 'errorEventDefinition' is not supported. Provide the error message as variable 'licenseGenerationErrorMsg' in the ThrowError call in the worker.</conversion:message>
   - category: Job Priority
     cases:
       - name: Job priority literal on service task
@@ -2475,3 +2459,412 @@ categories:
           <bpmn:serviceTask completionQuantity="1" id="payService" implementation="##WebService" isForCompensation="false" name="Collect payment" startQuantity="1"/>
         expectedMessages: |
           <conversion:message severity="WARNING">Attribute 'jobPriority' with value '90' on 'serviceTask' is not supported.</conversion:message>
+  - category: Error events
+    cases:
+      - name: Error code and message variables on error boundary event
+        givenBpmn: |
+          <bpmn:boundaryEvent id="Event_0sp43ht" attachedToRef="Activity_020ftwu">
+            <bpmn:errorEventDefinition id="ErrorEventDefinition_1t8rki2" errorRef="Error_1xe8zbc" camunda:errorCodeVariable="errorCode" camunda:errorMessageVariable="errorMessage" />
+          </bpmn:boundaryEvent>
+        expectedBpmn: |
+          <bpmn:boundaryEvent attachedToRef="Activity_020ftwu" cancelActivity="true" id="Event_0sp43ht" parallelMultiple="false">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=errorCode" target="errorCode"/>
+                <zeebe:output source="=errorMessage" target="errorMessage"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+            <bpmn:errorEventDefinition errorRef="Error_1xe8zbc" id="ErrorEventDefinition_1t8rki2"/>
+          </bpmn:boundaryEvent>
+        expectedMessages: |
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="REVIEW">Attribute 'errorCodeVariable' on 'errorEventDefinition' was mapped. Created output mapping from 'errorCode' to 'errorCode'. Camunda 8 does not provide the caught error to the process: make sure the job worker passes the value as variable 'errorCode' when throwing the error.</conversion:message>
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="REVIEW">Attribute 'errorMessageVariable' on 'errorEventDefinition' was mapped. Created output mapping from 'errorMessage' to 'errorMessage'. Camunda 8 does not provide the caught error to the process: make sure the job worker passes the value as variable 'errorMessage' when throwing the error.</conversion:message>
+      - name: Error variables with custom names on error start event of event subprocess
+        givenBpmn: |
+          <bpmn:subProcess id="ErrorSubProcess" triggeredByEvent="true">
+            <bpmn:startEvent id="ErrorStartEvent">
+              <bpmn:errorEventDefinition id="ErrorEventDefinition_2" camunda:errorCodeVariable="myErrorCode" camunda:errorMessageVariable="myErrorMessage" />
+            </bpmn:startEvent>
+          </bpmn:subProcess>
+        expectedBpmn: |
+          <bpmn:subProcess completionQuantity="1" id="ErrorSubProcess" isForCompensation="false" startQuantity="1" triggeredByEvent="true">
+            <bpmn:startEvent id="ErrorStartEvent" isInterrupting="true" parallelMultiple="false">
+              <bpmn:extensionElements>
+                <zeebe:ioMapping>
+                  <zeebe:output source="=errorCode" target="myErrorCode"/>
+                  <zeebe:output source="=errorMessage" target="myErrorMessage"/>
+                </zeebe:ioMapping>
+              </bpmn:extensionElements>
+              <bpmn:errorEventDefinition id="ErrorEventDefinition_2"/>
+            </bpmn:startEvent>
+          </bpmn:subProcess>
+        expectedMessages: |
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="REVIEW">Attribute 'errorCodeVariable' on 'errorEventDefinition' was mapped. Created output mapping from 'errorCode' to 'myErrorCode'. Camunda 8 does not provide the caught error to the process: make sure the job worker passes the value as variable 'errorCode' when throwing the error.</conversion:message>
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="REVIEW">Attribute 'errorMessageVariable' on 'errorEventDefinition' was mapped. Created output mapping from 'errorMessage' to 'myErrorMessage'. Camunda 8 does not provide the caught error to the process: make sure the job worker passes the value as variable 'errorMessage' when throwing the error.</conversion:message>
+      - name: Error code variable on error end event is not supported
+        givenBpmn: |
+          <bpmn:endEvent id="ErrorEndEvent">
+            <bpmn:errorEventDefinition id="ErrorEventDefinition_3" camunda:errorCodeVariable="errorCode" />
+          </bpmn:endEvent>
+        expectedBpmn: |
+          <bpmn:endEvent id="ErrorEndEvent">
+            <bpmn:errorEventDefinition id="ErrorEventDefinition_3"/>
+          </bpmn:endEvent>
+        expectedMessages: |
+          <conversion:message severity="WARNING">Attribute 'errorCodeVariable' with value 'errorCode' on 'errorEventDefinition' is not supported.</conversion:message>
+      - name: Error variables are merged into an existing Zeebe I/O mapping
+        givenBpmn: |
+          <bpmn:boundaryEvent id="ExistingMappingEvent" attachedToRef="Activity_020ftwu">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=existing" target="existingTarget"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+            <bpmn:errorEventDefinition id="ErrorEventDefinition_4" errorRef="Error_1xe8zbc" camunda:errorCodeVariable="errorCode" />
+          </bpmn:boundaryEvent>
+        expectedBpmn: |
+          <bpmn:boundaryEvent attachedToRef="Activity_020ftwu" cancelActivity="true" id="ExistingMappingEvent" parallelMultiple="false">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=existing" target="existingTarget"/>
+                <zeebe:output source="=errorCode" target="errorCode"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+            <bpmn:errorEventDefinition errorRef="Error_1xe8zbc" id="ErrorEventDefinition_4"/>
+          </bpmn:boundaryEvent>
+        expectedMessages: |
+          <conversion:message link="https://docs.camunda.io/docs/components/modeler/bpmn/error-events/#variable-mappings" severity="REVIEW">Attribute 'errorCodeVariable' on 'errorEventDefinition' was mapped. Created output mapping from 'errorCode' to 'errorCode'. Camunda 8 does not provide the caught error to the process: make sure the job worker passes the value as variable 'errorCode' when throwing the error.</conversion:message>
+  - category: Existing Zeebe containers
+    cases:
+      - name: Converted inputs are merged before the outputs of an existing Zeebe I/O mapping
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingIoMappingTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=existingIn" target="existingInTarget"/>
+                <zeebe:output source="=existingOut" target="existingOutTarget"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="converted">${convertedIn}</camunda:inputParameter>
+                <camunda:outputParameter name="convertedOut">${result}</camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingIoMappingTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=existingIn" target="existingInTarget"/>
+                <zeebe:input source="=convertedIn" target="converted"/>
+                <zeebe:output source="=existingOut" target="existingOutTarget"/>
+                <zeebe:output source="=result" target="convertedOut"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'converted': Please review transformed expression: '${convertedIn}' -&gt; '=convertedIn'.</conversion:message>
+          <conversion:message severity="REVIEW">Output parameter 'convertedOut': Please review transformed expression: '${result}' -&gt; '=result'.</conversion:message>
+      - name: Repeated self-referencing converted inputs are all kept in order
+        givenBpmn: |
+          <bpmn:serviceTask id="RepeatedInputTask">
+            <bpmn:extensionElements>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="RepeatedInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+      - name: An identical self-referencing existing Zeebe mapping is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingRepeatedInputTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+                <camunda:inputParameter name="attempt">${attempt + 1}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingRepeatedInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+                <zeebe:input source="=attempt + 1" target="attempt"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'attempt': Please review transformed expression: '${attempt + 1}' -&gt; '=attempt + 1'.</conversion:message>
+      - name: An existing Zeebe mapping reading the root of a nested target is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingNestedTargetTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a.b"/>
+                <zeebe:input source="=a" target="x"/>
+                <zeebe:input source="=5" target="a.c"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="a.b">${1}</camunda:inputParameter>
+                <camunda:inputParameter name="x">${a}</camunda:inputParameter>
+                <camunda:inputParameter name="a.c">${5}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingNestedTargetTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a.b"/>
+                <zeebe:input source="=a" target="x"/>
+                <zeebe:input source="=5" target="a.c"/>
+                <zeebe:input source="=1" target="a.b"/>
+                <zeebe:input source="=a" target="x"/>
+                <zeebe:input source="=5" target="a.c"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'a.b': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'x': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'a.c': Please review transformed expression: '${5}' -&gt; '=5'.</conversion:message>
+      - name: A reused existing Zeebe input keeps the order of the converted inputs
+        givenBpmn: |
+          <bpmn:serviceTask id="OrderedExistingInputTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=a" target="b"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="a">${1}</camunda:inputParameter>
+                <camunda:inputParameter name="b">${a}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="OrderedExistingInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=a" target="b"/>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: A reused existing Zeebe output keeps the order of the converted outputs
+        givenBpmn: |
+          <bpmn:serviceTask id="OrderedExistingOutputTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=a" target="b"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:outputParameter name="a">${1}</camunda:outputParameter>
+                <camunda:outputParameter name="b">${a}</camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="OrderedExistingOutputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=a" target="b"/>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Output parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Output parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: Existing Zeebe inputs matching the converted inputs in order are all reused
+        givenBpmn: |
+          <bpmn:serviceTask id="InOrderExistingInputTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=a" target="b"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="a">${1}</camunda:inputParameter>
+                <camunda:inputParameter name="b">${a}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="InOrderExistingInputTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: An existing Zeebe input overwritten by a later existing input is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="InterveningInputWriteTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=2" target="a"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="a">${1}</camunda:inputParameter>
+                <camunda:inputParameter name="b">${a}</camunda:inputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="InterveningInputWriteTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=2" target="a"/>
+                <zeebe:input source="=1" target="a"/>
+                <zeebe:input source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Input parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Input parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: An existing Zeebe output overwritten by a later existing output is not reused
+        givenBpmn: |
+          <bpmn:serviceTask id="InterveningOutputWriteTask">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=2" target="a"/>
+              </zeebe:ioMapping>
+              <camunda:inputOutput>
+                <camunda:outputParameter name="a">${1}</camunda:outputParameter>
+                <camunda:outputParameter name="b">${a}</camunda:outputParameter>
+              </camunda:inputOutput>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="InterveningOutputWriteTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=2" target="a"/>
+                <zeebe:output source="=1" target="a"/>
+                <zeebe:output source="=a" target="b"/>
+              </zeebe:ioMapping>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Output parameter 'a': Please review transformed expression: '${1}' -&gt; '=1'.</conversion:message>
+          <conversion:message severity="REVIEW">Output parameter 'b': Please review transformed expression: '${a}' -&gt; '=a'.</conversion:message>
+      - name: Converted task headers are merged into existing Zeebe task headers
+        givenBpmn: |
+          <bpmn:serviceTask id="ExistingHeadersTask" camunda:class="com.camunda.consulting.MyDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="existingKey" value="existingValue"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ExistingHeadersTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="existingKey" value="existingValue"/>
+                <zeebe:header key="class" value="com.camunda.consulting.MyDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="myDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.camunda.consulting.MyDelegate' has been transformed to job type 'myDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
+      - name: Existing Zeebe task header takes precedence over a converted header with the same key
+        givenBpmn: |
+          <bpmn:serviceTask id="ConflictingHeaderTask" camunda:class="com.example.NewDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.OldDelegate"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="ConflictingHeaderTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.OldDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="newDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.example.NewDelegate' has been transformed to job type 'newDelegate'.</conversion:message>
+          <conversion:message severity="WARNING">Element 'serviceTask' already defines task header 'class' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
+      - name: Existing Zeebe task header with the same key and value is not duplicated
+        givenBpmn: |
+          <bpmn:serviceTask id="IdenticalHeaderTask" camunda:class="com.example.SameDelegate">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.SameDelegate"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedBpmn: |
+          <bpmn:serviceTask completionQuantity="1" id="IdenticalHeaderTask" implementation="##WebService" isForCompensation="false" startQuantity="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="class" value="com.example.SameDelegate"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="sameDelegate"/>
+            </bpmn:extensionElements>
+          </bpmn:serviceTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Delegate class or expression 'com.example.SameDelegate' has been transformed to job type 'sameDelegate'.</conversion:message>
+          <conversion:message severity="TASK">Camunda 7 executes service task implementations synchronously, while Camunda 8 executes them as jobs. Check whether your implementation relies on synchronous execution.</conversion:message>
+      - name: Converted task headers with the same key keep the first converted value
+        properties:
+          scriptJobType: script
+          resultVariableHeader: script
+        givenBpmn: |
+          <bpmn:scriptTask id="CollidingHeadersTask" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
+            <bpmn:script>#{echo}</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="CollidingHeadersTask" isForCompensation="false" name="JUEL" scriptFormat="juel" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="script" value="result"/>
+                <zeebe:header key="language" value="juel"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'juel' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Script was set to header 'script'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'scriptTask' was mapped. Is now available as header 'script'.</conversion:message>
+          <conversion:message severity="WARNING">Task header 'script' is already defined with value 'result'. The converted value '#{echo}' was not applied because Camunda 8 requires unique task header keys. Please review which value is correct.</conversion:message>

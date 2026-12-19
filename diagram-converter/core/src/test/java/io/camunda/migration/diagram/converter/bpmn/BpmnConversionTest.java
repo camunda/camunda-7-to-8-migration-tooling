@@ -24,9 +24,12 @@ import io.camunda.migration.diagram.converter.bpmn.BpmnTestcaseLoader.BpmnConver
 import io.camunda.migration.diagram.converter.bpmn.BpmnTestcaseUtils.MessageNode;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.stream.StreamSource;
 import org.camunda.bpm.model.bpmn.BpmnModelInstance;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +37,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xmlunit.assertj.XmlAssert;
@@ -85,12 +89,48 @@ public class BpmnConversionTest {
         .withNodeMatcher(
             new DefaultNodeMatcher(ElementSelectors.byNameAndAllAttributes)) // ignore sibling order
         .areSimilar();
+    assertIoMappingOrder(asXml(testCase.expectedBpmn()), asXml(actualBpmn));
 
     if (testCase.expectedMessages().isEmpty()) {
       assertNoConversionMessages(asXml(actualBpmn));
     } else {
       assertConversionMessagesEqual(asXml(testCase.expectedMessages()), asXml(actualBpmn));
     }
+  }
+
+  /**
+   * Zeebe evaluates I/O mappings in order, so unlike other siblings their order is significant and
+   * is asserted on top of the order-insensitive comparison.
+   */
+  public static void assertIoMappingOrder(String expectedXml, String actualXml) {
+    assertThat(ioMappingSequences(actualXml))
+        .as("Order of zeebe:ioMapping children")
+        .isEqualTo(ioMappingSequences(expectedXml));
+  }
+
+  private static List<List<String>> ioMappingSequences(String xml) {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    factory.setNamespaceAware(true);
+    Document doc = Convert.toDocument(new StreamSource(new StringReader(xml)), factory);
+    NodeList ioMappings = doc.getElementsByTagNameNS("*", "ioMapping");
+    List<List<String>> sequences = new ArrayList<>();
+    for (int i = 0; i < ioMappings.getLength(); i++) {
+      List<String> sequence = new ArrayList<>();
+      for (Node child = ioMappings.item(i).getFirstChild();
+          child != null;
+          child = child.getNextSibling()) {
+        if (child instanceof Element mapping) {
+          sequence.add(
+              mapping.getLocalName()
+                  + " "
+                  + mapping.getAttribute("target")
+                  + " = "
+                  + mapping.getAttribute("source"));
+        }
+      }
+      sequences.add(sequence);
+    }
+    return sequences;
   }
 
   public static Predicate<Node> noConversionAndEmptyExtensionElements() {
