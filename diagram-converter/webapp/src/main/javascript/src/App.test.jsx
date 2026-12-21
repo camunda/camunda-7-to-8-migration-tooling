@@ -18,6 +18,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import App from "./App.jsx";
+import {
+  getPlatformVersionAriaLabel,
+  SUPPORTED_PLATFORM_VERSIONS,
+} from "./platformVersions";
 
 const appCss = readFileSync("src/index.css", "utf8");
 
@@ -448,6 +452,59 @@ afterEach(() => {
     delete HTMLElement.prototype.scrollIntoView;
   }
   vi.unstubAllGlobals();
+});
+
+describe("example diagram", () => {
+  it("waits for the user to configure and run the sample through the normal converter", async () => {
+    configureBatchResponses({
+      "request-review.bpmn": { checkResponseJson: [], convertedContent: "<xml/>" },
+    });
+    render(<App />);
+    const earlierStableVersion = SUPPORTED_PLATFORM_VERSIONS.find(
+      ({ hint }) => hint === "Earlier stable"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Load example" }));
+
+    expect(screen.getByText("request-review.bpmn")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load example" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download example BPMN" })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    expect(earlierStableVersion).toBeDefined();
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: getPlatformVersionAriaLabel(earlierStableVersion),
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Analyze and convert/ }));
+
+    await screen.findByRole("button", { name: "Download request-review.bpmn" });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/check", "/convert"]);
+    for (const [, request] of fetchMock.mock.calls) {
+      expect(request.body.get("platformVersion")).toBe(earlierStableVersion.value);
+      const file = request.body.get("file");
+      expect(file.name).toBe("request-review.bpmn");
+      expect(await file.text()).toContain('id="RequestReview"');
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to configure" }));
+    expect(screen.getByText("request-review.bpmn")).toBeTruthy();
+  });
+
+  it("offers the sample only when the file list is empty", () => {
+    testState.files.push(mockFile("uploaded.bpmn"));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    expect(screen.queryByRole("button", { name: "Load example" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove uploaded.bpmn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove request-review.bpmn" }));
+
+    expect(screen.getByRole("button", { name: "Load example" })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("analysis findings preview", () => {
