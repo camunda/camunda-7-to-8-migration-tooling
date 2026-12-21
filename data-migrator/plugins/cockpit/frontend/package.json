@@ -36,7 +36,6 @@
     "livereload": "^0.10.0",
     "npm-run-all2": "^9.0.0",
     "rollup": "~4.71.0",
-    "rollup-plugin-scss": "~4.0.0",
     "sass": "^2.0.0",
     "typescript": "^7.0.0"
   }
