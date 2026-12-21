@@ -113,7 +113,8 @@ runs:
     if: inputs.cache == 'maven' && (github.event_name == 'pull_request' || inputs.cache-save != 'true')
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     env:
-      # Bound a degraded cache backend: give up and build cold instead of stalling for 10 minutes.
+      # Cap each cache segment download at 3 minutes (default 10), so a degraded cache backend
+      # makes a segment give up and the job builds cold. Per segment: extraction is not covered.
       SEGMENT_DOWNLOAD_TIMEOUT_MINS: "3"
     with:
       path: |

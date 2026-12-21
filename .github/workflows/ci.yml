@@ -244,10 +244,19 @@ jobs:
     needs: [detect-changes]
     runs-on: ubuntu-latest
     timeout-minutes: 70
+    # Also runs for the label-triggered runtime and database shards (like it-build), because it runs
+    # the core and Cockpit unit tests that those shards no longer run themselves.
     if: |
       github.event_name != 'pull_request' ||
       needs.detect-changes.outputs.data-migrator == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
+      needs.detect-changes.outputs.shared == 'true' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:runtime') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:all')
     outputs:
       maven-cache-hit: ${{ steps.setup-maven.outputs.maven-cache-hit }}
     steps:
@@ -258,6 +267,12 @@ jobs:
 
       - name: Test CI scripts
         run: python3 .github/scripts/test_configure_registry_mirror.py
+
+      - name: Check runtime test shards
+        # Every runtime integration test class must run in exactly one shard.
+        run: |
+          python3 .github/scripts/test_check_runtime_shards.py
+          python3 .github/scripts/check_runtime_shards.py
 
       - name: Import secrets
         id: secrets
@@ -283,7 +298,8 @@ jobs:
 
       - name: Build data-migrator distribution
         working-directory: data-migrator
-        run: mvn clean install -Dmaven.test.skip --batch-mode
+        # Also runs the core and Cockpit unit tests once; the integration-test shards no longer repeat them.
+        run: mvn clean install --batch-mode
 
       - name: Upload distro
         uses: actions/upload-artifact@v7
@@ -650,14 +666,101 @@ jobs:
           -pl '!data-migrator/plugins/cockpit,!data-migrator/assembly'
           --batch-mode
 
-  it-runtime-h2:
+  # Builds the modules that the runtime integration-test shards depend on once and hands them over
+  # as an artifact, instead of every shard rebuilding core, distro and assembly (and the Cockpit npm
+  # build). The core and Cockpit unit tests run once in the distro job.
+  it-build:
     permissions:
       contents: read
       id-token: write
     needs: [detect-changes]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Must run whenever it-runtime-h2 or it-runtime-db runs; a skipped it-build skips the shards.
+    if: |
+      github.event_name != 'pull_request' ||
+      needs.detect-changes.outputs.run-runtime == 'true' ||
+      needs.detect-changes.outputs.run-db-default == 'true' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:runtime') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') ||
+      contains(github.event.pull_request.labels.*.name, 'ci:db:all')
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Import secrets
+        id: secrets
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          role: ${{ secrets.VAULT_JWT_ROLE }}
+          path: ${{ secrets.VAULT_JWT_PATH }}
+          jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          secrets: |
+            secret/data/products/cambpm/ci/nexus USER | NEXUS_APP_CAMUNDA_COM_USR;
+            secret/data/products/cambpm/ci/nexus PASSWORD | NEXUS_APP_CAMUNDA_COM_PSW;
+
+      - name: Setup Maven
+        uses: ./.github/actions/setup-maven
+        with:
+          vault-address: ${{ secrets.VAULT_ADDR }}
+          vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          # Restore the shared cache, but never save the partial one: this job builds only core,
+          # distro and assembly (no Cockpit plugin npm packages, no integration-test dependencies).
+          # The key (runner OS, architecture, base or Gradle, hash of the poms and lockfiles) is
+          # shared by the other Linux x64 jobs without Gradle caching, and entries are immutable,
+          # so saving here first would make their later runs download the missing dependencies.
+          cache-save: "false"
+
+      - name: Build core, distro and assembly
+        # The root POM is the parent of the data-migrator POM, so the shards need it in ~/.m2 too.
+        run: |
+          mvn -N install -Dmaven.test.skip --batch-mode
+          mvn -f data-migrator/pom.xml install -Dmaven.test.skip --batch-mode -pl assembly -am
+
+      - name: Package build outputs
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/it-build"
+          mkdir -p "$out"
+          # Project artifacts installed into ~/.m2 (without the unused tar.gz distribution).
+          (cd "$HOME" && tar --exclude='*.tar.gz' -cf "$out/m2.tar" \
+            .m2/repository/io/camunda/camunda-7-to-8-migration-tooling-root \
+            .m2/repository/io/camunda/camunda-7-to-8-data-migrator*)
+          # Files the integration tests read from the workspace (ArchitectureTest, DistributionSmokeTest).
+          (cd "$GITHUB_WORKSPACE" && tar -cf "$out/workspace.tar" \
+            data-migrator/distro/target/classes \
+            data-migrator/assembly/target/camunda-7-to-8-data-migrator-*.zip)
+          ls -lh "$out"
+
+      - name: Upload build outputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: it-build
+          path: ${{ runner.temp }}/it-build
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+  it-runtime-h2:
+    permissions:
+      contents: read
+      id-token: write
+    needs: [detect-changes, it-build]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Split the runtime suite into 4 parallel shards (was 1 serial job, ~53 min).
+    # Split the runtime suite into 6 parallel shards of about 14 to 15 min of test time each.
     # Each shard name matches its Maven profile (runtime-<shard>) and describes
     # the sub-set of test packages it covers.
     outputs:
@@ -668,8 +771,10 @@ jobs:
         shard:
           - core          # runtime root + persistence + distribution (catch-all for new packages)
           - element       # runtime.element + runtime.datasource
-          - jobtype       # runtime.jobtype + runtime.tenant
+          - jobtype       # runtime.jobtype
           - variables     # runtime.variables
+          - tenant        # runtime.tenant
+          - interceptor   # runtime.variables.interceptor
     if: |
       github.event_name == 'workflow_dispatch' ||
       github.event_name != 'pull_request' ||
@@ -719,9 +824,21 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Restore build outputs
+        uses: ./.github/actions/restore-it-build
+
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.shard == 'core'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Pintegration,runtime-core
+          artifact-name: c8-snapshot-it-runtime-h2
+
       - name: Run ${{ matrix.shard }} runtime tests with H2
         working-directory: data-migrator
-        run: mvn verify -Pintegration,runtime-${{ matrix.shard }}
+        run: mvn verify -Pintegration,runtime-${{ matrix.shard }} -pl qa/integration-tests
 
   it-history-h2:
     permissions:
@@ -834,7 +951,7 @@ jobs:
 
   # Runtime integration tests for non-H2 databases (label-gated on PRs)
   it-runtime-db:
-    needs: prepare-db-matrix
+    needs: [prepare-db-matrix, it-build]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions:
@@ -844,7 +961,8 @@ jobs:
       fail-fast: false
       matrix:
         database: ${{ fromJSON(needs.prepare-db-matrix.outputs.databases) }}
-        suite: [core, element, jobtype, variables]
+        # Keep every runtime test fork below Surefire's 65-minute timeout.
+        suite: [core, element, jobtype, variables, tenant, interceptor]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -879,9 +997,12 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Restore build outputs
+        uses: ./.github/actions/restore-it-build
+
       - name: Run ${{ matrix.suite }} runtime tests with ${{ matrix.database }}
         working-directory: data-migrator
-        run: mvn verify -P${{ matrix.database }},integration,runtime-${{ matrix.suite }}
+        run: mvn verify -P${{ matrix.database }},integration,runtime-${{ matrix.suite }} -pl qa/integration-tests
 
   # History integration tests for non-H2 databases (label-gated on PRs)
   it-history-db:
@@ -1102,6 +1223,15 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Pintegration,identity-only
+          artifact-name: c8-snapshot-it-identity-h2
+
       - name: Run identity tests with H2
         working-directory: data-migrator
         run: mvn verify -Pintegration,identity-only
@@ -1257,7 +1387,10 @@ jobs:
       id-token: write
     needs: [read-versions]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Mitigation, not a root-cause fix (#4444): 5 of 88 nightlies hit the old 30-minute limit while
+    # successful runs took 24.2 min (p50) to 29.3 min (p99). The variance is in the dependency
+    # resolving recipes tests, and whether the network or the runner causes it is not known.
+    timeout-minutes: 45
     if: |
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
@@ -1467,7 +1600,7 @@ jobs:
         database: [postgresql, postgresql-15, oracle, oracle-19, mysql, mariadb, mariadb-10, sqlserver]
         camunda-version: ${{ fromJSON(needs.read-versions.outputs.camunda-versions) }}
         # Keep every test fork below Surefire's 65-minute hang detector.
-        suite: [runtime-core, runtime-element, runtime-jobtype, runtime-variables, history-only, identity-only]
+        suite: [runtime-core, runtime-element, runtime-jobtype, runtime-variables, runtime-tenant, runtime-interceptor, history-only, identity-only]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1502,6 +1635,15 @@ jobs:
           vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
+      - name: Record resolved Camunda 8 snapshot and MyBatis versions
+        # Nightly drift diagnostics (#4482). Never fails the job.
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.database == 'postgresql' && matrix.suite == 'runtime-core'
+        continue-on-error: true
+        uses: ./.github/actions/record-c8-snapshot
+        with:
+          maven-args: -Ppostgresql,integration,runtime-core -Dversion.camunda-8=${{ matrix.camunda-version }} -Dc8.api=${{ matrix.camunda-version == needs.read-versions.outputs.camunda-8-previous-version && 'previous' || 'current' }}
+          artifact-name: c8-snapshot-matrix-${{ matrix.camunda-version }}
+
       - name: Run ${{ matrix.suite }} tests with ${{ matrix.database }} (Camunda ${{ matrix.camunda-version }})
         working-directory: data-migrator
         run: >-
@@ -1529,6 +1671,7 @@ jobs:
       - diagram-converter-frontend
       - diagram-converter-windows
       - compile-previous-version
+      - it-build
       - it-runtime-h2
       - it-history-h2
       - it-history-h2-windows
@@ -1541,7 +1684,7 @@ jobs:
       contents: read
     env:
       EXPECT_NPM_AUDIT: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.npm-deps == 'true' }}
-      EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+      EXPECT_DISTRO: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.data-migrator == 'true' || needs.detect-changes.outputs.shared == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:runtime') || contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') || contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') || contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') || contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') || contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') || contains(github.event.pull_request.labels.*.name, 'ci:db:all') }}
       EXPECT_CODE_CONVERSION: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true' }}
       EXPECT_CODE_CONVERSION_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (needs.detect-changes.outputs.code-conversion == 'true' || needs.detect-changes.outputs.shared == 'true')) }}
       EXPECT_DIAGRAM_CONVERTER: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.diagram-converter == 'true' || needs.detect-changes.outputs.shared == 'true' }}
@@ -1589,6 +1732,7 @@ jobs:
               { key: "diagram-converter-frontend", label: "diagram-converter-frontend", expected: parseBool(process.env.EXPECT_DIAGRAM_CONVERTER_FRONTEND) },
               { key: "diagram-converter-windows", label: "diagram-converter-windows", expected: parseBool(process.env.EXPECT_DIAGRAM_CONVERTER_WINDOWS) },
               { key: "compile-previous-version", label: "compile-previous-version", expected: parseBool(process.env.EXPECT_COMPILE_PREVIOUS) },
+              { key: "it-build", label: "it-build", expected: parseBool(process.env.EXPECT_RUNTIME_H2), blockOnRed: true },
               { key: "it-runtime-h2", label: "it-runtime-h2", expected: parseBool(process.env.EXPECT_RUNTIME_H2) },
               { key: "it-history-h2", label: "it-history-h2", expected: parseBool(process.env.EXPECT_HISTORY_H2) },
               { key: "it-history-h2-windows", label: "it-history-h2-windows", expected: parseBool(process.env.EXPECT_HISTORY_H2_WINDOWS) },
@@ -1606,6 +1750,11 @@ jobs:
                 result,
               });
               if (!check.expected) {
+                // A shared build that failed blocks even when its consumers are not expected;
+                // an intentional skip does not.
+                if (check.blockOnRed && !["success", "skipped"].includes(result)) {
+                  failing.push(`${check.label} finished with '${result}'`);
+                }
                 continue;
               }
               if (result === "skipped") {
@@ -1720,6 +1869,7 @@ jobs:
       - diagram-converter-frontend
       - compile-previous-version
       - diagram-converter-windows
+      - it-build
       - it-runtime-h2
       - it-history-h2
       - it-history-h2-windows
