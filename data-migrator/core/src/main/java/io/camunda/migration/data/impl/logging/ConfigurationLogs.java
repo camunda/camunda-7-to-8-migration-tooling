@@ -27,7 +27,7 @@ public class ConfigurationLogs {
   public static final String ERROR_PARSING_CONFIGURATION = "An exception occurred while parsing interceptor configuration.";
   public static final String C8_SCHEMA_PROPERTY_ERROR = "Could not determine property for C8 database schema creation.";
   public static final String JDBC_DRIVER_CLASS_NOT_FOUND_ERROR = "Configured JDBC driver [{}] was not found on the classpath. Please make sure that the JDBC driver jar is in the configuration/userlib/ directory.";
-  public static final String INVALID_IDENTITY_PROPERTIES_ERROR = "Invalid property combination: skip-groups cannot be enabled if skip-users is disabled";
+  public static final String INVALID_IDENTITY_PROPERTIES_ERROR = "Invalid property combination: camunda.migrator.identity.skip-groups=true requires camunda.migrator.identity.skip-users=true. Either set skip-users to true or set skip-groups to false.";
   public static final String LEGACY_ID_PREFIX_BLANK_ERROR = "Invalid property camunda.migrator.history.legacy-id-prefix: the prefix must not be blank. Remove the property to use the default '%s', or configure a non-blank value.";
   public static final String LEGACY_ID_PREFIX_TOO_LONG_ERROR = "Invalid property camunda.migrator.history.legacy-id-prefix '%s': the prefix must not exceed %d characters.";
   public static final String LEGACY_ID_PREFIX_INVALID_CHARS_ERROR = "Invalid property camunda.migrator.history.legacy-id-prefix '%s': the prefix must start with a letter or underscore and may only contain letters, digits, '.', '-' and '_'.";
