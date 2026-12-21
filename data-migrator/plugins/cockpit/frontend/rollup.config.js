@@ -14,7 +14,7 @@ import presetReact from "@babel/preset-react";
 import resolve from "@rollup/plugin-node-resolve";
 import commonjs from "@rollup/plugin-commonjs";
 import replace from "@rollup/plugin-replace";
-import scss from "rollup-plugin-scss";
+import * as sass from "sass";
 
 const babel = () => ({
   name: "babel",
@@ -39,6 +39,37 @@ const babel = () => ({
     };
   }
 });
+
+const scss = ({ fileName }) => {
+  const styles = new Map();
+
+  return {
+    name: "scss",
+    buildStart() {
+      styles.clear();
+    },
+    async transform(_, id) {
+      if (!id.endsWith(".scss")) {
+        return null;
+      }
+
+      const { css } = await sass.compileAsync(id);
+      styles.set(id, css);
+      return "";
+    },
+    generateBundle() {
+      if (styles.size === 0) {
+        return;
+      }
+
+      this.emitFile({
+        type: "asset",
+        fileName,
+        source: [...styles.values()].join("\n")
+      });
+    }
+  };
+};
 
 export default {
   input: "src/plugin.js",
