@@ -33,12 +33,12 @@
     <version.camunda-8.previous>8.10.2</version.camunda-8.previous>
     <camunda8.docker.image>camunda/camunda:SNAPSHOT</camunda8.docker.image>
     <version.elasticsearch>8.19.6</version.elasticsearch>
-    <version.spring-boot>4.2.0</version.spring-boot>
-    <version.spring-framework>7.1.0</version.spring-framework>
+    <version.spring-boot>4.2.1</version.spring-boot>
+    <version.spring-framework>7.1.1</version.spring-framework>
     <version.jackson-bom>2.23.1</version.jackson-bom>
     <version.jackson-3-bom>3.3.1</version.jackson-3-bom>
     <version.log4j-bom>2.26.1</version.log4j-bom>
-    <logback.version>1.6.9</logback.version>
+    <logback.version>1.6.10</logback.version>
     <tomcat.version>11.0.30</tomcat.version>
     <version.netty>4.2.22.Final</version.netty>
     <version.protobuf>4.37.0</version.protobuf>
