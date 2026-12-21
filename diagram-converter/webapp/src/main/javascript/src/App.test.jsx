@@ -458,7 +458,7 @@ describe("example diagram", () => {
         name: getPlatformVersionAriaLabel(earlierStableVersion),
       })
     );
-    fireEvent.click(screen.getByRole("button", { name: /Analyze and convert to Camunda/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze and convert/ }));
 
     await screen.findByRole("button", { name: "Download request-review.bpmn" });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/check", "/convert"]);
