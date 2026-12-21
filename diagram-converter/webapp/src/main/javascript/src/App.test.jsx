@@ -484,6 +484,51 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("example diagram", () => {
+  it("waits for the user to configure and run the sample through the normal converter", async () => {
+    configureBatchResponses({
+      "request-review.bpmn": { checkResponseJson: [], convertedContent: "<xml/>" },
+    });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load example" }));
+
+    expect(screen.getByText("request-review.bpmn")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load example" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download example BPMN" })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("radio", { name: "8.9 Earlier stable" }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze and convert to Camunda/ }));
+
+    await screen.findByRole("button", { name: "Download request-review.bpmn" });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/check", "/convert"]);
+    for (const [, request] of fetchMock.mock.calls) {
+      expect(request.body.get("platformVersion")).toBe("8.9");
+      const file = request.body.get("file");
+      expect(file.name).toBe("request-review.bpmn");
+      expect(await file.text()).toContain('id="RequestReview"');
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to configure" }));
+    expect(screen.getByText("request-review.bpmn")).toBeTruthy();
+  });
+
+  it("offers the sample only when the file list is empty", () => {
+    testState.files.push(mockFile("uploaded.bpmn"));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
+    expect(screen.queryByRole("button", { name: "Load example" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove uploaded.bpmn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove request-review.bpmn" }));
+
+    expect(screen.getByRole("button", { name: "Load example" })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("analysis findings preview", () => {
   it("renders findings from the analysis response, including documentation links", async () => {
     const documentationUrl = "https://docs.example.com/service-task";
@@ -1203,27 +1248,51 @@ describe("accessibility", () => {
 });
 
 describe("target platform version", () => {
-  it("offers versions 8.0 through 8.11 and defaults to the latest stable", () => {
+  it("offers versions 8.8 through 8.11 as buttons and defaults to the latest stable", () => {
     render(<App />);
 
-    const versionSelect = screen.getByRole("combobox", {
+    const versionGroup = screen.getByRole("radiogroup", {
       name: "Target Camunda 8 version",
     });
-    expect(Array.from(versionSelect.options).map((option) => option.value)).toEqual([
-      "8.0",
-      "8.1",
-      "8.2",
-      "8.3",
-      "8.4",
-      "8.5",
-      "8.6",
-      "8.7",
-      "8.8",
-      "8.9",
-      "8.10",
-      "8.11",
+    const versionButtons = within(versionGroup).getAllByRole("radio");
+    expect(
+      versionButtons.map((button) => button.getAttribute("aria-label"))
+    ).toEqual([
+      "8.8 Oldest supported",
+      "8.9 Earlier stable",
+      "8.10 Latest stable",
+      "8.11 Next version",
     ]);
-    expect(versionSelect.value).toBe("8.10");
+    expect(
+      versionButtons.find(
+        (button) =>
+          button.getAttribute("aria-label") === "8.10 Latest stable"
+      )?.getAttribute("aria-checked")
+    ).toBe("true");
+    expect(
+      versionButtons.filter(
+        (button) => button.getAttribute("aria-checked") === "true"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("supports arrow-key navigation through the button selector", () => {
+    render(<App />);
+
+    const versionGroup = screen.getByRole("radiogroup", {
+      name: "Target Camunda 8 version",
+    });
+    const selectedButton = within(versionGroup).getByRole("radio", {
+      name: "8.10 Latest stable",
+    });
+
+    fireEvent.keyDown(selectedButton, { key: "ArrowLeft" });
+
+    const previousButton = within(versionGroup).getByRole("radio", {
+      name: "8.9 Earlier stable",
+    });
+    expect(previousButton.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(previousButton);
   });
 
   it("sends the selected version to the check and convert endpoints", async () => {
@@ -1234,9 +1303,8 @@ describe("target platform version", () => {
     });
     render(<App />);
 
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Target Camunda 8 version" }),
-      { target: { value: "8.9" } }
+    fireEvent.click(
+      screen.getByRole("radio", { name: "8.9 Earlier stable" })
     );
     fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
 
@@ -1443,6 +1511,9 @@ describe("output filenames", () => {
     });
     render(<App />);
     fireEvent.click(
+      screen.getByRole("radio", { name: "8.9 Earlier stable" })
+    );
+    fireEvent.click(
       screen.getByRole("checkbox", { name: "Use the uploaded file names" })
     );
     fireEvent.click(screen.getByRole("button", { name: "Upload test file" }));
@@ -1480,6 +1551,7 @@ describe("output filenames", () => {
       );
       expect(batchCall).toBeTruthy();
       expect(batchCall[1].body.get("preserveOriginalFilename")).toBe("true");
+      expect(batchCall[1].body.get("platformVersion")).toBe("8.9");
       expect(Array.from(batchCall[1].body.entries())).toHaveLength(9);
     });
   });

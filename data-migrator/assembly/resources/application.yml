@@ -39,6 +39,12 @@ camunda:
     #  - class-name: io.camunda.migration.data.impl.interceptor.ByteArrayVariableValidator
     #    # Disable built-in interceptors by setting enabled to false
     #    enabled: false
+    #  # Opt-in: convert XML variables (XML Object and Spin XML) to JSON instead of migrating them as strings
+    #  - class-name: io.camunda.migration.data.impl.interceptor.XmlToJsonVariableTransformer
+    #    properties:
+    #      include-root-element: true # Keep the root element as the top-level key (default: true)
+    #      attribute-prefix: "@"      # Prefix for keys created from XML attributes (default: "@")
+    #      text-key: "#text"          # Key for text of elements that also have attributes or children (default: "#text")
     #  # Entity transformers
     #  - class-name: io.camunda.migration.data.impl.interceptor.history.entity.ProcessInstanceTransformer
     #    enabled: false
@@ -100,6 +106,7 @@ camunda:
 #      # Skip the migration of users (enable when  IdP is configured for users; default: false)
 #      skip-users: false
 #      # Skip the migration of groups (enable when  IdP is configured for groups; default: false)
+#      # Requires skip-users: true; the migrator fails on startup if skip-groups is enabled while skip-users is disabled.
 #      skip-groups: false
 #      sync:
 #        # Timeout in milliseconds for identity synchronization operations (default: 3000)
