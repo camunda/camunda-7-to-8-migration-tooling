@@ -1,0 +1,28 @@
+name: Maintenance CI
+
+# Scheduled workflows only run from the default branch, so this workflow
+# dispatches the full CI on each maintenance branch once a week.
+# 19:00 UTC is 20:00 CET (21:00 CEST).
+
+on:
+  schedule:
+    - cron: "0 19 * * 0"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    name: Dispatch CI on ${{ matrix.branch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [maintenance/0.2, maintenance/0.3, maintenance/8.10]
+    steps:
+      - name: Dispatch CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "${{ matrix.branch }}"
