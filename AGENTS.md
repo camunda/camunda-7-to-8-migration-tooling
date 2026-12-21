@@ -319,6 +319,8 @@ GitHub Actions runs on pull requests, pushes to `main` and `maintenance/*`, and 
 
 `npm-audit` gates a pull request only when it changes an npm manifest (`package.json` or `package-lock.json`) of an audited frontend or e2e project; it always runs on `workflow_dispatch`. Scheduled runs exist only on the default branch, so on a maintenance branch a new advisory against existing dependencies is found only by a manual run of `CI` on the branch. A pull request that changes only the cockpit frontend or e2e-tests npm manifests skips `it-runtime-h2` and `it-identity-h2` (unless the `ci:runtime` or `ci:identity` label selects them); the history, e2e and default PostgreSQL database jobs still run.
 
+Linux jobs that pull Docker images (Testcontainers, Camunda Process Test, e2e) run `./.github/actions/configure-docker-registry-mirror` right after checkout. It routes Docker Hub pulls through `mirror.gcr.io`, and Docker falls back to Docker Hub when the mirror misses. Add it to any new job of this kind before any container starts, because it restarts the Docker daemon. A job that runs a moving engine tag, such as `camunda/camunda:SNAPSHOT`, must list it in the action's `fresh-images` input. Docker does not fall back when the mirror serves a stale copy, so the action skips the mirror when its digest for a listed tag differs from Docker Hub's. Its tests are in `.github/scripts/test_configure_registry_mirror.py`.
+
 Use this release-line mapping for backports:
 
 | Maintenance branch | Camunda release line |
