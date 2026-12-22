@@ -23,6 +23,14 @@
 				<scope>import</scope>
 				<type>pom</type>
 			</dependency>
+			<!-- CVE-2026-118042: Camunda 8 client dependencies bring in an affected Guava. -->
+			<dependency>
+				<groupId>com.google.guava</groupId>
+				<artifactId>guava-bom</artifactId>
+				<version>${version.guava}</version>
+				<scope>import</scope>
+				<type>pom</type>
+			</dependency>
 			<dependency>
 				<groupId>org.apache.logging.log4j</groupId>
 				<artifactId>log4j-bom</artifactId>
