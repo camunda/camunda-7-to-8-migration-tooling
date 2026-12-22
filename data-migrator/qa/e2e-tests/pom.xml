@@ -5,7 +5,7 @@
   <parent>
     <groupId>io.camunda</groupId>
     <artifactId>camunda-7-to-8-data-migrator-qa</artifactId>
-    <version>0.2.10-SNAPSHOT</version>
+    <version>0.2.12-SNAPSHOT</version>
   </parent>
 
   <artifactId>camunda-7-to-8-data-migrator-e2e-tests</artifactId>
@@ -80,9 +80,7 @@
             </goals>
             <configuration>
               <target>
-                <move file="${project.basedir}/docker-compose.yml.template"
-                      tofile="${project.basedir}/docker-compose.yml"
-                      overwrite="true"/>
+                <move file="${project.basedir}/docker-compose.yml.template" tofile="${project.basedir}/docker-compose.yml" overwrite="true" />
               </target>
             </configuration>
           </execution>
