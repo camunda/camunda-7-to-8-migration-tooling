@@ -13,13 +13,12 @@ import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_RE
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_REQUIRED_FIELD_NULL;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_FLOW_NODE;
-import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_PROCESS_INSTANCE;
 import static io.camunda.migration.data.impl.util.ConverterUtil.getNextKey;
 
 import io.camunda.db.rdbms.write.domain.FlowNodeInstanceDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
-import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.logging.HistoryMigratorLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import java.util.Date;
@@ -27,7 +26,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.camunda.bpm.engine.history.HistoricActivityInstance;
-import io.camunda.search.entities.ProcessInstanceEntity;
 import org.springframework.stereotype.Service;
 
 /**
@@ -85,28 +83,19 @@ public class FlowNodeMigrator extends HistoryEntityMigrator<HistoricActivityInst
       HistoryMigratorLogs.migratingHistoricFlowNode(c7FlowNodeId);
 
       var flowNodeInstanceKey = getNextKey();
+      var skipReasons = new SkipReasons();
       var builder = new FlowNodeInstanceDbModel.FlowNodeInstanceDbModelBuilder();
       builder.flowNodeInstanceKey(flowNodeInstanceKey);
 
       String c7ProcessInstanceId = c7FlowNode.getProcessInstanceId();
-      var processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId);
+      builder.processDefinitionKey(findProcessDefinitionKey(c7FlowNode.getProcessDefinitionId(), skipReasons));
+      var processInstance = findProcessInstanceByC7Id(c7ProcessInstanceId, skipReasons);
       if (processInstance != null) {
         var processInstanceKey = processInstance.processInstanceKey();
-        var processDefinitionKey = findProcessDefinitionKey(c7FlowNode.getProcessDefinitionId());
 
         builder.processInstanceKey(processInstanceKey)
             .treePath(generateTreePath(processInstanceKey, flowNodeInstanceKey))
-            .processDefinitionKey(processDefinitionKey)
             .endDate(calculateCompletionDateForChild(processInstance.endDate(), c7FlowNode.getEndTime()));
-
-        String c7RootProcessInstanceId = c7FlowNode.getRootProcessInstanceId();
-        if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-          ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
-          if (rootProcessInstance != null) {
-            builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey())
-                .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
-          }
-        }
 
         Long flowNodeScopeKey = resolveFlowNodeScopeKey(c7FlowNode, processInstanceKey);
         if (flowNodeScopeKey != null) {
@@ -114,32 +103,34 @@ public class FlowNodeMigrator extends HistoryEntityMigrator<HistoricActivityInst
         }
       }
 
-      FlowNodeInstanceDbModel dbModel = convert(C7Entity.of(c7FlowNode), builder);
-
-      if (dbModel.processInstanceKey() == null) {
-        throw new EntitySkippedException(c7FlowNode, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+      String c7RootProcessInstanceId = c7FlowNode.getRootProcessInstanceId();
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
+      if (rootProcessInstanceKey != null) {
+        builder.rootProcessInstanceKey(rootProcessInstanceKey)
+            .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
       }
 
-      if (dbModel.processDefinitionKey() == null) {
-        throw new EntitySkippedException(c7FlowNode, SKIP_REASON_MISSING_PROCESS_DEFINITION);
-      }
+      var c7Entity = C7Entity.of(c7FlowNode);
+      FlowNodeInstanceDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (dbModel.flowNodeScopeKey() == null) {
-        throw new EntitySkippedException(c7FlowNode, SKIP_REASON_MISSING_PARENT_FLOW_NODE);
-      }
-
-      if (dbModel.rootProcessInstanceKey() == null) {
-        throw new EntitySkippedException(c7FlowNode, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
-      }
+      boolean processInstanceMissing = dbModel.processInstanceKey() == null;
+      skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+      skipReasons.addIf(dbModel.processDefinitionKey() == null, SKIP_REASON_MISSING_PROCESS_DEFINITION);
+      // the parent flow node can only be resolved once the process instance is migrated
+      skipReasons.addIf(!processInstanceMissing && dbModel.flowNodeScopeKey() == null, SKIP_REASON_MISSING_PARENT_FLOW_NODE);
+      skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), c7RootProcessInstanceId,
+          c7ProcessInstanceId, processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
 
       // The built-in FlowNodeTransformer always sets these, but a custom interceptor may null them.
       // C8 enforces them as non-null, so skip rather than write a row Operate cannot read.
-      assertRequiredFieldPresent(c7FlowNode, "flowNodeInstanceKey", dbModel.flowNodeInstanceKey());
-      assertRequiredFieldPresent(c7FlowNode, "flowNodeId", dbModel.flowNodeId());
-      assertRequiredFieldPresent(c7FlowNode, "type", dbModel.type());
-      assertRequiredFieldPresent(c7FlowNode, "state", dbModel.state());
-      assertRequiredFieldPresent(c7FlowNode, "processDefinitionId", dbModel.processDefinitionId());
-      assertRequiredFieldPresent(c7FlowNode, "tenantId", dbModel.tenantId());
+      addIfRequiredFieldMissing(skipReasons, "flowNodeInstanceKey", dbModel.flowNodeInstanceKey());
+      addIfRequiredFieldMissing(skipReasons, "flowNodeId", dbModel.flowNodeId());
+      addIfRequiredFieldMissing(skipReasons, "type", dbModel.type());
+      addIfRequiredFieldMissing(skipReasons, "state", dbModel.state());
+      addIfRequiredFieldMissing(skipReasons, "processDefinitionId", dbModel.processDefinitionId());
+      addIfRequiredFieldMissing(skipReasons, "tenantId", dbModel.tenantId());
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertFlowNodeInstance(dbModel);
 
@@ -160,10 +151,8 @@ public class FlowNodeMigrator extends HistoryEntityMigrator<HistoricActivityInst
     return processInstanceKey + "/" + elementInstanceKey;
   }
 
-  protected void assertRequiredFieldPresent(HistoricActivityInstance c7FlowNode, String field, Object value) {
-    if (value == null) {
-      throw new EntitySkippedException(c7FlowNode, String.format(SKIP_REASON_REQUIRED_FIELD_NULL, field));
-    }
+  protected void addIfRequiredFieldMissing(SkipReasons skipReasons, String field, Object value) {
+    skipReasons.addIf(value == null, String.format(SKIP_REASON_REQUIRED_FIELD_NULL, field));
   }
 
   protected Long resolveFlowNodeScopeKey(HistoricActivityInstance c7FlowNode,

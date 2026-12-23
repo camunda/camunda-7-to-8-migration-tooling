@@ -7,21 +7,31 @@
  */
 package io.camunda.migration.data.qa.persistence;
 
+import static io.camunda.migration.data.impl.logging.RuntimeMigratorLogs.SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR;
 import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.MULTI_INSTANCE_LOOP_CHARACTERISTICS_ERROR;
+import static io.camunda.migration.data.impl.logging.RuntimeValidatorLogs.NO_C8_DEPLOYMENT_ERROR;
+import static io.camunda.migration.data.impl.util.SkipReasons.DELIMITER;
+import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.camunda.migration.data.RuntimeMigrator;
 import io.camunda.migration.data.config.property.MigratorProperties;
 import io.camunda.migration.data.impl.persistence.IdKeyDbModel;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE;
 import io.camunda.migration.data.qa.util.WhiteBox;
 import io.camunda.migration.data.qa.runtime.RuntimeMigrationAbstractTest;
+import io.github.netmikey.logunit.api.LogCapturer;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 
 public class SaveSkipReasonTest extends RuntimeMigrationAbstractTest {
+
+  @RegisterExtension
+  protected final LogCapturer logs = LogCapturer.create().captureForType(RuntimeMigrator.class);
 
   @Autowired
   protected IdKeyMapper idKeyMapper;
@@ -54,6 +64,28 @@ public class SaveSkipReasonTest extends RuntimeMigrationAbstractTest {
     IdKeyDbModel savedInstance = skippedInstances.getFirst();
     assertThat(savedInstance.getC8Key()).isNull();
     assertThat(savedInstance.getSkipReason()).isEqualTo(String.format(MULTI_INSTANCE_LOOP_CHARACTERISTICS_ERROR, "multiUserTask"));
+  }
+
+  @Test
+  @WhiteBox
+  public void shouldSaveAllSkipReasons() {
+    // given
+    migratorProperties.setSaveSkipReason(true);
+    deployer.deployCamunda7Process("multiInstanceProcess.bpmn");
+    var processInstance = runtimeService.startProcessInstanceByKey("multiInstanceProcess");
+
+    // when
+    runtimeMigrator.start();
+
+    // then
+    String expectedSkipReason = String.format(NO_C8_DEPLOYMENT_ERROR, "multiInstanceProcess", processInstance.getId())
+        + DELIMITER + String.format(MULTI_INSTANCE_LOOP_CHARACTERISTICS_ERROR, "multiUserTask");
+    logs.assertContains(formatMessage(SKIPPING_PROCESS_INSTANCE_VALIDATION_ERROR, processInstance.getId(), expectedSkipReason));
+
+    List<IdKeyDbModel> skippedInstances = idKeyMapper.findSkippedByTypeWithOffset(TYPE.RUNTIME_PROCESS_INSTANCE, 0, 100);
+    assertThat(skippedInstances).singleElement()
+        .extracting(IdKeyDbModel::getSkipReason)
+        .isEqualTo(expectedSkipReason);
   }
 
   @Test
