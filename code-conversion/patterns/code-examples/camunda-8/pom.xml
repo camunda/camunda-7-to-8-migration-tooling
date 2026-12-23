@@ -91,7 +91,7 @@
 		<dependency>
 			<groupId>io.camunda</groupId>
 			<artifactId>camunda-process-test-spring</artifactId>
-			<version>8.10.13</version>
+			<version>8.10.14</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
