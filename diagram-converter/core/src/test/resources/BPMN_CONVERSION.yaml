@@ -1055,6 +1055,90 @@ categories:
         expectedMessages: |
           <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
           <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'scriptTask' was mapped. Is now available as header 'resultVariable'.</conversion:message>
+      - name: Script connector ignores a custom result variable header
+        description: The script connector reads its result variable from the fixed 'resultVariable' header, so the configured header only applies to other job workers.
+        properties:
+          resultVariableHeader: returnValue
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
+            <bpmn:script>#{echo}</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="JUEL" scriptFormat="juel" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <extensionElements>
+              <zeebe:ioMapping>
+                <zeebe:input source="={}" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="juel" target="script.language"/>
+                <zeebe:input source="#{echo}" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskHeaders>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+                <zeebe:header key="resultVariable" value="result"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'scriptTask' was mapped. Is now available as header 'resultVariable'.</conversion:message>
+      - name: Script connector checks the fixed result variable header for conflicts
+        properties:
+          resultVariableHeader: returnValue
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders xmlns:zeebe="http://camunda.org/schema/zeebe/1.0">
+                <zeebe:header key="resultVariable" value="otherResult"/>
+              </zeebe:taskHeaders>
+            </bpmn:extensionElements>
+            <bpmn:script>#{echo}</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="JUEL" scriptFormat="juel" startQuantity="1" zeebe:modelerTemplate="io.camunda.community:script-connector" zeebe:modelerTemplateVersion="1">
+            <bpmn:extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="resultVariable" value="otherResult"/>
+                <zeebe:header key="elementTemplateId" value="io.camunda.community:script-connector"/>
+                <zeebe:header key="elementTemplateVersion" value="1"/>
+              </zeebe:taskHeaders>
+              <zeebe:ioMapping>
+                <zeebe:input source="={}" target="context"/>
+                <zeebe:input source="embedded" target="script.type"/>
+                <zeebe:input source="juel" target="script.language"/>
+                <zeebe:input source="#{echo}" target="script.embedded"/>
+              </zeebe:ioMapping>
+              <zeebe:taskDefinition type="io.camunda.community:script-connector:1"/>
+            </bpmn:extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script task was converted to the community script connector, which must run in your connector runtime. The connector only binds the variables of its 'context' input, which defaults to an empty map; map the process variables required by the script.</conversion:message>
+          <conversion:message severity="WARNING">Element 'scriptTask' already defines task header 'resultVariable' with a different value. The existing value was kept and the converted value was not mapped. Please migrate it manually.</conversion:message>
+      - name: Legacy script worker keeps a custom result variable header
+        properties:
+          scriptJobType: legacy-script
+          resultVariableHeader: returnValue
+        givenBpmn: |
+          <bpmn:scriptTask id="script1" name="JUEL" scriptFormat="juel" camunda:resultVariable="result">
+            <bpmn:script>#{echo}</bpmn:script>
+          </bpmn:scriptTask>
+        expectedBpmn: |
+          <bpmn:scriptTask completionQuantity="1" id="script1" isForCompensation="false" name="JUEL" scriptFormat="juel" startQuantity="1">
+            <extensionElements>
+              <zeebe:taskHeaders>
+                <zeebe:header key="language" value="juel"/>
+                <zeebe:header key="script" value="#{echo}"/>
+                <zeebe:header key="returnValue" value="result"/>
+              </zeebe:taskHeaders>
+              <zeebe:taskDefinition type="legacy-script"/>
+            </extensionElements>
+          </bpmn:scriptTask>
+        expectedMessages: |
+          <conversion:message severity="REVIEW">Script format 'juel' was set to header 'language'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Element 'scriptTask' was transformed. Currently, script tasks are implemented like service tasks with job type 'legacy-script'. Please review your implementation.</conversion:message>
+          <conversion:message severity="REVIEW">Script was set to header 'script'. Please review.</conversion:message>
+          <conversion:message severity="REVIEW">Attribute 'resultVariable' on 'scriptTask' was mapped. Is now available as header 'returnValue'.</conversion:message>
       - name: Convert Groovy external script
         givenBpmn: |
           <bpmn:scriptTask id="script1" name="Groovy External" scriptFormat="groovy" camunda:resource="org/camunda/bpm/task.groovy">
