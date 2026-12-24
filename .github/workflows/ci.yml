@@ -264,7 +264,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -350,7 +350,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -459,7 +459,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -532,7 +532,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -604,7 +604,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -641,7 +641,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -709,7 +709,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -773,7 +773,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -871,7 +871,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -969,7 +969,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
           job_name_override: it-runtime-h2/${{ matrix.shard }}
@@ -1040,7 +1040,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1156,7 +1156,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
           job_name_override: it-runtime-db/${{ matrix.database }}/${{ matrix.suite }}
@@ -1218,7 +1218,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
           job_name_override: it-history-db/${{ matrix.database }}
@@ -1284,7 +1284,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1355,7 +1355,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1434,7 +1434,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1495,7 +1495,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
           job_name_override: it-identity-db/${{ matrix.database }}
@@ -1601,7 +1601,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1677,7 +1677,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1740,7 +1740,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1834,7 +1834,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
 
@@ -1924,7 +1924,7 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
           job_name_override: it-database-camunda-matrix/${{ matrix.database }}/${{ matrix.camunda-version }}/${{ matrix.suite }}
@@ -2175,6 +2175,6 @@ jobs:
       - name: Submit build status
         if: always()
         continue-on-error: true
-        uses: camunda/infra-global-github-actions/submit-build-status@9547751e1748d096c559639f012fd6c20315e8ab # submit-build-status-1.4.1
+        uses: camunda/infra-global-github-actions/submit-build-status@00818ae9b5eac1a6937144ae568add6f59dd1c28 # submit-build-status-1.4.2
         with:
           build_status: ${{ job.status }}
