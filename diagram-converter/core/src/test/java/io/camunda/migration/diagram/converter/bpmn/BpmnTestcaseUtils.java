@@ -63,6 +63,7 @@ public class BpmnTestcaseUtils {
                      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                      xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                      xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                     xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
                      xmlns:modeler="http://camunda.org/schema/modeler/1.0"
                      targetNamespace="http://camunda.org/examples"
                      modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.23.0">
