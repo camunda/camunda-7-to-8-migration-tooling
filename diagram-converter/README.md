@@ -110,7 +110,10 @@ By default, non-FEEL script tasks are converted to the community
 [Script Connector](https://github.com/camunda-community-hub/script-connector)
 (`io.camunda.community:script-connector:1`), configured like its element template.
 Install the connector in the target runtime and map the process variables the script
-needs into its `context` input, which the converter initializes to an empty map.
+needs into its `context` input, which the converter initializes to an empty map unless
+the task already maps `context` or one of its fields. Existing input mappings for the
+connector's `script.*` inputs are reused when they match; conflicting ones are kept
+and reported for manual review.
 External script resources without a scheme or with `classpath://` are rewritten to the
 connector's `classpath:` form; the connector derives their language from the file suffix.
 `deployment://` resources, expressions and other schemes are reported for manual migration.
