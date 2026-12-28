@@ -1,0 +1,45 @@
+name: CI label gate
+
+# Posts the `CI Summary Gate` commit status for the runs of `ci:` labels, for pull requests to every
+# branch and from forks. `workflow_run` runs the default branch's copy of this file with a write
+# token, so it must never check out, download or execute anything that comes from a pull request.
+on:
+  workflow_run:
+    workflows: [CI, CI label escalation]
+    types: [requested, in_progress, completed]
+
+permissions: {}
+
+jobs:
+  report:
+    name: Report to the merge gate
+    # Every start and end of a `ci:` label run, and the end of every pull request run of CI.
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      (startsWith(github.event.workflow_run.display_title, 'CI label escalation: ci:') ||
+      (github.event.workflow_run.name == 'CI' && github.event.action == 'completed'))
+    # One writer per head commit at a time. Each reads the current state of all runs, so GitHub may
+    # drop a queued one in favour of a newer one without losing anything.
+    concurrency:
+      group: ci-label-gate-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+    steps:
+      - name: Checkout CI scripts from the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Set the status
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 3
+          script: |
+            await require('./.github/scripts/ci_label_gate.js')({ github, context });
