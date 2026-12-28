@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 CI = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
+CI_LABEL = CI.with_name("ci-label.yml")
 
 # Jobs that run no tests: the gate itself, and the job that retries runs after infrastructure errors.
 NOT_GATED = {"ci-summary", "rerun-failed-jobs"}
@@ -77,6 +78,13 @@ class CiGateTest(unittest.TestCase):
 
     def test_gate_needs_every_job(self):
         self.assertEqual(set(), self.jobs - NOT_GATED - set(self.needs), "add these jobs to ci-summary")
+
+    def test_label_runs_are_recognizable_by_the_merge_gate(self):
+        # ci-label-gate.yml on the default branch mirrors the runs with this title as a required status.
+        self.assertIn(
+            '\nrun-name: "CI label escalation: ${{ github.event.label.name }}"\n',
+            CI_LABEL.read_text(encoding="utf-8"),
+        )
 
     def test_all_success_passes(self):
         everything = {job: "success" for job in self.needs}
