@@ -4,7 +4,32 @@ on:
   pull_request:
     types: [labeled, unlabeled]
 
+# The run's summary check is named `CI label escalation / CI Summary Gate`, which branch protection
+# does not require. `block-merge` and `report` mirror the run onto the head commit as a status named
+# `CI Summary Gate`, so the merge is blocked while the run is in progress and when it is red.
 jobs:
+  block-merge:
+    name: Block merge during the label run
+    if: startsWith(github.event.label.name, 'ci:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+    steps:
+      - name: Checkout CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Set the pending status
+        uses: actions/github-script@v9
+        with:
+          script: |
+            await require('./.github/scripts/label_gate_status.js')({ github, context, own: 'pending' });
+
   ci:
     name: CI label escalation
     if: startsWith(github.event.label.name, 'ci:')
@@ -14,3 +39,29 @@ jobs:
       id-token: write
     uses: ./.github/workflows/ci.yml
     secrets: inherit
+
+  report:
+    name: Report the label run to the merge gate
+    needs: [block-merge, ci]
+    if: always() && startsWith(github.event.label.name, 'ci:')
+    runs-on: ubuntu-latest
+    # A successful report waits for the push run of the same commit to finish.
+    timeout-minutes: 360
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+    steps:
+      - name: Checkout CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Set the final status
+        uses: actions/github-script@v9
+        env:
+          RESULT: ${{ needs.ci.result == 'success' && 'success' || 'failure' }}
+        with:
+          script: |
+            await require('./.github/scripts/label_gate_status.js')({ github, context, own: process.env.RESULT });
