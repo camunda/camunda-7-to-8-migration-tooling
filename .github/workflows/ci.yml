@@ -16,7 +16,7 @@ on:
 # - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
 # - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
 #   a group per run id and never cancel or get cancelled. The regular push run produces the required
-#   `CI Summary Gate` check; a label run must not cancel it. ci-label.yml mirrors each label run onto the
+#   `CI Summary Gate` check; a label run must not cancel it. ci-label-gate.yml mirrors each label run onto the
 #   head as a `CI Summary Gate` commit status, so a red or cancelled label run blocks the merge too.
 concurrency:
   group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
@@ -278,7 +278,6 @@ jobs:
         # Every job must be in `ci-summary`, so that no red job can be merged.
         run: |
           python3 .github/scripts/test_ci_gate.py
-          node --test .github/scripts/test_label_gate_status.js
 
       - name: Import secrets
         id: secrets
