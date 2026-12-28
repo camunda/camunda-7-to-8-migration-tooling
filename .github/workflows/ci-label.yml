@@ -1,9 +1,15 @@
 name: CI label escalation
+# ci-label-gate.yml recognizes the runs of `ci:` labels by this title.
+run-name: "CI label escalation: ${{ github.event.label.name }}"
 
 on:
   pull_request:
     types: [labeled, unlabeled]
 
+# The run's summary check is named `CI label escalation / CI Summary Gate`, which branch protection
+# does not require. ci-label-gate.yml on the default branch mirrors the run onto the head commit as a
+# status named `CI Summary Gate`, so the merge is blocked while the run is in progress and when it is
+# red. This workflow runs the pull request's code, so it gets no permission to write statuses.
 jobs:
   ci:
     name: CI label escalation
