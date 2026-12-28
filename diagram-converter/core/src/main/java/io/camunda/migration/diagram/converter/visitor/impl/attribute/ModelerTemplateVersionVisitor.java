@@ -12,10 +12,14 @@ import io.camunda.migration.diagram.converter.convertible.AbstractActivityConver
 import io.camunda.migration.diagram.converter.message.Message;
 import io.camunda.migration.diagram.converter.message.MessageFactory;
 import io.camunda.migration.diagram.converter.visitor.AbstractSupportedAttributeVisitor;
+import io.camunda.migration.diagram.converter.visitor.impl.activity.ScriptTaskVisitor;
 
 public class ModelerTemplateVersionVisitor extends AbstractSupportedAttributeVisitor {
   @Override
   protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
+    if (ScriptTaskVisitor.usesScriptConnectorTemplate(context)) {
+      return MessageFactory.scriptConnectorModelerTemplate(attributeLocalName(), attribute);
+    }
     context.addConversion(
         AbstractActivityConvertible.class, c -> c.setZeebeModelerTemplateVersion(attribute));
     return MessageFactory.modelerTemplateVersion();

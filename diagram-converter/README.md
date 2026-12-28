@@ -111,6 +111,9 @@ By default, non-FEEL script tasks are converted to the community
 (`io.camunda.community:script-connector:1`), configured like its element template.
 Install the connector in the target runtime and map the process variables the script
 needs into its `context` input, which the converter initializes to an empty map.
+The connector element template replaces a Camunda 7 `modelerTemplate`/`modelerTemplateVersion`
+on the task, and existing `elementTemplateId`/`elementTemplateVersion` task headers with
+different values are kept and reported.
 External script resources without a scheme or with `classpath://` are rewritten to the
 connector's `classpath:` form; the connector derives their language from the file suffix.
 `deployment://` resources, expressions and other schemes are reported for manual migration.
