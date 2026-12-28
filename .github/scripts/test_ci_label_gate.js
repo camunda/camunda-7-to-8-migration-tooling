@@ -91,6 +91,18 @@ test('posts nothing for a commit without a ci: label run', async () => {
   assert.equal(await stateFor(push(1, 'success'), [push(1, 'success'), label(2, 'skipped', 'backport')]), undefined);
 });
 
+test('a label run of a branch without the run-name counts once it has finished', async () => {
+  const untitled = (conclusion) => run('ci-label', 2, conclusion, 'fix: something');
+  assert.equal(await stateFor(untitled('failure'), [push(1, 'success')]), 'failure');
+  assert.equal(await stateFor(untitled('success'), [push(1, 'success')]), 'success');
+  assert.equal(await stateFor(untitled('skipped'), [push(1, 'success')]), undefined);
+  assert.equal(await stateFor(untitled('in_progress'), [push(1, 'success')]), undefined);
+});
+
+test('a cancelled run of another label does not count', async () => {
+  assert.equal(await stateFor(label(2, 'cancelled', 'backport'), [push(1, 'success')]), undefined);
+});
+
 test('the workflows agree on the names that the gate relies on', () => {
   const workflow = (file) => fs.readFileSync(path.join(__dirname, '..', 'workflows', file), 'utf8');
   const name = (file) => /^name: (.*)$/m.exec(workflow(file))[1];

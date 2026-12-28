@@ -13,11 +13,13 @@ permissions: {}
 jobs:
   report:
     name: Report to the merge gate
-    # Every start and end of a `ci:` label run, and the end of every pull request run of CI.
+    # The end of every pull request run of both workflows, unless it was skipped as a whole, and the
+    # start of every `ci:` label run.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
-      (startsWith(github.event.workflow_run.display_title, 'CI label escalation: ci:') ||
-      (github.event.workflow_run.name == 'CI' && github.event.action == 'completed'))
+      github.event.workflow_run.conclusion != 'skipped' &&
+      (github.event.action == 'completed' ||
+      startsWith(github.event.workflow_run.display_title, 'CI label escalation: ci:'))
     # One writer per head commit at a time. Each reads the current state of all runs, so GitHub may
     # drop a queued one in favour of a newer one without losing anything.
     concurrency:
