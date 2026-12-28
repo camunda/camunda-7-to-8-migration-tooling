@@ -16,8 +16,8 @@ on:
 # - schedule, workflow_dispatch and other events get a group per run id, so they never queue or cancel.
 # - Runs started by ci-label.yml (labeled/unlabeled; it calls this file as a reusable workflow) also get
 #   a group per run id and never cancel or get cancelled. The regular push run produces the required
-#   `CI Summary Gate` check; a label run must not cancel it, and a cancelled label run would only leave a
-#   red `CI label escalation / CI Summary Gate` check on the head.
+#   `CI Summary Gate` check; a label run must not cancel it. ci-label.yml mirrors each label run onto the
+#   head as a `CI Summary Gate` commit status, so a red or cancelled label run blocks the merge too.
 concurrency:
   group: ci-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}', github.run_id) || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
@@ -267,6 +267,12 @@ jobs:
 
       - name: Test CI scripts
         run: python3 .github/scripts/test_configure_registry_mirror.py
+
+      - name: Test the merge gate
+        # Every job must be in `ci-summary`, so that no red job can be merged.
+        run: |
+          python3 .github/scripts/test_ci_gate.py
+          node --test .github/scripts/test_label_gate_status.js
 
       - name: Check runtime test shards
         # Every runtime integration test class must run in exactly one shard.
@@ -1677,6 +1683,16 @@ jobs:
       - it-history-h2-windows
       - it-identity-h2
       - e2e
+      - read-versions
+      - prepare-db-matrix
+      - it-runtime-db
+      - it-history-db
+      - it-identity-db
+      - it-history-cross-vendor
+      - code-conversion-previous-version
+      - diagram-converter-previous-version
+      - e2e-previous-version
+      - it-database-camunda-matrix
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -1696,6 +1712,9 @@ jobs:
       EXPECT_HISTORY_H2_WINDOWS: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:windows') && (contains(github.event.pull_request.labels.*.name, 'ci:history') || (needs.detect-changes.outputs.run-history == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:identity')))) }}
       EXPECT_IDENTITY_H2: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:identity') || (needs.detect-changes.outputs.run-identity == 'true' && !contains(github.event.pull_request.labels.*.name, 'ci:runtime') && !contains(github.event.pull_request.labels.*.name, 'ci:history')) }}
       EXPECT_E2E: ${{ github.event_name != 'pull_request' || needs.detect-changes.outputs.run-e2e == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:e2e') }}
+      EXPECT_DB_MATRIX: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (needs.detect-changes.outputs.run-db-default == 'true' || contains(github.event.pull_request.labels.*.name, 'ci:db:postgresql') || contains(github.event.pull_request.labels.*.name, 'ci:db:oracle') || contains(github.event.pull_request.labels.*.name, 'ci:db:mysql') || contains(github.event.pull_request.labels.*.name, 'ci:db:mariadb') || contains(github.event.pull_request.labels.*.name, 'ci:db:sqlserver') || contains(github.event.pull_request.labels.*.name, 'ci:db:all'))) }}
+      EXPECT_CROSS_VENDOR: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci:db:cross-vendor') || contains(github.event.pull_request.labels.*.name, 'ci:db:all'))) }}
+      EXPECT_PREVIOUS_VERSION: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:previous-c8-version')) }}
       CACHE_DISTRO: ${{ needs.distro.outputs.maven-cache-hit }}
       CACHE_CODE_CONVERSION: ${{ needs.code-conversion.outputs.maven-cache-hit }}
       CACHE_CODE_CONVERSION_WINDOWS: ${{ needs.code-conversion-windows.outputs.maven-cache-hit }}
@@ -1732,13 +1751,30 @@ jobs:
               { key: "diagram-converter-frontend", label: "diagram-converter-frontend", expected: parseBool(process.env.EXPECT_DIAGRAM_CONVERTER_FRONTEND) },
               { key: "diagram-converter-windows", label: "diagram-converter-windows", expected: parseBool(process.env.EXPECT_DIAGRAM_CONVERTER_WINDOWS) },
               { key: "compile-previous-version", label: "compile-previous-version", expected: parseBool(process.env.EXPECT_COMPILE_PREVIOUS) },
-              { key: "it-build", label: "it-build", expected: parseBool(process.env.EXPECT_RUNTIME_H2), blockOnRed: true },
+              { key: "it-build", label: "it-build", expected: parseBool(process.env.EXPECT_RUNTIME_H2) },
               { key: "it-runtime-h2", label: "it-runtime-h2", expected: parseBool(process.env.EXPECT_RUNTIME_H2) },
               { key: "it-history-h2", label: "it-history-h2", expected: parseBool(process.env.EXPECT_HISTORY_H2) },
               { key: "it-history-h2-windows", label: "it-history-h2-windows", expected: parseBool(process.env.EXPECT_HISTORY_H2_WINDOWS) },
               { key: "it-identity-h2", label: "it-identity-h2", expected: parseBool(process.env.EXPECT_IDENTITY_H2) },
               { key: "e2e", label: "e2e", expected: parseBool(process.env.EXPECT_E2E) },
+              { key: "read-versions", label: "read-versions", expected: true },
+              { key: "prepare-db-matrix", label: "prepare-db-matrix", expected: parseBool(process.env.EXPECT_DB_MATRIX) },
+              { key: "it-runtime-db", label: "it-runtime-db", expected: parseBool(process.env.EXPECT_DB_MATRIX) },
+              { key: "it-history-db", label: "it-history-db", expected: parseBool(process.env.EXPECT_DB_MATRIX) },
+              { key: "it-identity-db", label: "it-identity-db", expected: parseBool(process.env.EXPECT_DB_MATRIX) },
+              { key: "it-history-cross-vendor", label: "it-history-cross-vendor", expected: parseBool(process.env.EXPECT_CROSS_VENDOR) },
+              { key: "code-conversion-previous-version", label: "code-conversion-previous-version", expected: parseBool(process.env.EXPECT_PREVIOUS_VERSION) },
+              { key: "diagram-converter-previous-version", label: "diagram-converter-previous-version", expected: parseBool(process.env.EXPECT_PREVIOUS_VERSION) },
+              { key: "e2e-previous-version", label: "e2e-previous-version", expected: parseBool(process.env.EXPECT_PREVIOUS_VERSION) },
+              { key: "it-database-camunda-matrix", label: "it-database-camunda-matrix", expected: parseBool(process.env.EXPECT_PREVIOUS_VERSION) },
             ];
+
+            // A job in `needs` without an entry above still blocks when it is red.
+            for (const key of Object.keys(needsResults)) {
+              if (!requiredChecks.some((check) => check.key === key)) {
+                requiredChecks.push({ key, label: key, expected: false });
+              }
+            }
 
             const failing = [];
             const rows = [];
@@ -1750,9 +1786,8 @@ jobs:
                 result,
               });
               if (!check.expected) {
-                // A shared build that failed blocks even when its consumers are not expected;
-                // an intentional skip does not.
-                if (check.blockOnRed && !["success", "skipped"].includes(result)) {
+                // A job that ran and did not succeed always blocks; only a skip can be intentional.
+                if (!["success", "skipped"].includes(result)) {
                   failing.push(`${check.label} finished with '${result}'`);
                 }
                 continue;
@@ -1835,7 +1870,7 @@ jobs:
 
             await core.summary
               .addHeading("CI summary gate")
-              .addRaw("Blocking checks are validated here. Broad compatibility jobs stay asynchronous.\n\n")
+              .addRaw("Every job gates the merge. A job may be skipped only when the changes and labels do not select it.\n\n")
               .addTable([
                 [{ data: "Check", header: true }, { data: "Expected", header: true }, { data: "Result", header: true }],
                 ...rows.map((row) => [row.check, row.expected, row.result]),
