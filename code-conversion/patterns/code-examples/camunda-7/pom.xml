@@ -14,6 +14,8 @@
     <version.jackson-bom>2.23.1</version.jackson-bom>
     <version.jackson-3-bom>3.3.1</version.jackson-3-bom>
     <tomcat.version>11.0.30</tomcat.version>
+    <!-- CVE-2026-113730: MyBatis embeds OGNL; 3.5.20 embeds the fixed OGNL 3.4.18. -->
+    <version.mybatis>3.5.20</version.mybatis>
   </properties>
 
   <dependencyManagement>
@@ -47,6 +49,13 @@
         <version>7.24.5-ee</version>
         <scope>import</scope>
         <type>pom</type>
+      </dependency>
+
+      <!-- CVE-2026-113730: camunda-engine pulls MyBatis 3.5.15 transitively. -->
+      <dependency>
+        <groupId>org.mybatis</groupId>
+        <artifactId>mybatis</artifactId>
+        <version>${version.mybatis}</version>
       </dependency>
 
       <!-- Keep the standalone sample aligned with the root Tomcat pin. -->
@@ -155,10 +164,13 @@
                     <exclude>tools.jackson.core:jackson-databind:[3.0,3.1.10)</exclude>
                     <exclude>tools.jackson.core:jackson-databind:[3.2,3.3.1)</exclude>
                     <exclude>org.camunda.spin:camunda-spin-dataformat-all</exclude>
+                    <!-- CVE-2026-113730 -->
+                    <exclude>org.mybatis:mybatis:(,3.5.20)</exclude>
                   </excludes>
                   <message>
                     Use Jackson Core and Databind 2.21.10+ on 2.21, 2.23.1+ on 2.23, 3.1.10+ on 3.1, or 3.3.1+ on 3.3.
                     Use individual Spin JSON/XML data formats instead of camunda-spin-dataformat-all.
+                    Use MyBatis 3.5.20+.
                   </message>
                   <searchTransitive>true</searchTransitive>
                 </bannedDependencies>
