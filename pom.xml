@@ -463,41 +463,30 @@
               <rules>
                 <bannedDependencies>
                   <excludes>
+                    <!-- Every Spring Framework artifact: CVE-2026-59451, CVE-2026-59495, CVE-2026-59496, CVE-2026-123889 -->
+                    <exclude>org.springframework:*:[7.0,7.0.12)</exclude>
+                    <exclude>org.springframework:*:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework:spring-web:(,5.3.51)</exclude>
                     <exclude>org.springframework:spring-web:[6.0,6.0.33)</exclude>
                     <exclude>org.springframework:spring-web:[6.1,6.1.30)</exclude>
                     <exclude>org.springframework:spring-web:[6.2,6.2.21)</exclude>
-                    <exclude>org.springframework:spring-web:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-web:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework:spring-webflux:[6.0,6.0.33)</exclude>
                     <exclude>org.springframework:spring-webflux:[6.1,6.1.30)</exclude>
                     <exclude>org.springframework:spring-webflux:[6.2,6.2.21)</exclude>
-                    <exclude>org.springframework:spring-webflux:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-webflux:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework:spring-webmvc:(,5.3.50)</exclude>
                     <exclude>org.springframework:spring-webmvc:[6.0,6.0.31)</exclude>
                     <exclude>org.springframework:spring-webmvc:[6.1,6.1.29)</exclude>
                     <exclude>org.springframework:spring-webmvc:[6.2,6.2.21)</exclude>
-                    <exclude>org.springframework:spring-webmvc:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-webmvc:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework:spring-beans:(,5.3.51)</exclude>
                     <exclude>org.springframework:spring-beans:[6.0,6.0.33)</exclude>
                     <exclude>org.springframework:spring-beans:[6.1,6.1.30)</exclude>
                     <exclude>org.springframework:spring-beans:[6.2,6.2.21)</exclude>
-                    <exclude>org.springframework:spring-beans:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-beans:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework:spring-expression:(,5.3.51)</exclude>
                     <exclude>org.springframework:spring-expression:[6.0,6.0.33)</exclude>
                     <exclude>org.springframework:spring-expression:[6.1,6.1.30)</exclude>
                     <exclude>org.springframework:spring-expression:[6.2,6.2.21)</exclude>
-                    <exclude>org.springframework:spring-expression:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-expression:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework:spring-core:[6.1,6.1.30)</exclude>
                     <exclude>org.springframework:spring-core:[6.2,6.2.21)</exclude>
-                    <exclude>org.springframework:spring-core:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-core:[7.1,7.1.1)</exclude>
-                    <exclude>org.springframework:spring-context:[7.0,7.0.12)</exclude>
-                    <exclude>org.springframework:spring-context:[7.1,7.1.1)</exclude>
                     <exclude>org.springframework.boot:spring-boot-actuator:(,2.7.36)</exclude>
                     <exclude>org.springframework.boot:spring-boot-actuator:[3.0,3.4.19)</exclude>
                     <exclude>org.springframework.boot:spring-boot-actuator:[3.5,3.5.18)</exclude>
