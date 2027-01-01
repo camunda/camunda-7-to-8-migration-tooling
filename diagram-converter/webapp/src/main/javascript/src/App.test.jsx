@@ -18,6 +18,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import App from "./App.jsx";
+import {
+  getPlatformVersionAriaLabel,
+  SUPPORTED_PLATFORM_VERSIONS,
+} from "./platformVersions";
 
 const appCss = readFileSync("src/index.css", "utf8");
 
@@ -437,6 +441,9 @@ describe("example diagram", () => {
       "request-review.bpmn": { checkResponseJson: [], convertedContent: "<xml/>" },
     });
     render(<App />);
+    const earlierStableVersion = SUPPORTED_PLATFORM_VERSIONS.find(
+      ({ hint }) => hint === "Earlier stable"
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Load example" }));
 
@@ -445,13 +452,18 @@ describe("example diagram", () => {
     expect(screen.queryByRole("button", { name: "Download example BPMN" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("radio", { name: "8.9 Earlier stable" }));
-    fireEvent.click(screen.getByRole("button", { name: /Analyze and convert to Camunda/ }));
+    expect(earlierStableVersion).toBeDefined();
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: getPlatformVersionAriaLabel(earlierStableVersion),
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Analyze and convert/ }));
 
     await screen.findByRole("button", { name: "Download request-review.bpmn" });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/check", "/convert"]);
     for (const [, request] of fetchMock.mock.calls) {
-      expect(request.body.get("platformVersion")).toBe("8.9");
+      expect(request.body.get("platformVersion")).toBe(earlierStableVersion.value);
       const file = request.body.get("file");
       expect(file.name).toBe("request-review.bpmn");
       expect(await file.text()).toContain('id="RequestReview"');
