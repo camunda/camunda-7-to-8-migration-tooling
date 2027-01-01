@@ -193,25 +193,6 @@ public class MessageFactory {
             .build());
   }
 
-  public static Message errorCodeVariable(String elementLocalName, String attributeValue) {
-    return INSTANCE.composeMessage(
-        "error-code-variable",
-        ContextBuilder.builder()
-            .context(
-                attributeNotSupportedPrefix("errorCodeVariable", elementLocalName, attributeValue))
-            .build());
-  }
-
-  public static Message errorMessageVariable(String elementLocalName, String attributeValue) {
-    return INSTANCE.composeMessage(
-        "error-message-variable",
-        ContextBuilder.builder()
-            .context(
-                attributeNotSupportedPrefix(
-                    "errorMessageVariable", elementLocalName, attributeValue))
-            .build());
-  }
-
   public static Message attributeRemoved(String attributeLocalName, String elementLocalName) {
     return INSTANCE.composeMessage(
         "attribute-removed",
@@ -343,6 +324,31 @@ public class MessageFactory {
         ContextBuilder.builder()
             .context(supportedAttributePrefix(attributeLocalName, elementLocalName))
             .entry("headerName", headerName)
+            .build());
+  }
+
+  public static Message errorVariable(
+      String attributeLocalName,
+      String elementLocalName,
+      String targetVariable,
+      String sourceVariable) {
+    return INSTANCE.composeMessage(
+        "error-variable",
+        ContextBuilder.builder()
+            .context(supportedAttributePrefix(attributeLocalName, elementLocalName))
+            .entry("targetVariable", targetVariable)
+            .entry("sourceVariable", sourceVariable)
+            .build());
+  }
+
+  public static Message convertedTaskHeaderConflict(
+      String key, String keptValue, String droppedValue) {
+    return INSTANCE.composeMessage(
+        "converted-task-header-conflict",
+        ContextBuilder.builder()
+            .entry("key", key)
+            .entry("keptValue", keptValue)
+            .entry("droppedValue", droppedValue)
             .build());
   }
 

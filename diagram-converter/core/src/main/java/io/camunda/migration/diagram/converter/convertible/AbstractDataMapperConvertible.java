@@ -7,7 +7,7 @@
  */
 package io.camunda.migration.diagram.converter.convertible;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 public abstract class AbstractDataMapperConvertible extends AbstractExecutionListenerConvertible {
@@ -36,7 +36,7 @@ public abstract class AbstractDataMapperConvertible extends AbstractExecutionLis
     mapping.setSource(source);
     mapping.setTarget(target);
     if (zeebeIoMappings == null) {
-      zeebeIoMappings = new HashSet<>();
+      zeebeIoMappings = new LinkedHashSet<>();
     }
     zeebeIoMappings.add(mapping);
   }
@@ -46,7 +46,7 @@ public abstract class AbstractDataMapperConvertible extends AbstractExecutionLis
     header.setKey(key);
     header.setValue(value);
     if (zeebeTaskHeaders == null) {
-      zeebeTaskHeaders = new HashSet<>();
+      zeebeTaskHeaders = new LinkedHashSet<>();
     }
     zeebeTaskHeaders.add(header);
   }
