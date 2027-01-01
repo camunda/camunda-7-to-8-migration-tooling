@@ -7,6 +7,7 @@
  */
 package io.camunda.migration.data.impl.identity;
 
+import io.camunda.migration.data.impl.util.SkipReasons;
 import java.util.List;
 
 public class AuthorizationMappingResult {
@@ -27,6 +28,13 @@ public class AuthorizationMappingResult {
 
   public static AuthorizationMappingResult failure(String reason) {
     return new AuthorizationMappingResult(false, null, reason);
+  }
+
+  /**
+   * @param reasons all reasons why the authorization cannot be migrated; joined into a single reason
+   */
+  public static AuthorizationMappingResult failure(SkipReasons reasons) {
+    return failure(reasons.join());
   }
 
   public boolean isSuccess() {

@@ -26,8 +26,8 @@ import io.camunda.db.rdbms.write.domain.UserTaskDbModel;
 import io.camunda.migration.data.exception.EntityInterceptorException;
 import io.camunda.migration.data.impl.history.C7Entity;
 import io.camunda.migration.data.impl.history.EntitySkippedException;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
-import io.camunda.search.entities.ProcessInstanceEntity;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
@@ -68,6 +68,9 @@ public class UserTaskMigrator extends HistoryEntityMigrator<HistoricTaskInstance
    * This method validates that all parent entities (process instance, flow node instance)
    * have been migrated before attempting to migrate the user task.
    *
+   * <p>All validations are evaluated and every failing one is reported as a skip reason. Reasons that
+   * are a mere consequence of a missing process instance (e.g. its flow nodes) are not reported.
+   *
    * <p>Skip scenarios:
    * <ul>
    *   <li>Process instance not yet migrated - skipped with {@code SKIP_REASON_MISSING_PROCESS_INSTANCE}</li>
@@ -93,56 +96,56 @@ public class UserTaskMigrator extends HistoryEntityMigrator<HistoricTaskInstance
         throw new EntitySkippedException(c7UserTask, SKIP_REASON_UNSUPPORTED_SA_TASKS);
       }
 
+      var skipReasons = new SkipReasons();
       String c7FormId = null;
       if (c7UserTask.getProcessDefinitionId() != null) {
         c7FormId = c7Client.getFormId(c7UserTask.getProcessDefinitionId(), c7UserTask.getTaskDefinitionKey());
       }
 
       var builder = new UserTaskDbModel.Builder();
-      if (isMigrated(c7UserTask.getProcessInstanceId(), HISTORY_PROCESS_INSTANCE)) {
-        var processInstance = findProcessInstanceByC7Id(c7UserTask.getProcessInstanceId());
+      boolean processInstanceMigrated = isMigrated(c7UserTask.getProcessInstanceId(), HISTORY_PROCESS_INSTANCE);
+      if (processInstanceMigrated) {
+        var processInstance = findProcessInstanceByC7Id(c7UserTask.getProcessInstanceId(), skipReasons);
         if (processInstance != null) {
           builder.processInstanceKey(processInstance.processInstanceKey())
               .processDefinitionVersion(processInstance.processDefinitionVersion());
           var completionDate = calculateCompletionDateForChild(processInstance.endDate(), c7UserTask.getEndTime());
           builder.completionDate(completionDate);
         }
-        String c7RootProcessInstanceId = c7UserTask.getRootProcessInstanceId();
-        if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
-          ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
-          if (rootProcessInstance != null && rootProcessInstance.processInstanceKey() != null) {
-            builder.rootProcessInstanceKey(rootProcessInstance.processInstanceKey())
-                .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
-          }
-        }
         if (isMigrated(c7UserTask.getActivityInstanceId(), HISTORY_FLOW_NODE)) {
           var elementInstanceKey = findFlowNodeInstanceKey(c7UserTask.getActivityInstanceId());
-          var processDefinitionKey = findProcessDefinitionKey(c7UserTask.getProcessDefinitionId());
+          var processDefinitionKey = findProcessDefinitionKey(c7UserTask.getProcessDefinitionId(), skipReasons);
           builder.processDefinitionKey(processDefinitionKey).elementInstanceKey(elementInstanceKey);
         }
-        if (c7FormId != null && isMigrated(c7FormId, HISTORY_FORM_DEFINITION)) {
-          Long formKey = dbClient.findC8KeyByC7IdAndType(c7FormId, HISTORY_FORM_DEFINITION);
-          builder.formKey(formKey);
-        }
       }
 
-      UserTaskDbModel dbModel = convert(C7Entity.of(c7UserTask), builder);
-
-      if (dbModel.processInstanceKey() == null || dbModel.processDefinitionVersion() == null) {
-        throw new EntitySkippedException(c7UserTask, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+      String c7RootProcessInstanceId = c7UserTask.getRootProcessInstanceId();
+      Long rootProcessInstanceKey = findRootProcessInstanceKey(c7RootProcessInstanceId, skipReasons);
+      if (rootProcessInstanceKey != null) {
+        builder.rootProcessInstanceKey(rootProcessInstanceKey)
+            .partitionId(partitionSupplier.getPartitionIdByRootProcessInstance(c7RootProcessInstanceId));
       }
 
-      if (dbModel.elementInstanceKey() == null) {
-        throw new EntitySkippedException(c7UserTask, SKIP_REASON_MISSING_FLOW_NODE);
+      if (c7FormId != null && isMigrated(c7FormId, HISTORY_FORM_DEFINITION)) {
+        Long formKey = dbClient.findC8KeyByC7IdAndType(c7FormId, HISTORY_FORM_DEFINITION);
+        builder.formKey(formKey);
       }
 
-      if (dbModel.rootProcessInstanceKey() == null) {
-        throw new EntitySkippedException(c7UserTask, SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
-      }
+      var c7Entity = C7Entity.of(c7UserTask);
+      UserTaskDbModel dbModel = convert(c7Entity, builder, skipReasons);
 
-      if (c7FormId != null && dbModel.formKey() == null) {
-        throw new EntitySkippedException(c7UserTask, SKIP_REASON_MISSING_FORM);
-      }
+      boolean processInstanceMissing = dbModel.processInstanceKey() == null || dbModel.processDefinitionVersion() == null;
+      skipReasons.addIf(processInstanceMissing, SKIP_REASON_MISSING_PROCESS_INSTANCE);
+
+      // flow nodes are only migrated together with their process instance
+      skipReasons.addIf(!processInstanceMissing && dbModel.elementInstanceKey() == null, SKIP_REASON_MISSING_FLOW_NODE);
+
+      skipReasons.addIf(isMissingRootProcessInstance(dbModel.rootProcessInstanceKey(), c7RootProcessInstanceId,
+          c7UserTask.getProcessInstanceId(), processInstanceMissing), SKIP_REASON_MISSING_ROOT_PROCESS_INSTANCE);
+
+      skipReasons.addIf(c7FormId != null && dbModel.formKey() == null, SKIP_REASON_MISSING_FORM);
+
+      throwIfSkipped(c7Entity, skipReasons);
 
       c8Client.insertUserTask(dbModel);
 

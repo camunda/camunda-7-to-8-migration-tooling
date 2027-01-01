@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  id="Definitions_multipleStartEventWithoutNone"
+                  targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="multipleStartEvent" isClosed="false" isExecutable="true" processType="None">
+    <bpmn:startEvent id="Event_0sk7eac" isInterrupting="true" parallelMultiple="false">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_1" messageRef="Message_1"/>
+    </bpmn:startEvent>
+    <bpmn:startEvent id="StartEvent_1" isInterrupting="true" parallelMultiple="false">
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_2" messageRef="Message_2"/>
+    </bpmn:startEvent>
+    <bpmn:userTask id="userTask" implementation="##unspecified" isForCompensation="false" startQuantity="1"
+                   completionQuantity="1">
+      <bpmn:extensionElements>
+        <zeebe:userTask/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="EndEvent_1">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Event_0sk7eac" targetRef="userTask"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="StartEvent_1" targetRef="userTask"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="userTask" targetRef="EndEvent_1"/>
+  </bpmn:process>
+  <bpmn:message id="Message_1" name="MessageName"/>
+  <bpmn:message id="Message_2" name="MessageName2"/>
+</bpmn:definitions>

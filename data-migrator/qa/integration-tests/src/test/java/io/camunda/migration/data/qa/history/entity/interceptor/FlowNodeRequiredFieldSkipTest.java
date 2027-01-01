@@ -7,9 +7,11 @@
  */
 package io.camunda.migration.data.qa.history.entity.interceptor;
 
+import static io.camunda.migration.data.impl.logging.EntityConversionServiceLogs.ENTITY_INTERCEPTOR_FAILED_MSG;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIPPING;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_REQUIRED_FIELD_NULL;
 import static io.camunda.migration.data.impl.persistence.IdKeyMapper.TYPE.HISTORY_FLOW_NODE;
+import static io.camunda.migration.data.impl.util.SkipReasons.DELIMITER;
 import static io.camunda.migration.data.qa.util.LogMessageFormatter.formatMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +42,7 @@ public class FlowNodeRequiredFieldSkipTest extends HistoryMigrationAbstractTest 
   @AfterEach
   void resetNullingInterceptor() {
     nullingInterceptor().setFieldToNull(null);
+    nullingInterceptor().setFailAfterNull(false);
   }
 
   @ParameterizedTest
@@ -61,6 +64,30 @@ public class FlowNodeRequiredFieldSkipTest extends HistoryMigrationAbstractTest 
     assertThat(searchHistoricFlowNodes(processInstances.getFirst().processInstanceKey())).isEmpty();
     logs.assertContains(formatMessage(SKIPPING, HISTORY_FLOW_NODE.getDisplayName(), startEventC7Id,
         String.format(SKIP_REASON_REQUIRED_FIELD_NULL, field)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"flowNodeInstanceKey", "flowNodeId", "type", "state", "processDefinitionId", "tenantId"})
+  public void shouldValidateRequiredFieldWhenInterceptorFailsAfterNullingIt(String field) {
+    // given: an interceptor that nulls a required field, then fails
+    nullingInterceptor().setFieldToNull(field);
+    nullingInterceptor().setFailAfterNull(true);
+    deployer.deployCamunda7Process("simpleProcess.bpmn");
+    String processInstanceId = runtimeService.startProcessInstanceByKey("simpleProcess").getId();
+    String startEventC7Id = historyService.createHistoricActivityInstanceQuery()
+        .processInstanceId(processInstanceId).activityId("startEvent").singleResult().getId();
+
+    // when
+    historyMigrator.migrate();
+
+    // then: a buildable partial model is still checked for required fields
+    List<ProcessInstanceEntity> processInstances = searchHistoricProcessInstances("simpleProcess");
+    assertThat(processInstances).hasSize(1);
+    assertThat(searchHistoricFlowNodes(processInstances.getFirst().processInstanceKey())).isEmpty();
+    String interceptorFailure = String.format(
+        ENTITY_INTERCEPTOR_FAILED_MSG, "RequiredFieldNullingInterceptor", "HistoricActivityInstanceEntity");
+    String expectedSkipReason = interceptorFailure + DELIMITER + String.format(SKIP_REASON_REQUIRED_FIELD_NULL, field);
+    logs.assertContains(formatMessage(SKIPPING, HISTORY_FLOW_NODE.getDisplayName(), startEventC7Id, expectedSkipReason));
   }
 
   private RequiredFieldNullingInterceptor nullingInterceptor() {

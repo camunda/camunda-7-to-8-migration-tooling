@@ -15,6 +15,7 @@ import static io.camunda.migration.data.impl.logging.IdentityMigratorLogs.FAILUR
 import static io.camunda.migration.data.impl.logging.IdentityMigratorLogs.FAILURE_UNSUPPORTED_RESOURCE_TYPE;
 import static io.camunda.migration.data.impl.logging.IdentityMigratorLogs.FAILURE_UNSUPPORTED_SPECIFIC_RESOURCE_ID;
 import static io.camunda.migration.data.impl.util.ConverterUtil.prefixDefinitionId;
+import static io.camunda.migration.data.impl.util.SkipReasons.DELIMITER;
 import static io.camunda.migration.data.qa.identity.IdentityTestHelper.assertAuthorizationsSatisfy;
 import static io.camunda.migration.data.qa.identity.IdentityTestHelper.getAllSupportedPerms;
 import static java.lang.String.format;
@@ -249,6 +250,21 @@ public class AuthorizationMigrationTest extends IdentityMigrationAbstractTest {
         FAILURE_GLOBAL_AND_REVOKE_UNSUPPORTED, logs);
     testHelper.verifyAuthorizationSkippedViaLogs(auth2.getId(), "user", "tomsmith", "Tenant", "*",
         FAILURE_GLOBAL_AND_REVOKE_UNSUPPORTED, logs);
+  }
+
+  @Test
+  public void shouldReportAllSkipReasons() {
+    // given
+    Authorization auth = testHelper.createAuthorizationInC7(AUTH_TYPE_GRANT, "unknownuser", null,
+        Resources.GROUP_MEMBERSHIP, "*", Set.of(Permissions.CREATE));
+
+    // when
+    identityMigrator.start();
+
+    // then
+    testHelper.verifyAuthorizationSkippedViaLogs(auth.getId(), "user", "unknownuser", "Group membership", "*",
+        format(FAILURE_UNSUPPORTED_PERMISSION_TYPE, Permissions.CREATE, Resources.GROUP_MEMBERSHIP.resourceName())
+            + DELIMITER + FAILURE_OWNER_NOT_EXISTS, logs);
   }
 
   @Test

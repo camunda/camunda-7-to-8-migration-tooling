@@ -30,6 +30,7 @@ import io.camunda.migration.data.impl.logging.DbClientLogs;
 import io.camunda.migration.data.impl.persistence.IdKeyDbModel;
 import io.camunda.migration.data.impl.persistence.IdKeyMapper;
 import io.camunda.migration.data.impl.util.PrintUtils;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -45,6 +46,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class DbClient {
+
+  /**
+   * Size of the {@code SKIP_REASON} column of the migration mapping table.
+   */
+  public static final int SKIP_REASON_MAX_BYTES = 4000;
 
   @Autowired
   protected MigratorProperties properties;
@@ -131,7 +137,7 @@ public class DbClient {
     }
 
     DbClientLogs.updatingSkipReason(c7Id, skipReason);
-    var model = createIdKeyDbModel(c7Id, null, null, type, skipReason);
+    var model = createIdKeyDbModel(c7Id, null, null, type, truncateSkipReason(skipReason));
     callApi(() -> idKeyMapper.updateSkipReason(model), FAILED_TO_UPDATE_SKIP_REASON + c7Id);
   }
 
@@ -174,10 +180,17 @@ public class DbClient {
    * Inserts a new record of the given type into the mapping table.
    */
   public void insert(String c7Id, String c8Key, Date createTime, TYPE type, String skipReason, Integer partitionId) {
-    String finalSkipReason = properties.getSaveSkipReason() ? skipReason : null;
+    String finalSkipReason = properties.getSaveSkipReason() ? truncateSkipReason(skipReason) : null;
     DbClientLogs.insertingRecord(c7Id, createTime, null, finalSkipReason);
     var model = createIdKeyDbModel(c7Id, createTime, c8Key, type, finalSkipReason, partitionId);
     callApi(() -> idKeyMapper.insert(model), FAILED_TO_INSERT_RECORD + c7Id);
+  }
+
+  /**
+   * All skip reasons of an entity are stored together, so they are truncated to fit the column.
+   */
+  protected String truncateSkipReason(String skipReason) {
+    return SkipReasons.truncate(skipReason, SKIP_REASON_MAX_BYTES);
   }
 
   /**

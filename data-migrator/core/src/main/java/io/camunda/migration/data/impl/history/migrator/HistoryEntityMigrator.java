@@ -11,6 +11,7 @@ import static io.camunda.migration.data.MigratorMode.MIGRATE;
 import static io.camunda.migration.data.MigratorMode.RETRY_SKIPPED;
 import static io.camunda.migration.data.config.property.history.CleanupProperties.DEFAULT_TTL;
 import static io.camunda.migration.data.constants.MigratorConstants.C7_MULTI_INSTANCE_BODY_SUFFIX;
+import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.SKIP_REASON_INTERCEPTOR_FAILED;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.logMigrating;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.logMigrationCompleted;
 import static io.camunda.migration.data.impl.logging.HistoryMigratorLogs.logRetrying;
@@ -36,6 +37,7 @@ import io.camunda.migration.data.impl.history.C8EntityNotFoundException;
 import io.camunda.migration.data.impl.history.EntitySkippedException;
 import io.camunda.migration.data.impl.history.PartitionSupplier;
 import io.camunda.migration.data.impl.util.LegacyIdPrefixResolver;
+import io.camunda.migration.data.impl.util.SkipReasons;
 import io.camunda.migration.data.interceptor.property.EntityConversionContext;
 import io.camunda.search.entities.ProcessInstanceEntity;
 import io.camunda.search.filter.FlowNodeInstanceFilter;
@@ -48,6 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.camunda.bpm.engine.ProcessEngine;
 import org.camunda.bpm.engine.impl.util.ClockUtil;
 import org.camunda.bpm.engine.repository.ResourceDefinition;
@@ -296,6 +299,67 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     return builder.build();
   }
 
+  /**
+   * Converts the entity like {@link #convert(C7Entity, ObjectBuilder)} but records an interceptor
+   * failure in {@code skipReasons} instead of throwing, so that the remaining validations can still
+   * be evaluated against the partially converted model.
+   */
+  protected C8 convert(C7Entity<C7> c7Entity, ObjectBuilder<C8> builder, SkipReasons skipReasons) {
+    try {
+      return convert(c7Entity, builder);
+    } catch (EntitySkippedException e) {
+      if (e.getSkipReasons().isEmpty()) {
+        skipReasons.add(SKIP_REASON_INTERCEPTOR_FAILED);
+      } else {
+        e.getSkipReasons().forEach(skipReasons::add);
+      }
+      try {
+        return builder.build();
+      } catch (RuntimeException buildFailure) {
+        // the partially converted model cannot be validated any further
+        throw new EntitySkippedException(c7Entity, skipReasons);
+      }
+    }
+  }
+
+  /**
+   * Throws an {@link EntitySkippedException} carrying all collected reasons if there is at least one.
+   */
+  protected void throwIfSkipped(C7Entity<?> c7Entity, SkipReasons skipReasons) {
+    if (!skipReasons.isEmpty()) {
+      throw new EntitySkippedException(c7Entity, skipReasons);
+    }
+  }
+
+  /**
+   * A missing root process instance is only reported as an additional reason when it is not the
+   * same, already reported, missing (parent) process instance.
+   */
+  protected boolean isMissingRootProcessInstance(Long rootProcessInstanceKey,
+                                                 String c7RootProcessInstanceId,
+                                                 String c7MissingProcessInstanceId,
+                                                 boolean processInstanceMissing) {
+    if (rootProcessInstanceKey != null) {
+      return false;
+    }
+    return !processInstanceMissing || c7RootProcessInstanceId == null
+        || !c7RootProcessInstanceId.equals(c7MissingProcessInstanceId);
+  }
+
+  protected Long findRootProcessInstanceKey(String c7RootProcessInstanceId) {
+    if (c7RootProcessInstanceId != null && isMigrated(c7RootProcessInstanceId, HISTORY_PROCESS_INSTANCE)) {
+      ProcessInstanceEntity rootProcessInstance = findProcessInstanceByC7Id(c7RootProcessInstanceId);
+      if (rootProcessInstance != null) {
+        return rootProcessInstance.processInstanceKey();
+      }
+    }
+    return null;
+  }
+
+  protected Long findRootProcessInstanceKey(String c7RootProcessInstanceId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findRootProcessInstanceKey(c7RootProcessInstanceId), skipReasons);
+  }
+
   protected Long findProcessDefinitionKey(String processDefinitionId) {
     Long key = dbClient.findC8KeyByC7IdAndType(processDefinitionId, TYPE.HISTORY_PROCESS_DEFINITION);
     if (key == null) {
@@ -303,6 +367,10 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     }
 
     return c8Client.findProcessDefinitionOrThrow(key).processDefinitionKey();
+  }
+
+  protected Long findProcessDefinitionKey(String processDefinitionId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findProcessDefinitionKey(processDefinitionId), skipReasons);
   }
 
   protected ProcessInstanceEntity findProcessInstanceByC7Id(String processInstanceId) {
@@ -316,6 +384,22 @@ public abstract class HistoryEntityMigrator<C7, C8> {
     }
 
     return c8Client.findProcessInstanceOrThrow(c8Key);
+  }
+
+  protected ProcessInstanceEntity findProcessInstanceByC7Id(String processInstanceId, SkipReasons skipReasons) {
+    return findC8EntityOrAddSkipReason(() -> findProcessInstanceByC7Id(processInstanceId), skipReasons);
+  }
+
+  /**
+   * Records an expected stale C8 mapping and returns {@code null}, allowing independent validations to continue.
+   */
+  protected <T> T findC8EntityOrAddSkipReason(Supplier<T> lookup, SkipReasons skipReasons) {
+    try {
+      return lookup.get();
+    } catch (C8EntityNotFoundException e) {
+      skipReasons.add(e.getMessage());
+      return null;
+    }
   }
 
   protected Long findFlowNodeInstanceKey(String activityInstanceId) {
