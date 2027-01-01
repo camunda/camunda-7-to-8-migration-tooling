@@ -57,20 +57,25 @@ public abstract class ResultVariableVisitor extends AbstractSupportedAttributeVi
 
     @Override
     protected Message visitSupportedAttribute(DomElementVisitorContext context, String attribute) {
-      if (ExistingZeebeTaskHeaders.hasConflictingHeader(
-          context.getElement(), context.getProperties().getResultVariableHeader(), attribute)) {
-        return MessageFactory.taskHeaderConflict(
-            context.getElement().getLocalName(), context.getProperties().getResultVariableHeader());
+      String header = resultVariableHeader(context);
+      if (ExistingZeebeTaskHeaders.hasConflictingHeader(context.getElement(), header, attribute)) {
+        return MessageFactory.taskHeaderConflict(context.getElement().getLocalName(), header);
       }
       context.addConversion(
           AbstractDataMapperConvertible.class,
-          convertible ->
-              convertible.addZeebeTaskHeader(
-                  context.getProperties().getResultVariableHeader(), attribute));
+          convertible -> convertible.addZeebeTaskHeader(header, attribute));
       return MessageFactory.resultVariableRest(
-          attributeLocalName(),
-          context.getElement().getLocalName(),
-          context.getProperties().getResultVariableHeader());
+          attributeLocalName(), context.getElement().getLocalName(), header);
+    }
+
+    /**
+     * The script connector reads its result variable from a fixed header, so the configured header
+     * only applies to other job workers.
+     */
+    private static String resultVariableHeader(DomElementVisitorContext context) {
+      return ScriptTaskVisitor.usesScriptConnector(context)
+          ? ScriptTaskVisitor.SCRIPT_CONNECTOR_RESULT_VARIABLE_HEADER
+          : context.getProperties().getResultVariableHeader();
     }
 
     @Override

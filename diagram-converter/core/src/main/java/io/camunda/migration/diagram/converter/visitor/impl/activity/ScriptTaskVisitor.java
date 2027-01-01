@@ -29,6 +29,9 @@ public class ScriptTaskVisitor extends AbstractActivityVisitor {
   private static final String TEMPLATE_ID_HEADER = "elementTemplateId";
   private static final String TEMPLATE_VERSION_HEADER = "elementTemplateVersion";
 
+  /** Fixed task header the script connector reads its result variable name from. */
+  public static final String SCRIPT_CONNECTOR_RESULT_VARIABLE_HEADER = "resultVariable";
+
   public static boolean canBeInternalScript(DomElementVisitorContext context) {
     DomElement element = context.getElement();
     while (!element.getLocalName().equals("scriptTask")
