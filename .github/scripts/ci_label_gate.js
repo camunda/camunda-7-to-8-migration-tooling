@@ -9,8 +9,9 @@
 // Mirrors the runs of `ci:` labels onto the pull request head as a commit status named like the
 // required check. Their own check is called `CI label escalation / CI Summary Gate`, which branch
 // protection does not require; a status with the required name is required together with the check.
-// Run by ci-label-gate.yml, which serializes the calls per head commit. The status is derived from
-// the workflow runs of the commit as they are now, never from an earlier status.
+// Run by ci-label-gate.yml, which serializes the calls per head commit. The state is derived from
+// the workflow runs of the commit as they are now, never from an earlier status. When it cannot be
+// derived or posted, the status turns to `error`, so that an older green one does not stay.
 const CONTEXT = 'CI Summary Gate';
 // What the `run-name` of ci-label.yml starts with, before the label.
 const RUN_TITLE = 'CI label escalation: ';
@@ -33,7 +34,7 @@ function isLabelRun({ display_title: title, status, conclusion }) {
   return status === 'completed';
 }
 
-async function report({ github, context }) {
+async function mirror({ github, context }, post) {
   const { owner, repo } = context.repo;
   const { id, head_sha: sha } = context.payload.workflow_run;
 
@@ -47,8 +48,12 @@ async function report({ github, context }) {
   };
 
   const labelRuns = (await runsOf(LABEL_WORKFLOW)).filter(isLabelRun);
-  // Without a `ci:` label run, the check of the push run is the whole gate.
-  if (!labelRuns.length) return;
+  // Without a `ci:` label run, the check of the push run is the whole gate. A status that is there
+  // all the same, such as the `error` of a failed report, then follows the push run.
+  const hasStatus = async () => (await github.paginate(github.rest.repos.listCommitStatusesForRef, {
+    owner, repo, ref: sha, per_page: 100,
+  })).some((status) => status.context === CONTEXT);
+  if (!labelRuns.length && !(await hasStatus())) return;
   // Only the newest push run counts, as for its check. A green status alone would satisfy the
   // required check, so the status is never green unless that run exists and is green.
   const [pushRun] = (await runsOf(PUSH_WORKFLOW)).sort((a, b) => b.id - a.id);
@@ -56,15 +61,23 @@ async function report({ github, context }) {
   const runs = [pushRun, ...labelRuns].map((run) => ({ run, state: stateOf(run) }));
   const worst = ['failure', 'pending'].map((state) => runs.find((entry) => entry.state === state)).find(Boolean);
   const state = worst?.state ?? 'success';
-  await github.rest.repos.createCommitStatus({
-    owner,
-    repo,
-    sha,
-    state,
-    context: CONTEXT,
-    description: `CI run and ci: label runs: ${state}`,
-    target_url: (worst?.run ?? pushRun)?.html_url,
+  await post(state, `CI run and ci: label runs: ${state}`, (worst?.run ?? pushRun)?.html_url);
+}
+
+async function report({ github, context }) {
+  const { owner, repo } = context.repo;
+  const sha = context.payload.workflow_run.head_sha;
+  const post = (state, description, url) => github.rest.repos.createCommitStatus({
+    owner, repo, sha, state, context: CONTEXT, description, target_url: url,
   });
+  try {
+    await mirror({ github, context }, post);
+  } catch (error) {
+    // A later report, or a re-run of this job, replaces the `error`.
+    await post('error', 'The CI runs could not be reported; re-run the linked job',
+      `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`);
+    throw error;
+  }
 }
 
 module.exports = report;
