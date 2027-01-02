@@ -1697,33 +1697,44 @@ jobs:
             };
             const median = (values) => percentile(values, 0.5);
 
-            const runsResponse = await github.rest.actions.listWorkflowRuns({
+            // The timing metrics below are informational: an API error must not change the verdict.
+            const fetchMetric = async (name, request, fallback) => {
+              try {
+                return await request();
+              } catch (error) {
+                core.warning(`CI budget metrics: ${name} unavailable: ${error.message}`);
+                return fallback;
+              }
+            };
+
+            const runsResponse = await fetchMetric("PR feedback durations", () => github.rest.actions.listWorkflowRuns({
               owner: context.repo.owner,
               repo: context.repo.repo,
               workflow_id: "ci.yml",
               event: "pull_request",
               status: "completed",
               per_page: 30,
-            });
+            }), { data: {} });
             const runs = runsResponse.data.workflow_runs ?? [];
 
             // Runs cancelled because a newer push superseded them end early and would skew the budgets.
             const completedRuns = runs.filter((run) => run.created_at && run.updated_at && run.conclusion !== "cancelled");
             const feedbackDurations = completedRuns.map((run) => durationMinutes(run.created_at, run.updated_at));
 
-            const run = await github.rest.actions.getWorkflowRun({
+            const run = await fetchMetric("run start time", () => github.rest.actions.getWorkflowRun({
               owner: context.repo.owner,
               repo: context.repo.repo,
               run_id: context.runId,
-            });
+            }), { data: {} });
             const runStartedAt = run.data.run_started_at || run.data.created_at;
 
-            const jobsForCurrentRun = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+            // Small pages: GitHub can answer 502 to this listing at 100 jobs per page on re-run runs.
+            const jobsForCurrentRun = await fetchMetric("job timings", () => github.paginate(github.rest.actions.listJobsForWorkflowRun, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               run_id: context.runId,
-              per_page: 100,
-            });
+              per_page: 30,
+            }), []);
             const firstRedCandidates = jobsForCurrentRun
               .filter((job) => ["failure", "cancelled", "timed_out", "action_required"].includes(job.conclusion))
               .map((job) => job.completed_at)
